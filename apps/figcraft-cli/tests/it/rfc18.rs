@@ -42,7 +42,7 @@ const SUBCOMMANDS: [&[&str]; 10] = [
     &["render"],
     &["run"],
     &["commands"],
-    &["mcp"],
+    &["agent"],
     &["plugin", "publish"],
     &["connect", "publish"],
     &["perf"],
@@ -89,7 +89,6 @@ fn a_flag_given_twice_and_bad_values_are_refused() {
     usage_error(&["info", "x.figcraft", "--json", "--json"]);
     usage_error(&["render", "x.figcraft", "-o", "a.png", "--scale", "0"]);
     usage_error(&["export", "x.figcraft", "-o", "out", "--format", "bmp"]);
-    usage_error(&["mcp", "--attach", "nope"]);
     usage_error(&["run", "s.json", "--in-place"]);
 }
 
@@ -215,8 +214,5 @@ fn a_server_key_flag_and_an_unreachable_app_fail_with_exit_1_and_a_message() {
     assert_eq!(got.code, 1, "{}", got.err);
     assert!(got.err.starts_with("error: "), "{}", got.err);
     assert!(!got.err.contains("secret-key") && got.out.is_empty(), "{} {}", got.err, got.out);
-    let got = invoke(["mcp", "--attach", "127.0.0.1:1"]);
-    assert_eq!(got.code, 1, "{}", got.err);
-    assert!(got.err.contains("can't reach the FigCraft app at 127.0.0.1:1"), "{}", got.err);
     let _ = std::fs::remove_dir_all(dir);
 }

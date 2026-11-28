@@ -2576,7 +2576,6 @@ dependencies = [
  "figcraft-doc",
  "figcraft-engine",
  "figcraft-format",
- "figcraft-mcp",
  "figcraft-render",
  "figcraft-svg",
  "figcraft-text",
@@ -2720,22 +2719,6 @@ version = "0.18.1"
 dependencies = [
  "figcraft-doc",
  "figcraft-geom",
-]
-
-[[package]]
-name = "figcraft-mcp"
-version = "0.18.1"
-dependencies = [
- "base64 0.22.1",
- "figcraft-collab-net",
- "figcraft-doc",
- "figcraft-engine",
- "figcraft-geom",
- "figcraft-render",
- "image",
- "log",
- "proptest",
- "serde_json",
 ]
 
 [[package]]

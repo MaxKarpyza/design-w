@@ -50,7 +50,6 @@ fn completions_name_the_cli_its_subcommands_and_options() -> std::io::Result<()>
             "render",
             "run",
             "commands",
-            "mcp",
             "plugin",
             "perf",
             "publish",
@@ -105,7 +104,6 @@ fn man_pages_cover_every_subcommand_without_synthetic_help_pages() -> std::io::R
             "figcraft-cli-convert.1",
             "figcraft-cli-export.1",
             "figcraft-cli-info.1",
-            "figcraft-cli-mcp.1",
             "figcraft-cli-perf.1",
             "figcraft-cli-plugin-publish.1",
             "figcraft-cli-plugin.1",
@@ -146,7 +144,7 @@ fn generation_creates_the_output_directory_and_can_run_again() -> std::io::Resul
     fs::write(&page, "old page")?;
     generator::generate(&output)?;
     assert_eq!(fs::read(page)?, first);
-    assert_eq!(fs::read_dir(output)?.count(), 19);
+    assert_eq!(fs::read_dir(output)?.count(), 18);
     Ok(())
 }
 

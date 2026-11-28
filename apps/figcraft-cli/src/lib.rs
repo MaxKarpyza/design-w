@@ -99,8 +99,6 @@ fn dispatch(cli: Cli, io: &mut Io) -> CliResult<i32> {
             commands(a.json, a.filter.as_deref(), io);
             Ok(0)
         }
-        // `--attach` conflicts with the roots: the app runs the commands, only its own roots can confine them.
-        Command::Mcp(a) => mcp(a.attach.as_deref(), a.timeout, roots_of(&a.roots)?, io),
         Command::Plugin { command: PluginCommand::Publish(a) } => publish_plugin(&a.folder, &a.server, a.key.as_deref(), io),
         Command::Connect { command: ConnectCommand::Publish(a) } => {
             confined(&a.roots, || files::connect_publish(&a.file, &a.mappings, a.dry_run, io))
@@ -194,9 +192,8 @@ fn publish_plugin(folder: &str, server: &str, key: Option<&str>, io: &mut Io) ->
         Some(key) if !server.contains("key=") && !key.is_empty() => format!("{address}?key={key}"),
         _ => server.to_string(),
     };
-    let mut h = figcraft_mcp::Headless::new();
-    use figcraft_mcp::Backend as _;
-    let r = h.call("engine.execute", json!({"command": "plugin.directory.publish", "params": {"path": folder, "server": server}}))?;
+    let mut session = figcraft_engine::Session::new();
+    let r = session.execute("plugin.directory.publish", &json!({"path": folder, "server": server})).map_err(|e| CliError::Failed(e.to_string()))?;
     let e = &r["published"];
     outln!(
         io,
@@ -207,29 +204,6 @@ fn publish_plugin(folder: &str, server: &str, key: Option<&str>, io: &mut Io) ->
         e["bytes"],
         e["sha256"].as_str().unwrap_or_default()
     );
-    Ok(0)
-}
-
-fn mcp(attach: Option<&str>, timeout: Option<u64>, roots: Option<figcraft_engine::file_access::Roots>, io: &mut Io) -> CliResult<i32> {
-    let backend: Box<dyn figcraft_mcp::Backend> = match attach {
-        Some(addr) => {
-            let no_app = |e: std::io::Error| format!("can't reach the FigCraft app at {addr}: {e} (start it with `figcraft --control PORT`)");
-            let b = figcraft_mcp::Attached::connect(addr).map_err(no_app)?;
-            match timeout {
-                Some(secs) => Box::new(b.with_timeout(std::time::Duration::from_secs(secs)).map_err(no_app)?),
-                None => Box::new(b),
-            }
-        }
-        None => Box::new(figcraft_mcp::Headless::new()),
-    };
-    errln!(io, "figcraft MCP server ({}) on stdio", backend.describe());
-    if let Some(r) = &roots {
-        errln!(io, "file access confined to {}", r.to_json());
-    }
-    let mut server = figcraft_mcp::Server::new(backend).with_roots(roots);
-    let stdin = std::io::stdin();
-    let stdout = std::io::stdout();
-    server.serve(stdin.lock(), stdout.lock()).map_err(|e| format!("stdio: {e}"))?;
     Ok(0)
 }
 
@@ -277,8 +251,7 @@ fn same_file(a: &str, b: &str) -> bool {
 
 /// Run the CLI on its arguments (without the program name), writing results to `out` and
 /// diagnostics to `err`. Returns the process exit code: 0 on success, 1 on failure, 2 for a usage
-/// error. Help and the version go to `out`, exit 0. `mcp` speaks MCP on the process's own stdin
-/// and stdout.
+/// error. Help and the version go to `out`, exit 0.
 pub fn run<I, T>(args: I, out: &mut dyn Write, err: &mut dyn Write) -> i32
 where
     I: IntoIterator<Item = T>,

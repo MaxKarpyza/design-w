@@ -1,7 +1,7 @@
-# FigCraft control protocol
+# DESIGN-S control protocol
 
-The desktop app can be driven by other programs (tests, scripts, `figcraft-cli mcp --attach`,
-sibling Crafting Apps) through a loopback socket:
+The desktop app can be driven by other programs (tests, scripts, an agent harness, sibling
+Crafting Apps) through a loopback socket:
 
 ```sh
 cargo run -p figcraft -- --control 7979 [file.figcraft|file.svg|image]
@@ -36,9 +36,9 @@ closes the connection without consuming the rest of the frame. The server accept
 active connections**; additional connections are closed immediately. Socket reads and writes each
 have a **60 s inactivity timeout**, so idle clients and clients that stop reading release their
 worker. This bounds blocked socket operations, not the total duration of a frame arriving slowly.
-Clients can reconnect after an idle timeout (the attached MCP backend already does).
-Replies have no size limit on the app's side. The attached MCP backend reads them up to **512 MiB
-before the newline** and drops the connection on a longer one (see [MCP server](mcp.md)).
+Clients can reconnect after an idle timeout (the app already does).
+Replies have no size limit on the app's side. The app reads them up to **512 MiB before the
+newline** and drops the connection on a longer one.
 
 Both the socket queue and the UI queue hold at most **8 requests** each, including requests waiting
 for another window's frame. A full socket queue replies with `"control request queue is full"`
@@ -85,7 +85,7 @@ afterwards unless the command explicitly opens or switches a file (`file.new`, `
 temporarily for this call; a failed command restores the previous tab. A file that isn't open is
 an error, and so is a `document` naming a file behind the tab in front on any other method
 (`ui.screenshot`, `ui.input`, `ui.key`… act on what the window shows). `doc.list` includes each file's
-`path` only when the call names no `agent`: an AI agent's calls (MCP sets `agent`) get ids and names.
+`path` only when the call names no `agent`: an AI agent's calls (the agent sets `agent`) get ids and names.
 
 ## Confining file access
 
@@ -94,27 +94,27 @@ figcraft --control 7979 --automation-read-root /work/project --automation-write-
 ```
 
 `--automation-read-root <dir>` and `--automation-write-root <dir>` (each repeatable, `--flag=<dir>`
-works too; the same flags as `figcraft-cli mcp`) confine the files the app reads and writes for
+works too; the same `--automation-*` flags) confine the files the app reads and writes for
 whoever asks: every control request (`engine.execute`, `ui.render`, `ui.screenshot`, `window.new`,
 `ui.key`, `ui.menu.invoke`…) and every frame of every window, so input injected with `ui.input`
 and what a person does in the window are held to the same folders. Files are read only inside a
 read or write root and written only inside a write root; anything else is an ordinary error reply
 (`automation path rejected: …`), and recent files outside the roots aren't listed. Paths are
-resolved as `docs/mcp.md` › Confining file access describes. A root that isn't an existing folder
+resolved as the file-access rules below describe. A root that isn't an existing folder
 stops the app before its window opens, and so does any option the app doesn't know (a mistyped
 flag such as `--automation-write-roots` exits with `unknown option`, never starts unconfined).
-Confined work reaches no FigCraft or plugin server either: hosting, joining, publishing and
+Confined work reaches no DESIGN-S or plugin server either: hosting, joining, publishing and
 sharing files, team libraries on a server and plugin directories are refused (`automation roots
 are set: commands don't reach the network …`). A root on a network share (a UNC path such as
 `\\server\share\…`, or a mounted network drive) is the exception: files read and written inside it,
-documents saved there included, go to that file server. Without the flags nothing changes. The flags arrived in FigCraft 0.7.0: 0.6.0 and earlier ignore
+documents saved there included, go to that file server. Without the flags nothing changes. The flags arrived in DESIGN-S 0.7.0: 0.6.0 and earlier ignore
 them and confine nothing.
 
 Not confined: opening the files given on the command line when the app starts and the documents
 the system hands over (Finder, Open With; saving them later is confined like any write), and the
-app's own folders (preferences, recovery copies, plugins installed from a plugin directory). Run `figcraft-cli mcp --attach PORT` without the flags against
+app's own folders (preferences, recovery copies, plugins installed from a plugin directory). Connect to the app's control port without the flags against
 such an app (it refuses them: the app does the confining). `ui.screenshot` and `ui.render` without a
-`path` return the PNG as data, which is how the attached MCP server takes them, so it writes no
+`path` return the PNG as data, which is how the control channel takes them, so it writes no
 temporary files.
 
 ## Methods
@@ -125,10 +125,10 @@ Run any command (the same ids as the menus, shortcuts, Actions palette, CLI and 
 calls never open dialogs: dialog requests are dropped. Returns the command's result (creation
 commands return `{"id": N}`). Paints (`fills`, `strokes`, `paint`) take a colour, the full paint
 JSON or the gradient shorthand `{"type":"linearGradient","stops":["#hex","#hex"],"from"?,"to"?}`
-(as in `docs/mcp.md`). A parameter the command's doc (`engine.commands`) doesn't list is an error
+(as the command docs describe). A parameter the command's doc (`engine.commands`) doesn't list is an error
 naming it and the ones it takes, never ignored; `ids` and `id` are always taken.
 
-`agent` (a string, next to `command`) runs the command for an AI agent of that name, as the MCP
+`agent` (a string, next to `command`) runs the command for an AI agent of that name, as the agent
 server does with its client's name: comments it makes are signed "<agent> (agent)" ("AI agent" for
 an empty name), marked `"agent": true`, and keep their own read state. Without it the command acts
 as the user (the name from Preferences).
@@ -142,15 +142,14 @@ as the user (the name from Preferences).
 
 With `"onError": "continue"` in its params, `command.batch` rolls back only the steps that fail,
 runs the rest and returns one `{step, command, ok, result}` or `{step, command, ok, error}` object
-per step; the request succeeds even when some steps fail (see [MCP server](mcp.md)).
+per step; the request succeeds even when some steps fail (see the batch rules in `LLM_IN_APP.md`).
 
 Inside `command.batch`, a step can name itself with `"as"` and later steps use its result:
 `{"$ref": "name"}` in a step's params stands for the `id` in that step's result, and `{"$step": n}`
 for the `id` in step `n`'s result (zero-based). Either takes `"field"` for another key or a slash
 path into the result, such as `ids/0` for the first copy `edit.duplicate` returned. Any object with a
 `$ref` or `$step` key is read as a reference, names are unique within a batch, and a nested
-`command.batch` step keeps its own references to its own steps (see [MCP: Step
-references](mcp.md#step-references) for the rules and errors). So one batch can create a frame, fill
+`command.batch` step keeps its own references to its own steps (the step-reference rules and errors are the same as in `LLM_IN_APP.md`). So one batch can create a frame, fill
 it and duplicate it:
 
 ```json
@@ -207,7 +206,7 @@ its own and inherited: `[{name, url, index?, from?}]`), `measurements` (Develope
 starting from the layer: `[{to} | {side}]`), `pluginData` (layer data written with
 `node.set {props: {pluginData: {key: value}}}`, pages included: `{key: value}`, values as strings;
 only when there is some). The auto layout props
-that `node.set` accepts are listed in [mcp.md](mcp.md#conventions-agents-must-know).
+that `node.set` accepts are listed in `LLM_IN_APP.md`.
 
 Both inspection methods accept `fields: [string]`: exact, case-sensitive top-level node keys such
 as `name`, `type`, `x`, `fills`, `characters` or `pluginData`, applied recursively to pages too.
@@ -230,8 +229,8 @@ returns one level of children.
 
 ### `ui.inspect {}`
 
-UI state: panels and tabs (`panels`: the `left` and `right` panels' widths as asked for and whether the left one is closed, `leftCollapsed`), the cursor the canvas shows (`cursor`: a CSS cursor name such as `default`, `crosshair`, `ew-resize`, `grab`, `copy`, `not-allowed`, `zoom-in`, or one FigCraft draws: `rotate <degrees>`, `pen`, `pen-close`, `pen-add`, `pen-bend`, `eyedropper`, `comment`; `null` while the pointer is elsewhere or over something with a cursor of its own, a ruler guide or a gradient handle; the engine's own hint is `tool.overlay.cursor`), current tool (`tool`: its id, overlay hints and, for a selected
-ellipse, its arc handles `arcHandles`, for a selected rectangle, frame, polygon or star, its corner radius and ratio handles `shapeHandles`; see [mcp.md](mcp.md#measuring-the-scale-tool-arc-handles-and-selecting)), canvas rect, dialogs, view, timings (`frameMs`,
+UI state: panels and tabs (`panels`: the `left` and `right` panels' widths as asked for and whether the left one is closed, `leftCollapsed`), the cursor the canvas shows (`cursor`: a CSS cursor name such as `default`, `crosshair`, `ew-resize`, `grab`, `copy`, `not-allowed`, `zoom-in`, or one DESIGN-S draws: `rotate <degrees>`, `pen`, `pen-close`, `pen-add`, `pen-bend`, `eyedropper`, `comment`; `null` while the pointer is elsewhere or over something with a cursor of its own, a ruler guide or a gradient handle; the engine's own hint is `tool.overlay.cursor`), current tool (`tool`: its id, overlay hints and, for a selected
+ellipse, its arc handles `arcHandles`, for a selected rectangle, frame, polygon or star, its corner radius and ratio handles `shapeHandles`; see the measured scale and arc handles above), canvas rect, dialogs, view, timings (`frameMs`,
 `renderMs`), frames drawn since start or the last `ui.set {resetFrameStats: true}` (`framesDrawn`;
 an idle window draws none), how long building them took (`frameTimes`: `{frames, meanMs, maxMs}`, the
 UI pass before it is painted) and the most frequent repaint requests behind them (`repaintCauses`:
@@ -265,7 +264,7 @@ whether a click where nothing reacts flashes them (`hotspotHints`) and they are 
 when nothing plays). `presentOptions` holds the options the next presentation
 starts with (`scale`, `deviceFrame`, `comments`, `hotspotHints`, `inspect`, `hideUi`).
 `textPreview` is true while a live text preview shows on the canvas (a hovered text style or named
-instance, a dragged axis slider; see `text.preview` in [mcp.md](mcp.md)).
+instance, a dragged axis slider; see `text.preview`).
 `focus` is keyboard navigation's state: the `region` with the keyboard (`toolbar`, `layers`,
 `canvas` or `properties`), whether `keyboard` mode is on (F6 or Tab moved the focus since the last
 pointer press, so the focus ring shows) and the name of the `control` with the keyboard (what a
@@ -285,7 +284,7 @@ popover has Local network chosen and Advanced open (`local`, `advanced`), and wh
 document can't be edited now (`readOnly`: the "View only", "Can comment" or "Publishing" reason, else null); the
 session itself is `engine.execute {command: "collab.peers"}` (sharing with a join code, hosting,
 joining and publishing are `collab.share`, `collab.host`, `collab.join` and `collab.publish`, opening invite links `collab.registerLinks`,
-see [mcp.md](mcp.md#live-sessions)). The app also joins the invite link it
+see the live-session note above). The app also joins the invite link it
 was started with (`figcraft "design-s://join?…"`). `online` is the home screen's Online section:
 whether it shows (`open`), your online files as its rows read (`files: [{file, name, detail,
 shared, state, hasOwnerToken}]`; never a token or a link of yours), whether the servers are being
@@ -459,30 +458,5 @@ echo '{"id":2,"method":"ui.screenshot","params":{"path":"/tmp/figcraft.png"}}' >
 read -r reply <&3; echo "$reply"
 ```
 
-For agents, prefer the MCP server (`figcraft-cli mcp --attach 7979`, see `docs/mcp.md`): it wraps
+For agents, prefer the control channel (`figcraft --control 7979`): the agent wraps
 these methods in documented tools and returns images inline.
-
-## In the browser: `window.figcraft`
-
-The web build has no TCP server (a page can't listen on a socket), so it offers the same methods to the
-page itself, as promises on `window.figcraft` (`apps/figcraft-web/src/api.rs`). An agent driving FigCraft in a
-browser tab, or a host app showing it in an `<iframe>`, uses the commands it would send to the desktop
-app. It is opt-in: the page installs `window.figcraft` only when its URL has a `control` query entry
-(`index.html?control`, which can be combined with other flags: `?webgl&control`).
-
-| Call | |
-|---|---|
-| `figcraft.request(method, params)` | any control method of this document → its `result` |
-| `figcraft.execute(command, params)` | `engine.execute` |
-| `figcraft.commands()` | `engine.commands` |
-| `figcraft.docInspect(params)` / `figcraft.uiInspect(params)` | `document.inspect` / `ui.inspect` |
-| `figcraft.inspect()` | `document.inspect` (the name before `docInspect`) |
-| `figcraft.screenshot(params)` | `ui.screenshot` (no `path`: the PNG comes back inline, also as `data`) |
-| `figcraft.openFile(name, bytes)` | runs `file.open` with the bytes as `data` and resolves with its result |
-| `figcraft.captureDownloads(on)` | while on, a save or export is kept in the page instead of downloaded |
-| `figcraft.files()` / `figcraft.readFile(name)` | the kept files (`{path, size}`) / one of them as a `Uint8Array` |
-
-Errors reject with an `Error` carrying the method's message. Requests run on the UI's next frame, so a
-hidden tab (whose frames the browser pauses) answers when it is shown again.
-
-`request`, `execute`, `commands`, `docInspect`, `uiInspect` and `screenshot` come from [`craft-web-api`](https://github.com/storytold/craft-libs/tree/main/crates/web-api) (storytold/craft-libs#413), the same shape in every Craft app. A call the app does not answer within 30 seconds rejects, and the app drops it unrun if it had not started it. `openFile`, `captureDownloads`, `files`, `readFile` and `inspect` are FigCraft's own.

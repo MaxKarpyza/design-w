@@ -5,7 +5,6 @@
 //! `--filter=-x`; after `--` every argument is a positional.
 
 use std::ffi::OsString;
-use std::net::{Ipv4Addr, SocketAddr};
 
 use clap::{ArgAction, Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use figcraft_doc::{PrintSettings, VdCompat};
@@ -43,7 +42,6 @@ pub enum Command {
     Run(RunArgs),
     Agent(AgentArgs),
     Commands(CommandsArgs),
-    Mcp(McpArgs),
     /// Publish plugins to a server's plugin directory
     Plugin {
         #[command(subcommand)]
@@ -247,24 +245,6 @@ pub struct CommandsArgs {
     pub filter: Option<String>,
 }
 
-/// Serve MCP on stdio: headless, or attached to a running app
-///
-/// The automation roots confine the headless session's file access. A server started with
-/// --attach is confined by the app it attaches to: start that app with `figcraft --control PORT`
-/// and the same roots.
-#[derive(Args)]
-pub struct McpArgs {
-    /// Attach to the app started with `figcraft --control PORT`; a bare port means 127.0.0.1:PORT.
-    /// Refuses the automation roots
-    #[arg(long, value_name = "PORT", value_parser = attach, conflicts_with_all = ["automation_read_root", "automation_write_root"])]
-    pub attach: Option<String>,
-    /// How long the attached app may take over each request, in seconds (1–600; default 60)
-    #[arg(long, value_name = "SECONDS", requires = "attach", value_parser = clap::value_parser!(u64).range(1..=600))]
-    pub timeout: Option<u64>,
-    #[command(flatten)]
-    pub roots: RootArgs,
-}
-
 #[derive(Subcommand)]
 pub enum PluginCommand {
     Publish(PublishArgs),
@@ -337,8 +317,6 @@ enum ValueError {
     Format,
     #[error("expected whole numbers, like 1000,10_000")]
     WholeNumber,
-    #[error("expected a port number or host:port")]
-    Attach,
 }
 
 fn scale(s: &str) -> Result<f64, ValueError> {
@@ -377,18 +355,6 @@ fn format(s: &str) -> Result<String, ValueError> {
 
 fn whole_number(s: &str) -> Result<usize, ValueError> {
     s.trim().replace('_', "").parse().map_err(|_| ValueError::WholeNumber)
-}
-
-/// `mcp --attach`: `host:port` as given, or a bare port on 127.0.0.1.
-fn attach(s: &str) -> Result<String, ValueError> {
-    if let Some((host, port)) = s.rsplit_once(':') {
-        if host.is_empty() || port.parse::<u16>().is_err() {
-            return Err(ValueError::Attach);
-        }
-        return Ok(s.to_owned());
-    }
-    let port: u16 = s.parse().map_err(|_| ValueError::Attach)?;
-    Ok(SocketAddr::from((Ipv4Addr::LOCALHOST, port)).to_string())
 }
 
 /// Parse the arguments, the program name first. clap reads them as `OsString`s, so a non-Unicode
@@ -522,23 +488,7 @@ mod tests {
     }
 
     #[test]
-    fn mcp_and_plugin_publish() {
-        let Command::Mcp(a) = ok(&["mcp"]) else { panic!("mcp") };
-        assert_eq!(a.attach, None);
-        let Command::Mcp(a) = ok(&["mcp", "--attach", "7979"]) else { panic!("mcp") };
-        assert_eq!(a.attach.as_deref(), Some("127.0.0.1:7979"));
-        let Command::Mcp(a) = ok(&["mcp", "--attach=localhost:7979"]) else { panic!("mcp") };
-        assert_eq!(a.attach.as_deref(), Some("localhost:7979"));
-        for address in ["127.0.0.1:7979", "[::1]:7979", "[fe80::1%3]:7979", "localhost:0"] {
-            let Command::Mcp(a) = ok(&["mcp", "--attach", address]) else { panic!("mcp") };
-            assert_eq!(a.attach.as_deref(), Some(address));
-        }
-        let Command::Mcp(a) = ok(&["mcp", "--attach", "0"]) else { panic!("mcp") };
-        assert_eq!(a.attach.as_deref(), Some("127.0.0.1:0"));
-        let Command::Mcp(a) = ok(&["mcp", "--attach", "7979", "--timeout", "300"]) else { panic!("mcp") };
-        assert_eq!(a.timeout, Some(300));
-        let Command::Mcp(a) = ok(&["mcp", "--automation-read-root", "in", "--automation-write-root", "out"]) else { panic!("mcp") };
-        assert_eq!((a.roots.automation_read_root, a.roots.automation_write_root), (vec!["in".to_owned()], vec!["out".to_owned()]));
+    fn plugin_and_connect_publish() {
         let Command::Plugin { command: PluginCommand::Publish(a) } = ok(&["plugin", "publish", "dist/counter", "--server", "ws://h:47900/"]) else {
             panic!("plugin")
         };
@@ -596,18 +546,6 @@ mod tests {
             (&["perf", "--shapes", "lots"], UnknownArgument),
             (&["perf", "--layers", "10,x"], ValueValidation),
             (&["perf", "--layers", "10", "--layers", "20"], ArgumentConflict),
-            (&["mcp", "--attach", "notaport"], ValueValidation),
-            (&["mcp", "--attach", ":7979"], ValueValidation),
-            (&["mcp", "--attach", "localhost:"], ValueValidation),
-            (&["mcp", "--attach", "localhost:notaport"], ValueValidation),
-            (&["mcp", "--attach", "localhost:65536"], ValueValidation),
-            (&["mcp", "--attach", "[::1]"], ValueValidation),
-            (&["mcp", "--attach", "7979", "--timeout", "0"], ValueValidation),
-            (&["mcp", "--attach", "7979", "--timeout", "601"], ValueValidation),
-            (&["mcp", "--timeout", "300"], MissingRequiredArgument),
-            (&["mcp", "--attach", "7979", "--automation-read-root", "."], ArgumentConflict),
-            (&["mcp", "--automation-write-root"], InvalidValue),
-            (&["mcp", "stray"], UnknownArgument),
             (&["convert", "a"], MissingRequiredArgument),
             (&["plugin", "publish", "dist"], MissingRequiredArgument),
             (&["commands", "--filter", "--json"], InvalidValue),
@@ -630,9 +568,6 @@ mod tests {
             &["help", "export"],
             &["export", "x.figcraft", "-o", "out", "--help"],
             &["export", "-o", "--help"],
-            &["mcp", "--attach", "notaport", "--help"],
-            &["mcp", "--attach", "localhost:notaport", "--help"],
-            &["mcp", "--bogus", "-h"],
             &["--no-system-fonts", "plugin", "publish", "--bogus", "--help"],
         ] {
             let e = try_parse(args).err();

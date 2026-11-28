@@ -10,11 +10,10 @@ the command-line conventions the Craft apps share. `figcraft-cli --help` is the 
 the flags; this page explains what they do.
 
 `figcraft-cli --help` (or `-h`, `help`, `help <subcommand>`) prints help on stdout and exits with
-0. So does `--help` or `-h` after a subcommand (`figcraft-cli mcp --help`), even after a mistake on
+0. So does `--help` or `-h` after a subcommand (`figcraft-cli agent --help`), even after a mistake on
 the same line. `--version` (or `-V`, also after a subcommand) prints the version. Bad arguments are usage errors, caught
 before any work starts: an option the subcommand doesn't take, an option given twice (only the
-automation roots repeat), a missing or bad value (`--scale 0`, `--format bmp`, `--attach nope`)
-and `mcp --attach` with automation roots. They print `error: …` on stderr and exit with code 2.
+automation roots repeat) and a missing or bad value (`--scale 0`, `--format bmp`). They print `error: …` on stderr and exit with code 2.
 Failures exit with 1. The CLI never panics on input.
 
 A value that starts with `-` is written with `=`, for example `--filter=--json`, so an option never
@@ -89,7 +88,7 @@ puts them under `/usr/local` (`man/man1`, `share/bash-completion`, `share/zsh/si
 
 ## Fonts
 
-Text lays out and renders with the same fonts as the desktop app: the fonts built into FigCraft
+Text lays out and renders with the same fonts as the desktop app: the fonts built into DESIGN-S
 plus the installed system fonts. The system fonts are indexed once per run, the first time text is
 laid out (about 60 ms warm on a Windows machine with ~900 font files; a run without text skips it).
 Every subcommand takes `--no-system-fonts` (or set `FIGCRAFT_NO_SYSTEM_FONTS=1`, which the desktop
@@ -156,7 +155,7 @@ page 1 "Screens": 380 nodes, 4 top-level
 - `--node` takes a layer id (`12` or `0:12`) or a layer name.
 - `--format fig` (or an `<out>` ending in `.fig`) writes the whole file as `.fig`, experimental:
   written from public format notes, including variables with their modes and bindings and shared
-  styles with their layer links. Checked by opening it again in FigCraft and, on the example
+  styles with their layer links. Checked by opening it again in DESIGN-S and, on the example
   documents and small test files, in other software; other apps may not open every file. What was
   left out (comments, Developer Mode data, some bindings and settings…) is printed as `note:` lines;
   `docs/file-format-parity.md` lists what was checked and what is unchecked.
@@ -188,7 +187,7 @@ page 1 "Screens": 380 nodes, 4 top-level
   outside the bleed; the page boxes are set (MediaBox the sheet, BleedBox, TrimBox the frame).
   `--cmyk` writes CMYK colour, images included, converted from sRGB with the naive formula
   `K = 1 − max(R, G, B)`, `C = (1 − R − K) / (1 − K)` (M and Y alike): DeviceCMYK without an
-  output intent (no CMYK profile ships with FigCraft), so proof against your printer's profile.
+  output intent (no CMYK profile ships with DESIGN-S), so proof against your printer's profile.
 
 For `--node`, a layer ID can refer to any page. For a layer name, the CLI looks for a
 case-sensitive exact match on the chosen page, then an exact match elsewhere in the document.
@@ -204,10 +203,10 @@ figcraft-cli export app.figcraft -o handoff.fig
 
 ### `convert <in> <out>`
 
-By extension. Inputs: `.figcraft`, `.json` (FigCraft or REST API file JSON), `.fig` (best effort), `.sketch` (Sketch 48 or newer, best effort),
+By extension. Inputs: `.figcraft`, `.json` (DESIGN-S or REST API file JSON), `.fig` (best effort), `.sketch` (Sketch 48 or newer, best effort),
 `.penpot` (Penpot 2.x archive, best effort), `.svg` (an editable frame: groups,
 shapes, text, gradients, masks and effects; `info` lists what it left out as `note:` lines), `.png/.jpg/.webp/.gif/.tif/.bmp`
-(an image layer). Outputs: `.figcraft`, `.json` (FigCraft JSON, pretty-printed), `.svg`,
+(an image layer). Outputs: `.figcraft`, `.json` (DESIGN-S JSON, pretty-printed), `.svg`,
 `.png/.jpg/.webp` (the current page rendered at 1x with its background), `.pdf` (the current page's
 frames, one page each), `.fig` (the whole file, experimental, as `export --format fig`), `.penpot`
 (the whole file as a Penpot 2.x archive, as `export --format penpot`).
@@ -228,13 +227,13 @@ Runs commands in a headless session (a new document, or `--in`), printing one JS
 ```
 
 The script groups document edits into **one undo step**, like running the same commands through
-`command.batch` (the MCP tool `batch`, the control channel, and plugins). A step key
+`command.batch` (the control channel and the agent's `batch` tool). A step key
 other than `command`, `params` and `as`, or a parameter the command's doc (`figcraft-cli commands`)
 doesn't list, fails the script with an error naming it (`ids` and `id` are always taken). A step named
 with `"as"` can be used by later steps: `{"$ref": "name"}` in a step's params is the `id` in that
 step's result (`{"$step": n}` does the same by zero-based position), and `"field"` takes another key
 or a slash path such as `ids/0`. So a step can target a layer an earlier step of the same script
-created ([Step references](mcp.md#step-references) has the rules):
+created (the same step-reference rules apply to the control channel):
 
 ```json
 [
@@ -249,7 +248,7 @@ The result lines are printed once the script is through, so none of them reports
 took back.
 
 To keep going past a failed command, make a step a `command.batch` with `"onError": "continue"`
-([MCP server](mcp.md) has the rules). If a later top-level step fails, FigCraft rolls back that
+(the control channel's batch rules apply). If a later top-level step fails, DESIGN-S rolls back that
 batch's document edits along with the script's other document edits.
 
 If a top-level step fails during execution, the CLI prints one JSON line with `"ok": false`, the
@@ -287,9 +286,8 @@ figcraft-cli export dashboard.figcraft -o dashboard.png
 
 ### Confining a run: `--automation-read-root DIR` / `--automation-write-root DIR`
 
-`info`, `export`, `convert`, `render` and `run` take these two flags, with the same meaning they
-have on [`mcp`](#mcp---attach-port---automation-read-root-dir---automation-write-root-dir): each is
-repeatable, each folder must exist, and together they confine every file that subcommand touches.
+`info`, `export`, `convert`, `render`, `run` and `agent` take these two flags: each is repeatable,
+each folder must exist, and together they confine every file that subcommand touches.
 Reads are allowed inside a read or write root, writes only inside a write root, and everything else
 is refused — so a run given only a read root cannot write at all. Without either flag a subcommand
 reads and writes as the user who started it.
@@ -311,20 +309,6 @@ the flags leave the output identical when nothing strays outside the roots.
 
 Every command with its label, shortcut, undoable flag (`*`) and parameter docs; `--json` for
 machines.
-
-### `mcp [--attach PORT] [--automation-read-root DIR]… [--automation-write-root DIR]…`
-
-Serve MCP on stdio: headless by default, or attached to a running app started with
-`figcraft --control PORT`. See [mcp.md](mcp.md). The automation roots (each repeatable; existing
-folders) confine the files the agent's calls read (inside a read or write root) and write (inside a
-write root); everything else is refused ([mcp.md › Confining file access](mcp.md#confining-file-access)).
-They apply to the headless session only, and that is why `--attach` refuses them: an attached server
-is confined by the app it attaches to, from the flags that app was started with. With `--attach`,
-`--timeout SECONDS` (1–600, default 60) is how long the app may take over each request. The headless
-session can host, join and publish
-live sessions (`collab.*`: without a key on a server open to the public, with `collab.serverInfo`,
-`collab.manageFile` for the owner token and `collab.report`) and use plugin directories
-(`plugin.directory.*`); the one-shot `run` can't (no network link).
 
 ### `plugin publish <folder> --server ws://host:port/[?key=KEY] [--key KEY]`
 

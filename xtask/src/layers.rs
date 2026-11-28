@@ -22,7 +22,6 @@ const TABLE: &[(&str, u8)] = &[
     ("engine", 5),
     ("agent", 6),
     ("ui-egui", 6),
-    ("mcp", 6),
     // Live sessions over the network (WebSockets): above the engine, beside the UI.
     ("collab-net", 6),
 ];
@@ -78,6 +77,5 @@ fn same_layer_ok(from: &str, to: &str) -> bool {
         ("figcraft-color", "figcraft-geom")
             | ("figcraft-render", "figcraft-format")
             | ("figcraft-ui-egui", "figcraft-agent")
-            | ("figcraft-mcp", "figcraft-collab-net")
     )
 }
