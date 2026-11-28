@@ -136,6 +136,7 @@ impl FigApp {
 
     /// Draw the whole UI: the main window (the other windows draw themselves).
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        crate::agent_panel::show(self, ui.ctx());
         #[cfg(not(target_arch = "wasm32"))]
         let t0 = std::time::Instant::now();
         let ctx = ui.ctx().clone();
@@ -269,13 +270,6 @@ impl FigApp {
         crate::property_rows::reconcile(self, &ctx, right_open);
         // A right-to-left UI language mirrors the window: the "left" rail and panel go on the
         // right, the "right" (Design) panel on the left. Their ids and widths stay as they are.
-        if self.agent.open {
-            egui::Panel::bottom("agent_panel")
-                .resizable(true)
-                .default_size(280.0)
-                .frame(egui::Frame::NONE.fill(t.panel).stroke(egui::Stroke::new(1.0, t.border)))
-                .show(ui, |ui| crate::agent_panel::show(self, ui));
-        }
         let mirrored = self.ui.mirrored;
         let side = |start: bool, id: &'static str| if start != mirrored { egui::Panel::left(id) } else { egui::Panel::right(id) };
         if !hidden && !minimized && (!narrow || mobile == Some(MobilePanel::Left)) {

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use egui::{RichText, Ui};
+use egui::RichText;
 use serde_json::Value;
 
 use figcraft_agent::attachments::{Attachment, AttachmentError, AttachmentKind, Attachments, format_bytes, kind_for_path};
@@ -191,7 +191,7 @@ impl EventSink for TeeSink<'_> {
     }
 }
 
-pub fn show(app: &mut FigApp, ui: &mut Ui) {
+pub fn show(app: &mut FigApp, ctx: &egui::Context) {
     if !app.agent.open {
         return;
     }
@@ -207,152 +207,170 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
     let mut paste_requested = false;
     let mut continue_history = false;
     let mut dismiss_history = false;
-    {
-        let rt = &mut app.agent;
-        a11y::container(ui, egui::accesskit::Role::Pane, tr("Agent"));
-        ui.horizontal(|ui| {
-            ui.strong(tr("Agent"));
-            if !rt.provider_label.is_empty() {
-                ui.label(RichText::new(&rt.provider_label).small().weak());
-            }
-            let settings = ui.button(tr("Provider settings"));
-            a11y::named_button(&settings, tr("Provider settings"));
-            if settings.clicked() {
-                rt.provider_loaded = false;
-                crate::dialogs::agent::open(ui.ctx());
-            }
-            if let Some(cost) = rt.awaiting_cost {
-                let approve = ui.button(format!("Approve ${cost:.2}"));
-                a11y::named_button(&approve, &format!("Approve ${cost:.2}"));
-                if approve.clicked() {
-                    if let Some(tx) = rt.approval_tx.take() {
-                        let _ = tx.send(());
-                    }
-                    rt.awaiting_cost = None;
-                    rt.status = "Working…".into();
-                }
-                let cancel = ui.button(tr("Cancel"));
-                a11y::named_button(&cancel, tr("Cancel"));
-                if cancel.clicked() {
-                    rt.approval_tx = None;
-                    rt.awaiting_cost = None;
-                    rt.status = "Cancelled".into();
-                }
-            } else if rt.running {
-                let stop = ui.button("Stop");
-                a11y::named_button(&stop, "Stop");
-                if stop.clicked() {
-                    if let Some(stop) = &rt.stop {
-                        stop.stop();
-                    }
-                    rt.status = "Stopping after the current command…".into();
-                }
-            } else {
-                let run = ui.button("Run");
-                a11y::named_button(&run, "Run");
-                if run.clicked() {
-                    run_requested = true;
-                }
-            }
-            if !rt.running
-                && let Some((steps, revision)) = rt.turn_undo
-                && app.session.ds().ok().map(|ds| ds.revision) == Some(revision)
-            {
-                let undo = ui.button(format!("Undo turn ({steps})"));
-                a11y::named_button(&undo, &format!("Undo turn ({steps})"));
-                if undo.clicked() {
-                    undo_requested = steps;
-                }
-            }
-        });
-        if let Some(offer) = rt.history_offer.clone() {
-            let old = offer.old.display().to_string();
-            let text = trf("Conversation history for this file was found under {path}. Continue it?", &[("path", &old)]);
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(text).small());
-                let cont = ui.button(tr("Continue"));
-                a11y::named_button(&cont, tr("Continue"));
-                if cont.clicked() {
-                    continue_history = true;
-                }
-                let fresh = ui.button(tr("Start fresh"));
-                a11y::named_button(&fresh, tr("Start fresh"));
-                if fresh.clicked() {
-                    dismiss_history = true;
-                }
-            });
-        }
-        ui.add_enabled_ui(!rt.running, |ui| {
+    let screen = ctx.content_rect();
+    let default_pos = egui::pos2((screen.right() - 600.0).max(screen.left() + 8.0), (screen.bottom() - 540.0).max(screen.top() + 8.0));
+    let mut window_open = true;
+    egui::Window::new(tr("Agent"))
+        .id(egui::Id::unique("agent_window"))
+        .open(&mut window_open)
+        .resizable(true)
+        .default_size(egui::vec2(560.0, 460.0))
+        .default_pos(default_pos)
+        .min_width(380.0)
+        .min_height(260.0)
+        .show(ctx, |ui| {
+            let rt = &mut app.agent;
+            a11y::container(ui, egui::accesskit::Role::Pane, tr("Agent"));
             ui.horizontal(|ui| {
-                let attach = ui.button(tr("Attach files"));
-                a11y::button(&attach, tr("Add files to the prompt"));
-                if attach.clicked() {
-                    attach_requested = true;
+                ui.strong(tr("Agent"));
+                if !rt.provider_label.is_empty() {
+                    ui.label(RichText::new(&rt.provider_label).small().weak());
                 }
-                let paste = ui.button(tr("Paste image"));
-                a11y::button(&paste, tr("Paste an image from the clipboard"));
-                if paste.clicked() {
-                    paste_requested = true;
+                let settings = ui.button(tr("Provider settings"));
+                a11y::named_button(&settings, tr("Provider settings"));
+                if settings.clicked() {
+                    rt.provider_loaded = false;
+                    crate::dialogs::agent::open(ui.ctx());
                 }
-                if !rt.attachments.is_empty() {
-                    ui.label(RichText::new(tr("Attachments")).small().weak());
+                if let Some(cost) = rt.awaiting_cost {
+                    let approve = ui.button(format!("Approve ${cost:.2}"));
+                    a11y::named_button(&approve, &format!("Approve ${cost:.2}"));
+                    if approve.clicked() {
+                        if let Some(tx) = rt.approval_tx.take() {
+                            let _ = tx.send(());
+                        }
+                        rt.awaiting_cost = None;
+                        rt.status = "Working…".into();
+                    }
+                    let cancel = ui.button(tr("Cancel"));
+                    a11y::named_button(&cancel, tr("Cancel"));
+                    if cancel.clicked() {
+                        rt.approval_tx = None;
+                        rt.awaiting_cost = None;
+                        rt.status = "Cancelled".into();
+                    }
+                } else if rt.running {
+                    let stop = ui.button("Stop");
+                    a11y::named_button(&stop, "Stop");
+                    if stop.clicked() {
+                        if let Some(stop) = &rt.stop {
+                            stop.stop();
+                        }
+                        rt.status = "Stopping after the current command…".into();
+                    }
+                } else {
+                    let run = ui.button("Run");
+                    a11y::named_button(&run, "Run");
+                    if run.clicked() {
+                        run_requested = true;
+                    }
                 }
+                if !rt.running
+                    && let Some((steps, revision)) = rt.turn_undo
+                    && app.session.ds().ok().map(|ds| ds.revision) == Some(revision)
+                {
+                    let undo = ui.button(format!("Undo turn ({steps})"));
+                    a11y::named_button(&undo, &format!("Undo turn ({steps})"));
+                    if undo.clicked() {
+                        undo_requested = steps;
+                    }
+                }
+            });
+            if let Some(offer) = rt.history_offer.clone() {
+                let old = offer.old.display().to_string();
+                let text = trf("Conversation history for this file was found under {path}. Continue it?", &[("path", &old)]);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(text).small());
+                    let cont = ui.button(tr("Continue"));
+                    a11y::named_button(&cont, tr("Continue"));
+                    if cont.clicked() {
+                        continue_history = true;
+                    }
+                    let fresh = ui.button(tr("Start fresh"));
+                    a11y::named_button(&fresh, tr("Start fresh"));
+                    if fresh.clicked() {
+                        dismiss_history = true;
+                    }
+                });
+            }
+            ui.add_enabled_ui(!rt.running, |ui| {
+                ui.horizontal(|ui| {
+                    let attach = ui.button(tr("Attach files"));
+                    a11y::button(&attach, tr("Add files to the prompt"));
+                    if attach.clicked() {
+                        attach_requested = true;
+                    }
+                    let paste = ui.button(tr("Paste image"));
+                    a11y::button(&paste, tr("Paste an image from the clipboard"));
+                    if paste.clicked() {
+                        paste_requested = true;
+                    }
+                    if !rt.attachments.is_empty() {
+                        ui.label(RichText::new(tr("Attachments")).small().weak());
+                    }
+                });
+            });
+            if !rt.attachments.is_empty() {
+                let mut remove = None;
+                ui.horizontal_wrapped(|ui| {
+                    for (index, attachment) in rt.attachments.items().iter().enumerate() {
+                        let label = format!("{} · {} · {}", attachment.name, attachment_type_label(attachment.kind), format_bytes(attachment.size));
+                        let chip = ui.label(RichText::new(&label).small());
+                        chip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
+                        if attachment.truncated {
+                            ui.label(RichText::new(tr("Text truncated")).small().weak());
+                        }
+                        let response = ui.small_button("×");
+                        a11y::button(&response, &trf("Remove {name}", &[("name", &attachment.name)]));
+                        if response.clicked() {
+                            remove = Some(index);
+                        }
+                    }
+                });
+                if let Some(index) = remove {
+                    rt.attachments.remove(index);
+                }
+                if rt.attachments.text_over_budget() {
+                    ui.label(RichText::new(tr("Attachment text is capped at 10 MB per turn; text past the cap is left out.")).small().weak());
+                }
+            }
+            if !rt.attachment_message.is_empty() {
+                // The error is in the words, not only in the colour.
+                let text = if rt.attachment_is_error {
+                    trf("Error: {message}", &[("message", &rt.attachment_message)])
+                } else {
+                    rt.attachment_message.clone()
+                };
+                let shown = RichText::new(&text).small();
+                let response = ui.label(if rt.attachment_is_error { shown.color(ui.visuals().error_fg_color) } else { shown.weak() });
+                a11y::status(&response, &text, tr("Attachment status"));
+            }
+            ui.add_space(4.0);
+            let prompt = ui.add(
+                egui::TextEdit::multiline(&mut rt.prompt).desired_rows(2).desired_width(f32::INFINITY).hint_text(tr("What should the agent do?")),
+            );
+            a11y::text(&prompt, tr("Prompt"), &rt.prompt);
+            if !rt.status.is_empty() {
+                let status = ui.label(RichText::new(&rt.status).small());
+                a11y::status(&status, &rt.status, tr("Agent status"));
+            }
+            ui.scope(|ui| {
+                a11y::container(ui, egui::accesskit::Role::Region, tr("Conversation"));
+                egui::ScrollArea::vertical().stick_to_bottom(true).max_height(ui.available_height().max(80.0)).show(ui, |ui| {
+                    for line in &rt.lines {
+                        let shown: String = line.text.chars().take(4_000).collect();
+                        let text = RichText::new(format!("{}: {shown}", line.role)).monospace().small();
+                        ui.label(match line.role.as_str() {
+                            "user" => text.strong(),
+                            "assistant" => text,
+                            _ => text.weak(),
+                        });
+                    }
+                });
             });
         });
-        if !rt.attachments.is_empty() {
-            let mut remove = None;
-            ui.horizontal_wrapped(|ui| {
-                for (index, attachment) in rt.attachments.items().iter().enumerate() {
-                    let label = format!("{} · {} · {}", attachment.name, attachment_type_label(attachment.kind), format_bytes(attachment.size));
-                    let chip = ui.label(RichText::new(&label).small());
-                    chip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
-                    if attachment.truncated {
-                        ui.label(RichText::new(tr("Text truncated")).small().weak());
-                    }
-                    let response = ui.small_button("×");
-                    a11y::button(&response, &trf("Remove {name}", &[("name", &attachment.name)]));
-                    if response.clicked() {
-                        remove = Some(index);
-                    }
-                }
-            });
-            if let Some(index) = remove {
-                rt.attachments.remove(index);
-            }
-            if rt.attachments.text_over_budget() {
-                ui.label(RichText::new(tr("Attachment text is capped at 10 MB per turn; text past the cap is left out.")).small().weak());
-            }
-        }
-        if !rt.attachment_message.is_empty() {
-            // The error is in the words, not only in the colour.
-            let text =
-                if rt.attachment_is_error { trf("Error: {message}", &[("message", &rt.attachment_message)]) } else { rt.attachment_message.clone() };
-            let shown = RichText::new(&text).small();
-            let response = ui.label(if rt.attachment_is_error { shown.color(ui.visuals().error_fg_color) } else { shown.weak() });
-            a11y::status(&response, &text, tr("Attachment status"));
-        }
-        ui.add_space(4.0);
-        let prompt =
-            ui.add(egui::TextEdit::multiline(&mut rt.prompt).desired_rows(2).desired_width(f32::INFINITY).hint_text(tr("What should the agent do?")));
-        a11y::text(&prompt, tr("Prompt"), &rt.prompt);
-        if !rt.status.is_empty() {
-            let status = ui.label(RichText::new(&rt.status).small());
-            a11y::status(&status, &rt.status, tr("Agent status"));
-        }
-        ui.scope(|ui| {
-            a11y::container(ui, egui::accesskit::Role::Region, tr("Conversation"));
-            egui::ScrollArea::vertical().stick_to_bottom(true).max_height(ui.available_height().max(80.0)).show(ui, |ui| {
-                for line in &rt.lines {
-                    let shown: String = line.text.chars().take(4_000).collect();
-                    let text = RichText::new(format!("{}: {shown}", line.role)).monospace().small();
-                    ui.label(match line.role.as_str() {
-                        "user" => text.strong(),
-                        "assistant" => text,
-                        _ => text.weak(),
-                    });
-                }
-            });
-        });
+    if !window_open {
+        app.agent.open = false;
     }
     if continue_history {
         adopt_history(app);
@@ -370,7 +388,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
         egui::Area::new(egui::Id::unique("agent_presence"))
             .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-18.0, 56.0))
             .order(egui::Order::Foreground)
-            .show(ui.ctx(), |ui| {
+            .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(ui.visuals().panel_fill)
                     .stroke(ui.visuals().widgets.noninteractive.bg_stroke)

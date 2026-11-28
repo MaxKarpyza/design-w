@@ -340,7 +340,7 @@ fn agent_button(app: &mut FigApp, ui: &mut Ui, canvas: Rect, pill: Rect, t: &Tok
     ui.painter().circle_filled(hr.center(), 16.0, t.panel);
     crate::icons::paint(ui.painter(), hr.shrink(8.0), crate::icons::Icon::Comment, t.text);
     if resp.clicked() {
-        app.agent.open = true;
+        app.agent.open = !app.agent.open;
     }
 }
 

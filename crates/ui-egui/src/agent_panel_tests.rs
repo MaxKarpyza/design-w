@@ -13,6 +13,8 @@ use crate::layers_drag_tests::Ui;
 
 fn nodes(u: &mut Ui) -> Vec<Node> {
     u.ctx.enable_accesskit();
+    // A window fades in on its first frame; let it reach full opacity before reading the tree.
+    u.frame(vec![]);
     u.frame_output(vec![]).platform_output.accesskit_update.expect("an AccessKit update").nodes.into_iter().map(|(_, node)| node).collect()
 }
 
