@@ -183,35 +183,6 @@ fn hold_z_zoom_tool() {
 }
 
 #[test]
-fn shortcuts_panel_opens_switches_tabs_and_searches() {
-    let (mut u, _, _) = setup();
-    // Ctrl+Shift+? (Control on macOS too).
-    press(&mut u, Key::Questionmark, Modifiers { ctrl: true, command: !cfg!(target_os = "macos"), shift: true, ..Modifiers::NONE });
-    assert!(u.app.ui.shortcuts_panel, "Ctrl+Shift+? opens the panel");
-    for g in figcraft_engine::keymap::Group::ALL {
-        u.app.ui.shortcuts_tab = g;
-        u.frame(vec![]);
-    }
-    u.app.ui.shortcuts_query = "zoom".into();
-    u.frame(vec![]);
-    u.app.ui.shortcuts_query = "no such shortcut".into();
-    u.frame(vec![]);
-    u.app.run("help.shortcuts", json!({}));
-    assert!(!u.app.ui.shortcuts_panel, "the command toggles it");
-}
-
-#[test]
-fn shortcuts_panel_does_not_show_on_the_home_screen() {
-    let mut u = Ui::new(Session::empty());
-    u.app.ui.home = true;
-    u.app.ui.shortcuts_panel = true;
-    u.frame(vec![]);
-    assert!(!u.app.ui.shortcuts_panel, "the panel closes on the home screen");
-}
-
-/// The strip the bottom toolbar covers is given to the engine while the toolbar shows and is zero
-/// when the interface is hidden.
-#[test]
 fn the_toolbar_strip_is_zero_when_the_interface_is_hidden() {
     let (mut u, _, _) = setup();
     u.frame(vec![]);

@@ -160,7 +160,6 @@ const fn k(group: Group, id: &'static str, mac: &'static [&'static str]) -> Bind
 pub static KEYS: &[Binding] = &[
     // Essential
     k(Essential, "app.actions", &["Cmd+K", "Cmd+/"]).label("Actions…"),
-    k(Essential, "help.shortcuts", &["Ctrl+Shift+?"]).both(),
     k(Essential, "view.toggleUi", &["Cmd+\\", "Cmd+."]),
     k(Essential, "view.fullscreen", &["Ctrl+Cmd+F"]).win(&["F11"]),
     k(Essential, "edit.pickColor", &["I", "Ctrl+C"]).win(&["I"]),

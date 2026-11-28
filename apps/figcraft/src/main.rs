@@ -160,9 +160,6 @@ impl eframe::App for App {
         let copies = recovery::lock(&self.recovery).take();
         with_app(|fig| {
             services::shutdown(fig, services::config_dir().as_deref(), copies);
-            // An update that waits for the app to close installs now: the app lives in a
-            // thread-local, and the process can end without dropping it.
-            fig.start_pending_update();
         });
         // The controlled exit: on macOS this is the only path that runs (Cmd+Q ends the process
         // inside AppKit after `on_exit`), so the Nightly session record is finished here. The
@@ -266,14 +263,6 @@ fn main() -> eframe::Result {
     // The launch profile comes before the logger, the update helper, fonts and saved state.
     let Some(arguments) = prepare_launch() else { return Ok(()) };
     let nightly = launch_profile::current().is_nightly();
-    // Windows: the update helper is a copy of this program started with `--finish-update`. The
-    // Nightly has none: the Launcher owns its version.
-    #[cfg(windows)]
-    if !nightly
-        && let Some(result) = craft_update::self_update::finish(&figcraft_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>())
-    {
-        std::process::exit(i32::from(result.is_err()));
-    }
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
     let args: Vec<String> = if nightly {
         // The launcher hands these over after `--`, which `parse` takes as file names verbatim (that
@@ -401,12 +390,6 @@ fn main() -> eframe::Result {
     // open (no frame then).
     figcraft_ui_egui::i18n::set(&session.prefs.language, figcraft_ui_egui::Services::system_language(&svc).as_deref());
     let mut fig = FigApp::new(session, Box::new(svc));
-    if nightly {
-        // The Launcher keeps the Nightly on the version it installed.
-        fig.disable_updates();
-    } else {
-        fig.set_startup_update_check(true);
-    }
     fig.automation_roots = roots;
     fig.ui.home = false;
     // Files named on the command line or reopened are the user's too: their missing fonts are

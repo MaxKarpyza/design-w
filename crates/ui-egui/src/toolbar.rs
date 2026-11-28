@@ -188,7 +188,7 @@ fn main_toolbar(app: &mut FigApp, ui: &mut Ui, canvas: Rect, t: &Tokens, board: 
     }
     ui.set_clip_rect(outer_clip);
     crate::canvas::ink_bar::show(app, ui, rect);
-    help_button(app, ui, canvas, rect, t);
+    agent_button(app, ui, canvas, rect, t);
 }
 
 /// How far the buttons of a pill `width` wide drawn at `rect` are scrolled: wider than the pill (a
@@ -333,36 +333,20 @@ fn pick_mode(app: &mut FigApp, i: usize) {
     }
 }
 
-/// The floating help button at the bottom right of the canvas.
-fn help_button(app: &mut FigApp, ui: &mut Ui, canvas: Rect, pill: Rect, t: &Tokens) {
+/// The floating agent button at the bottom right of the canvas: a chat bubble that opens the panel.
+fn agent_button(app: &mut FigApp, ui: &mut Ui, canvas: Rect, pill: Rect, t: &Tokens) {
     let mut hr = Rect::from_center_size(pos2(canvas.max.x - 32.0, canvas.max.y - 32.0), vec2(32.0, 32.0));
     // Above the pill when they'd overlap (a narrow window).
     if hr.intersects(pill) {
         hr = hr.translate(vec2(0.0, -(pill.height() + 12.0)));
     }
-    let hresp = ui.interact(hr, ui.scope_id().with("help"), Sense::click()).tip(tr("Help and resources"));
+    let resp = ui.interact(hr, ui.scope_id().with("agent"), Sense::click()).tip(tr("Agent"));
     ui.painter().circle_filled(hr.center() + vec2(0.0, 1.0), 17.0, Color32::from_black_alpha(20));
     ui.painter().circle_filled(hr.center(), 16.0, t.panel);
-    ui.painter().text(hr.center(), Align2::CENTER_CENTER, "?", crate::theme::regular(15.0), t.text);
-    crate::right::menu_popup(&hresp).show(|ui| {
-        // The Nightly has no update check: the Launcher keeps it on the version it installed.
-        let checks = !crate::channel::is_nightly();
-        for (l, c) in [
-            (tr("Getting started"), "help.gettingStarted"),
-            (tr("Keyboard shortcuts"), "help.shortcuts"),
-            (tr("Help page"), "help.page"),
-            (tr("Check for updates…"), "help.checkForUpdates"),
-            (tr("About DESIGN-S"), "help.about"),
-        ] {
-            if c == "help.checkForUpdates" && !checks {
-                continue;
-            }
-            if crate::right::menu_item(ui, l, crate::shortcuts::shortcut(c).unwrap_or("")) {
-                crate::menus::invoke(app, c);
-                ui.close();
-            }
-        }
-    });
+    crate::icons::paint(ui.painter(), hr.shrink(8.0), crate::icons::Icon::Comment, t.text);
+    if resp.clicked() {
+        app.agent.open = true;
+    }
 }
 
 /// The pill shown for a file you can't edit now: Move and Hand (and Comment with a comment link),

@@ -5,17 +5,6 @@
 //! below this crate knows about egui, so the frontend can be replaced.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-/// DESIGN-S as craft-update knows it: updates are looked for in our own repository, never in
-/// FigCraft's, and the prompt shows our icon and accent.
-#[cfg(not(target_arch = "wasm32"))]
-pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
-    icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/s.design.bazarow.png")),
-    accent: Some([0x02, 0xda, 0x96]),
-    developer: "Bazarow",
-    bundle_id_override: Some("s.design.bazarow"),
-    ..craft_update::app::App::new("design-s", "DESIGN-S", "Interface design and prototyping", "mibazarow/design-s")
-};
-
 pub mod a11y;
 pub mod agent_panel;
 pub mod bidi;
@@ -374,7 +363,6 @@ pub use dialogs::import_report;
 pub use dialogs::missing_fonts;
 pub use dialogs::plugins_ui;
 pub use dialogs::sampled_color;
-pub use dialogs::updates_ui;
 pub use dialogs::variables_panel;
 pub use home::home_recents;
 pub use home::online;
@@ -393,7 +381,6 @@ pub use panels::right;
 pub use panels::scale_panel;
 pub use panels::section_panel;
 pub use panels::selection_colors;
-pub use panels::shortcuts_panel;
 pub use panels::typography;
 pub use panels::variable_ui;
 pub use panels::vector_panel;
@@ -520,10 +507,6 @@ pub struct UiState {
     /// What the interface size drew last frame and whether the window held it back. Set by
     /// [`FigApp::logic`] for the main window.
     pub ui_scale: ui_scale::Plan,
-    pub shortcuts_panel: bool,
-    /// The Keyboard shortcuts panel's tab and search text.
-    pub shortcuts_tab: figcraft_engine::keymap::Group,
-    pub shortcuts_query: String,
     /// An opacity digit just typed and when (a second one soon after makes an exact percentage).
     pub opacity_digit: Option<(u32, f64)>,
     pub home: bool,
@@ -734,9 +717,6 @@ impl Default for UiState {
             menu_input: None,
             rename_file: false,
             ui_scale: ui_scale::plan(1.0, None, None),
-            shortcuts_panel: false,
-            shortcuts_tab: figcraft_engine::keymap::Group::Essential,
-            shortcuts_query: String::new(),
             opacity_digit: None,
             home: false,
             home_view: home::Home::default(),
@@ -904,8 +884,6 @@ pub struct FigApp {
     ui_frame_stamp: Option<(egui::ViewportId, u64)>,
     /// IME owner/generation/change-cause state for the on-canvas text editor, per viewport.
     pub(crate) ime: egui::ime_context::ImeContextTracker,
-    /// The check for a newer release and its prompt (desktop; [`updates_ui`]).
-    pub(crate) updates_rt: updates_ui::Runtime,
     /// The framework dialogs (the update dialogs), run once per frame after the main window's UI.
     pub framework_dialogs: craft_ui::dialog::DialogHost,
     /// Who FigCraft is to the framework's dialogs ([`framework::host`]).

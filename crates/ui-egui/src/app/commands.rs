@@ -1,6 +1,6 @@
 use super::{
     Done, FigApp, LeftTab, MobilePanel, NodeId, PANEL_DEFAULT, RightTab, Value, comments, dev_compare, dialogs, home, import_report, json, layers,
-    live, menus, missing_fonts, plugins_ui, present, tabs, updates_ui, versions,
+    live, menus, missing_fonts, plugins_ui, present, tabs, versions,
 };
 
 impl FigApp {
@@ -143,7 +143,6 @@ impl FigApp {
                 "dialog.preferences" => self.ui.preferences = true,
                 "dialog.missingFonts" => missing_fonts::request(self),
                 "dialog.createFromColor" => crate::sampled_color::request(self, &r.data),
-                "panel.shortcuts" => self.ui.shortcuts_panel = !self.ui.shortcuts_panel,
                 "palette.actions" => menus::toggle_palette(&mut self.ui),
                 "panel.design" if self.session.doc().is_ok_and(figcraft_engine::board::is_board) => self.ui.board_panel = !self.ui.board_panel,
                 "panel.design" => self.ui.right_tab = RightTab::Design,
@@ -200,11 +199,6 @@ impl FigApp {
                     self.ui.home = true;
                     self.ui.home_view.section = home::Section::Templates;
                 }
-                "home.gettingStarted" => {
-                    self.ui.home = true;
-                    self.ui.home_view.section = home::Section::Recents;
-                    self.services.save_prefs(&self.session.prefs);
-                }
                 "dialog.saveAs" => self.save_as_dialog(),
                 "dialog.colorProfile" => self.ui.color_profile = self.session.doc().ok().map(|d| d.color_profile),
                 "present" => {
@@ -246,7 +240,6 @@ impl FigApp {
                     }
                 }
                 "preview.close" => self.ui.preview = None,
-                "open.help" => self.services.open_url("https://github.com/mibazarow/design-s"),
                 // A link in text activated while editing (`text.openLink`): the engine checked it
                 // is a web or mail link.
                 "open.url" => {
@@ -338,7 +331,6 @@ impl FigApp {
         let now = self.clock.now();
         self.autosave_tick(ctx, now);
         self.auto_save_tick(ctx, now);
-        updates_ui::tick(self, ctx);
         crate::assets_panel::refresh_libraries(self, ctx);
         self.logic_ticked = true;
     }

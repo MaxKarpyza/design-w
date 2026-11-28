@@ -37,7 +37,6 @@ pub mod missing_fonts;
 pub mod new_project;
 pub mod plugins_ui;
 pub mod sampled_color;
-pub mod updates_ui;
 pub mod variables_panel;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -193,7 +192,7 @@ pub fn keys(app: &mut FigApp, ctx: &Context) {
         u.close_tab = None;
         return;
     }
-    for flag in [&mut u.confirm_close, &mut u.export_preview, &mut u.shortcuts_panel, &mut u.preferences, &mut u.about] {
+    for flag in [&mut u.confirm_close, &mut u.export_preview, &mut u.preferences, &mut u.about] {
         if std::mem::take(flag) {
             return;
         }
@@ -211,7 +210,6 @@ pub(crate) fn open(u: &crate::UiState) -> bool {
         || u.confirm_close
         || matches!(u.close_tab, Some(crate::windows::TabClose::Ask(_)))
         || u.export_preview
-        || u.shortcuts_panel
         || u.preferences
         || u.about
 }
@@ -383,7 +381,6 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
             app.ui.preferences = false;
         }
     }
-    crate::shortcuts_panel::show(app, ctx);
     if let Some((mut find, mut replace)) = app.ui.find.clone() {
         let mut open = true;
         let mut action = None;
