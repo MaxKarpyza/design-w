@@ -219,7 +219,7 @@ pub struct AgentArgs {
     #[arg(long, value_name = "MODEL", env = "FIGCRAFT_AGENT_MODEL")]
     pub model: String,
     /// The context window in tokens (FIGCRAFT_AGENT_WINDOW)
-    #[arg(long, value_name = "TOKENS", env = "FIGCRAFT_AGENT_WINDOW", default_value_t = 128_000)]
+    #[arg(long, value_name = "TOKENS", env = "FIGCRAFT_AGENT_WINDOW", default_value_t = 200_000)]
     pub window: u64,
     /// Save the result here instead of over the input
     #[arg(short = 'o', long = "out", value_name = "FILE")]

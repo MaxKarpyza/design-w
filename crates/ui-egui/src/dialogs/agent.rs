@@ -25,6 +25,8 @@ struct State {
     prompt: String,
     status: String,
     transcript: Vec<(String, String)>,
+    models: Vec<(String, Option<u64>)>,
+    context_note: String,
 }
 
 impl Default for State {
@@ -35,10 +37,12 @@ impl Default for State {
             base_url: String::new(),
             model: String::new(),
             key: String::new(),
-            window: 128_000,
+            window: 200_000,
             prompt: String::new(),
             status: String::new(),
             transcript: Vec::new(),
+            models: Vec::new(),
+            context_note: String::new(),
         }
     }
 }
@@ -69,6 +73,7 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
             state.model = profile.default_model.clone();
             state.key = profile.api_key.expose().to_string();
             state.window = profile.window();
+            state.context_note = format!("Saved context window: {}", state.window);
         }
         state.loaded = true;
     }
@@ -82,8 +87,32 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
         });
         ui.horizontal(|ui| {
             ui.label("Model");
-            ui.add(egui::TextEdit::singleline(&mut state.model).desired_width(330.0).hint_text("gpt-4.1"));
+            ui.add(egui::TextEdit::singleline(&mut state.model).desired_width(250.0).hint_text("gpt-4.1"));
+            if ui.button("Refresh models").clicked() {
+                refresh_models(&mut state);
+            }
         });
+        if !state.models.is_empty() {
+            let selected = state.model.clone();
+            let mut chosen = None;
+            egui::ComboBox::from_id_salt("agent_model_list")
+                .selected_text(if selected.is_empty() { "Choose a model" } else { selected.as_str() })
+                .show_ui(ui, |ui| {
+                    for (id, window) in &state.models {
+                        if ui.selectable_label(selected == *id, id).clicked() {
+                            chosen = Some((id.clone(), *window));
+                        }
+                    }
+                });
+            if let Some((id, window)) = chosen {
+                state.model = id;
+                apply_context(&mut state, window);
+            }
+        }
+        if !state.context_note.is_empty() {
+            ui.label(RichText::new(&state.context_note).small().weak());
+        }
+        ui.label(RichText::new("Compaction starts at 80% of the context left after the answer reserve.").small().weak());
         ui.horizontal(|ui| {
             ui.label("API key");
             ui.add(egui::TextEdit::singleline(&mut state.key).password(true).desired_width(330.0));
@@ -119,6 +148,34 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
         state.open = false;
     }
     ctx.data_mut(|data| data.insert_temp(state_id(), state));
+}
+
+fn refresh_models(state: &mut State) {
+    if state.base_url.trim().is_empty() {
+        state.status = "Enter the base URL first".into();
+        return;
+    }
+    match figcraft_agent::provider::list_models(state.base_url.trim(), &Secret::new(state.key.trim())) {
+        Ok(models) => {
+            let count = models.len();
+            state.models = models.into_iter().map(|m| (m.id, m.context_window)).collect();
+            state.status = if count == 0 { "The endpoint listed no models".into() } else { format!("{count} models") };
+        }
+        Err(error) => state.status = format!("Could not list models: {error}"),
+    }
+}
+
+fn apply_context(state: &mut State, window: Option<u64>) {
+    match window.filter(|w| *w > 0) {
+        Some(window) => {
+            state.window = window;
+            state.context_note = format!("Context window from the provider: {window}");
+        }
+        None => {
+            state.window = figcraft_agent::provider::profiles::DEFAULT_CONTEXT_WINDOW;
+            state.context_note = format!("Could not determine the model's context window; using {}.", state.window);
+        }
+    }
 }
 
 fn save(app: &mut FigApp, state: &mut State) {

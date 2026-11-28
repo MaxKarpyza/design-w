@@ -385,6 +385,15 @@ mod tests {
     }
 
     #[test]
+    fn compaction_starts_at_eighty_percent_of_the_available_context() {
+        let b = Budget::for_window(200_000);
+        assert_eq!(b.response_reserve, 30_000);
+        assert_eq!(b.available(), 170_000);
+        assert_eq!(b.compact_threshold, 136_000);
+        assert_eq!(b.compact_target, 102_000);
+    }
+
+    #[test]
     fn truncation_cuts_on_a_line_and_says_how_much_is_missing() {
         let text = "line one\nline two\nline three";
         let out = truncate_with_tail(text, 12);

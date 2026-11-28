@@ -149,6 +149,65 @@ impl OpenAiProvider {
     }
 }
 
+/// One model an OpenAI-compatible endpoint lists.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelInfo {
+    pub id: String,
+    /// The context window the endpoint reported, when it reports one.
+    pub context_window: Option<u64>,
+}
+
+/// Lists the endpoint's models (`GET {base}/models`). Local providers are allowed: this is the
+/// user's own endpoint, not a page fetched from the web.
+pub fn list_models(base_url: &str, api_key: &Secret) -> Result<Vec<ModelInfo>, ProviderError> {
+    let url = format!("{}/models", base_url.trim_end_matches('/'));
+    let config = ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(20))).build();
+    let agent = ureq::Agent::new_with_config(config);
+    let mut request = agent.get(&url).header("Accept", "application/json");
+    if !api_key.is_empty() {
+        request = request.header("Authorization", format!("Bearer {}", api_key.expose()));
+    }
+    let response = request.call().map_err(|e| ProviderError::Network(e.to_string()))?;
+    let status = response.status().as_u16();
+    let body = response.into_body().read_to_string().unwrap_or_default();
+    if status == 401 || status == 403 {
+        return Err(ProviderError::Auth);
+    }
+    if !(200..300).contains(&status) {
+        return Err(ProviderError::Status { status, body: scrub(&body, api_key) });
+    }
+    let value: Value = serde_json::from_str(&body).map_err(|e| ProviderError::Protocol(format!("the model list is not JSON: {e}")))?;
+    let data =
+        value.get("data").and_then(Value::as_array).ok_or_else(|| ProviderError::Protocol("the endpoint did not return a model list".into()))?;
+    let mut models: Vec<ModelInfo> = data
+        .iter()
+        .filter_map(|item| {
+            let id = item.get("id").and_then(Value::as_str)?;
+            Some(ModelInfo { id: id.to_string(), context_window: context_window_of(item) })
+        })
+        .collect();
+    models.sort_by(|a, b| a.id.cmp(&b.id));
+    models.dedup_by(|a, b| a.id == b.id);
+    Ok(models)
+}
+
+/// The context window a provider's model entry reports, across the shapes in use.
+fn context_window_of(item: &Value) -> Option<u64> {
+    const KEYS: [&str; 8] =
+        ["context_length", "context_window", "max_context_length", "max_model_len", "max_input_tokens", "context_size", "n_ctx", "n_ctx_train"];
+    for key in KEYS {
+        if let Some(n) = item.get(key).and_then(Value::as_u64) {
+            return Some(n);
+        }
+    }
+    for (outer, inner) in [("meta", "n_ctx_train"), ("meta", "context_length"), ("top_provider", "context_length")] {
+        if let Some(n) = item.get(outer).and_then(|m| m.get(inner)).and_then(Value::as_u64) {
+            return Some(n);
+        }
+    }
+    None
+}
+
 impl Provider for OpenAiProvider {
     fn stream(&self, request: &ChatRequest, sink: &mut dyn EventSink) -> Result<(), ProviderError> {
         let body = request.to_wire();
@@ -218,6 +277,32 @@ fn map_transport(error: &ureq::Error) -> ProviderError {
 mod tests {
     use super::*;
     use crate::provider::ToolCallAssembler;
+
+    #[test]
+    fn models_and_context_windows_are_read() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener;
+        let body = r#"{"data":[{"id":"b-model","context_length":200000},{"id":"a-model","meta":{"n_ctx_train":131072}},{"id":"c-model"}]}"#;
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let body = body.to_string();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buffer = [0u8; 4096];
+                let _ = stream.read(&mut buffer);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        let models = list_models(&format!("http://127.0.0.1:{port}"), &Secret::default()).expect("models");
+        assert_eq!(models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["a-model", "b-model", "c-model"]);
+        assert_eq!(models[0].context_window, Some(131_072), "meta.n_ctx_train");
+        assert_eq!(models[1].context_window, Some(200_000), "context_length");
+        assert_eq!(models[2].context_window, None);
+    }
 
     #[test]
     fn endpoint_trims_a_trailing_slash() {

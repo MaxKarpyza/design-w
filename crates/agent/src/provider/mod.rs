@@ -9,7 +9,7 @@ pub mod profiles;
 pub mod secret;
 mod sse;
 
-pub use openai::OpenAiProvider;
+pub use openai::{ModelInfo, OpenAiProvider, list_models};
 pub use profiles::{Profile, ProfileError, Profiles};
 pub use secret::{Secret, mask, scrub};
 
