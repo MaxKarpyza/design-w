@@ -9,7 +9,7 @@
   <name>DESIGN-S</name>
   <summary>Design and prototype user interfaces</summary>
   <summary xml:lang="ru">Дизайн и прототипирование пользовательских интерфейсов</summary>
-  <developer id="bazarow">
+  <developer id="io.github.mibazarow">
     <name>Bazarow</name>
   </developer>
   <description>

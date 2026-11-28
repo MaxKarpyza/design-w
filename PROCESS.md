@@ -12,7 +12,7 @@
 ## Состояние
 
 - Ветка: `main`, запушено в `origin` (`https://github.com/mibazarow/design-s.git`).
-- Последний коммит: `da3ee3e` — «Build the agent crate and cut the removed subsystems».
+- История шагов — в разделе «Журнал» ниже; источник истины — `git log`.
 - Готовы этапы R24: **этап 1** (агентский крейт, вырезание R18, идентичность R30, отказ от
   AppImage R26) и часть этапа 2 (скиллы R29, файлы R27, настройки/профили R13).
 - Не готово: панель агента в UI (R22, R33), история прогонов (R11, R12), вложения в композер
@@ -141,3 +141,18 @@ tool-call → реальное изменение документа через 
 - AppImage убран из упаковки Linux.
 - Добавлена команда `figcraft-cli agent`, тест «без ключа — usage-ошибка».
 - Коммит и пуш в `origin/main`.
+
+### 2026-11-28 — исправление packaging-lint
+
+- CI `Packaging lint` падал после смены идентичности (R30):
+  - `install-policy.json` хранил старый `UpgradeCode`, а `check-install-policy.ps1` сверяет
+    его с `.wxs` — обновлён на `DFDDE99B-0934-4DA0-89B9-A10C64F4E75B`.
+  - Папка установки и ключ реестра `Software\FigCraft` переведены на `DESIGN-S`, чтобы новая
+    копия не вставала поверх FigCraft и не наследовала его путь; политика, `.wxs` и `.wxi`
+    согласованы.
+  - Иконка MSI — `assets/app-icon/design-s.ico`; проверка ночного канала в `package.ps1`
+    сравнивает `ProductName` с `DESIGN-S Nightly`.
+  - AppStream: `developer id` был однословным и не проходил `developer-id-invalid`; теперь
+    `io.github.mibazarow` (rDNS).
+- Локально: JSON/XMLLint-разбор метаданных и сверка строк политики с `.wxs` — ок; PowerShell и
+  `appstreamcli` на macOS не запускались, результат проверяется прогоном CI.

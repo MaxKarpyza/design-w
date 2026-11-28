@@ -1,11 +1,11 @@
 {
   "id": "figcraft",
-  "name": "FigCraft",
-  "upgradeCode": "7F8B9827-D065-41B7-A514-2A454B21F484",
+  "name": "DESIGN-S",
+  "upgradeCode": "DFDDE99B-0934-4DA0-89B9-A10C64F4E75B",
   "sources": [
     "figcraft.wxs"
   ],
-  "icon": "assets/app-icon/figcraft.ico",
+  "icon": "assets/app-icon/design-s.ico",
   "localization": [
     "figcraft.en-us.wxl"
   ],
@@ -65,7 +65,7 @@
       "-1",
       "Software\\Classes\\Applications\\figcraft.exe",
       "FriendlyAppName",
-      "FigCraft"
+      "DESIGN-S"
     ],
     [
       "-1",
@@ -117,7 +117,7 @@
     ],
     [
       "-1",
-      "Software\\FigCraft",
+      "Software\\DESIGN-S",
       "InstallDir",
       "[INSTALLFOLDER]"
     ]
