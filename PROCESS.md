@@ -253,7 +253,7 @@ tool-call → реальное изменение документа через 
 - Удалены все workflow (`.github/workflows/`: CI, packaging-lint, lockfile) и `actionlint.yaml`;
   на уровне репозитория Actions отключён (`actions/permissions → enabled: false`), активные и
   висевшие прогоны отменены.
-- В `.github/dependabot.yml` остались только обновления Cargo: они открывают PR и ничего не
-  собирают. Обновления `github-actions` убраны — workflow нет.
+- `.github/dependabot.yml` удалён: обновления зависимостей делаем вручную (`cargo update`),
+  чтобы GitHub не запускал ничего вообще.
 - Решение: GitHub хранит код; собираем и проверяем локально на своих машинах (сейчас macOS).
   Релизы добавим позже, когда понадобятся.
