@@ -79,10 +79,10 @@
           <Extension Id="designw" ContentType="application/x-designw">
             <Verb Id="open" Command="Open" TargetFile="DesignWExe" Argument="&quot;%1&quot;" />
           </Extension>
-          <Extension Id="figcraft" ContentType="application/x-figcraft">
-            <Verb Id="open" Command="Open" TargetFile="DesignWExe" Argument="&quot;%1&quot;" />
-          </Extension>
+          <!-- Legacy .figcraft association: a plain registry value pointing at the same ProgId
+               (a second advertised Extension would duplicate the auto-generated registry id). -->
         </ProgId>
+        <RegistryValue Root="HKMU" Key="Software\Classes\.figcraft" Value="DesignW.Document" Type="string" />
         <!-- SVG and images: offered under "Open with", never forced as the default. -->
         <ProgId Id="DesignW.Image" Description="Image" Icon="DesignWExe" IconIndex="0" />
         <RegistryValue Root="HKMU" Key="Software\Classes\DesignW.Image\shell\open\command" Value="&quot;[#DesignWExe]&quot; &quot;%1&quot;" Type="string" />
