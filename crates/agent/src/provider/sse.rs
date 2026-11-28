@@ -24,6 +24,8 @@ impl SseParser {
     /// Feeds one line (without its trailing newline). Returns an item when the line completes an
     /// event.
     pub fn push_line(&mut self, line: &str) -> Option<SseItem> {
+        // `BufRead::read_line` keeps the terminator; accept both that and a stripped line.
+        let line = line.strip_suffix('\n').unwrap_or(line);
         let line = line.strip_suffix('\r').unwrap_or(line);
         if line.is_empty() {
             return self.flush();
@@ -94,6 +96,15 @@ mod tests {
         let mut p = SseParser::new();
         assert_eq!(p.push_line("data:{\"x\":2}\r"), None);
         assert_eq!(p.push_line(""), Some(SseItem::Data("{\"x\":2}".into())));
+    }
+
+    #[test]
+    fn newline_terminated_lines_from_bufread_are_accepted() {
+        let mut p = SseParser::new();
+        assert_eq!(p.push_line("data: {\"a\":1}\n"), None);
+        assert_eq!(p.push_line("\n"), Some(SseItem::Data("{\"a\":1}".into())));
+        assert_eq!(p.push_line("data: {\"b\":2}\r\n"), None);
+        assert_eq!(p.push_line("\r\n"), Some(SseItem::Data("{\"b\":2}".into())));
     }
 
     #[test]
