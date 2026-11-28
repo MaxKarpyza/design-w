@@ -99,7 +99,7 @@ impl ProjectContext {
             Some(section) => {
                 if let Some(slot) = self.sections.iter_mut().find(|(s, _)| *s == section) {
                     if !slot.1.is_empty() {
-                        slot.1.push_str("\n");
+                        slot.1.push('\n');
                     }
                     slot.1.push_str(&body);
                 } else {
