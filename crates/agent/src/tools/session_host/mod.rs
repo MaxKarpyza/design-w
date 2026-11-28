@@ -1,0 +1,271 @@
+//! The engine-backed tool host (R19).
+//!
+//! Every agent action reaches the document through `Session::execute_as`, so the agent dispatches
+//! exactly the ids the menus, shortcuts, palette and CLI dispatch. Nothing here touches the
+//! document directly: a tool call either runs a registered command or reads through the engine's
+//! public inspection API.
+
+mod audit;
+mod clipboard;
+mod document;
+mod screenshot;
+mod skills;
+
+#[cfg(test)]
+mod tests;
+
+use serde_json::{Map, Value, json};
+
+use figcraft_engine::Session;
+use figcraft_engine::doc::NodeId;
+
+use crate::context::DesignState;
+use crate::files::FileTools;
+use crate::skills::{LoadedSkills, SkillLibrary};
+use crate::tools::{ToolEnvelope, ToolHost};
+
+/// The agent's name, as it appears in presence and comment authorship.
+pub const AGENT_NAME: &str = "DESIGN-S";
+
+/// Renders layers to PNG for `screenshot`. The app supplies this (it owns the renderer); a
+/// headless host leaves it out and the tool says so instead of pretending.
+pub type Renderer = Box<dyn FnMut(&Session, &[NodeId], f64) -> Result<Vec<u8>, String>>;
+
+/// The system clipboard, supplied by the app. `write_text` needs the user's confirmation because a
+/// clipboard write is an action outside the document (R14).
+pub trait Clipboard {
+    fn read_text(&mut self) -> Result<Option<String>, String>;
+    fn write_text(&mut self, text: &str) -> Result<(), String>;
+}
+
+/// The parts of the host that outlive one tool call: the skill library, file access, clipboard and
+/// renderer. The UI keeps this between calls and lends it to a host.
+pub struct HostServices {
+    pub renderer: Option<Renderer>,
+    pub skills: SkillLibrary,
+    pub loaded: LoadedSkills,
+    pub files: FileTools,
+    pub clipboard: Option<Box<dyn Clipboard>>,
+    pub notes: Vec<String>,
+}
+
+impl Default for HostServices {
+    fn default() -> Self {
+        Self {
+            renderer: None,
+            skills: SkillLibrary::embedded(),
+            loaded: LoadedSkills::new(),
+            files: FileTools::default(),
+            clipboard: None,
+            notes: Vec::new(),
+        }
+    }
+}
+
+/// A [`ToolHost`] over an open [`Session`].
+pub struct SessionHost {
+    pub(super) session: Session,
+    pub(super) services: HostServices,
+}
+
+impl SessionHost {
+    pub fn new(session: Session) -> Self {
+        Self::from_parts(session, HostServices::default())
+    }
+
+    /// Build a host over a session and services the caller keeps (the app lends its services for
+    /// one tool call and takes them back).
+    pub fn from_parts(session: Session, mut services: HostServices) -> Self {
+        if let Ok(ds) = session.ds()
+            && let Some(path) = &ds.path
+            && let Some(parent) = std::path::Path::new(path).parent()
+        {
+            services.files.roots.add_document_folder(parent);
+        }
+        Self { session, services }
+    }
+
+    pub fn into_parts(self) -> (Session, HostServices) {
+        (self.session, self.services)
+    }
+
+    pub fn services(&self) -> &HostServices {
+        &self.services
+    }
+
+    pub fn services_mut(&mut self) -> &mut HostServices {
+        &mut self.services
+    }
+
+    pub fn with_clipboard(mut self, clipboard: Box<dyn Clipboard>) -> Self {
+        self.services.clipboard = Some(clipboard);
+        self
+    }
+
+    /// Adds a folder the user allowed (R27.3).
+    pub fn add_file_root(&mut self, folder: impl Into<std::path::PathBuf>) {
+        self.services.files.roots.add_user_folder(folder);
+    }
+
+    pub fn file_tools(&mut self) -> &mut FileTools {
+        &mut self.services.files
+    }
+
+    pub fn skills(&self) -> &SkillLibrary {
+        &self.services.skills
+    }
+
+    pub fn loaded_skills(&self) -> Vec<String> {
+        self.services.loaded.names()
+    }
+
+    /// Takes the notes accumulated since the last call, for the panel's transcript.
+    pub fn take_notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.services.notes)
+    }
+
+    pub fn with_renderer(mut self, renderer: Renderer) -> Self {
+        self.services.renderer = Some(renderer);
+        self
+    }
+
+    pub fn session(&self) -> &Session {
+        &self.session
+    }
+
+    pub fn session_mut(&mut self) -> &mut Session {
+        &mut self.session
+    }
+
+    pub fn into_session(self) -> Session {
+        self.session
+    }
+
+    pub(super) fn run(&mut self, id: &str, params: &Value) -> ToolEnvelope {
+        match self.session.execute_as(Some(AGENT_NAME), id, params) {
+            Ok(value) => ToolEnvelope::ok(value),
+            Err(error) => command_error(id, &error.to_string()),
+        }
+    }
+}
+
+/// Maps an engine error to the envelope's code, keeping the engine's text.
+pub(super) fn command_error(id: &str, message: &str) -> ToolEnvelope {
+    let lower = message.to_lowercase();
+    let code = if lower.contains("unknown command") {
+        "unknown_command"
+    } else if lower.contains("not found") || lower.contains("no such") {
+        "not_found"
+    } else if lower.contains("unknown") || lower.contains("invalid") || lower.contains("must be") {
+        "invalid_params"
+    } else if lower.contains("disabled") || lower.contains("read-only") {
+        "not_allowed"
+    } else {
+        "command_failed"
+    };
+    let hint = match code {
+        "unknown_command" => "call describe_command to see the id and its parameters, or list_commands to find one",
+        "not_found" => "re-read the document with design_context or inspect_document; the node may have been deleted",
+        "invalid_params" => "check the parameter names and types with describe_command",
+        "not_allowed" => "the document or preview refuses this command right now; report it instead of forcing it",
+        _ => "read the document state and adjust the call instead of retrying unchanged",
+    };
+    ToolEnvelope::err(code, format!("{id}: {message}").replace("FigCraft", "DESIGN-S")).with_hint(hint)
+}
+
+pub(super) fn id_of(value: &Value) -> Option<NodeId> {
+    figcraft_engine::params::id_of(value)
+}
+
+pub(super) fn ids_of(value: Option<&Value>) -> Option<Vec<NodeId>> {
+    let array = value?.as_array()?;
+    Some(array.iter().filter_map(id_of).collect())
+}
+
+pub(super) fn normalize_props(props: &mut Map<String, Value>) {
+    for key in ["fill", "stroke", "background"] {
+        if let Some(value) = props.get_mut(key) {
+            figcraft_engine::params::normalize_paint(value);
+        }
+    }
+}
+
+pub(super) fn missing(what: &str) -> ToolEnvelope {
+    ToolEnvelope::err("invalid_params", format!("`{what}` is required"))
+        .with_hint("read the tool's schema; describe_command documents engine parameters")
+}
+
+pub(super) fn not_available(what: &str) -> ToolEnvelope {
+    ToolEnvelope::err("not_available", format!("{what} is not wired in this build"))
+        .with_hint("say so in your answer instead of claiming the work was done")
+}
+
+impl ToolHost for SessionHost {
+    fn call(&mut self, name: &str, args: &Value) -> ToolEnvelope {
+        match name {
+            "design_context" => self.run("inspect.designContext", args),
+            "inspect_document" => self.inspect_document(args),
+            "get_node" => self.get_node(args),
+            "create_node" => self.create_node(args),
+            "set_properties" => self.set_properties(args),
+            "delete_nodes" => self.delete_nodes(args),
+            "batch" => self.batch(args),
+            "run_command" => self.run_command(args),
+            "describe_command" => self.describe_command(args),
+            "select" => self.select(args),
+            "undo" => self.run("edit.undo", &json!({})),
+            "redo" => self.run("edit.redo", &json!({})),
+            "screenshot" => self.screenshot(args),
+            "design_audit" => self.design_audit(args),
+            "design_fix" => self.design_fix(args),
+            "skill_search" => self.skill_search(args),
+            "skill_read" => self.skill_read(args),
+            "file_read" => self.services.files.read(args),
+            "file_write" => {
+                let confirm = args.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+                self.services.files.write(args, confirm)
+            }
+            "file_list" => self.services.files.list(args),
+            "clipboard_read" => self.clipboard_read(),
+            "clipboard_write" => self.clipboard_write(args),
+            "list_commands" => self.list_commands(args),
+            "open_file" | "save_file" | "export" | "export_assets" | "component_mappings" | "sync_mappings" | "pointer" | "key"
+            | "type_text" | "inspect_ui" | "wait_for_changes" => not_available(name),
+            other => ToolEnvelope::err("unknown_tool", format!("no tool named {other}"))
+                .with_hint("the core tools are design_context, inspect_document, get_node, create_node, set_properties, delete_nodes, batch, run_command, describe_command, select, undo, redo, screenshot"),
+        }
+    }
+
+    fn design_state(&mut self) -> Option<DesignState> {
+        design_state(&mut self.session)
+    }
+}
+
+/// The volatile state block the loop injects: file, page, frames, selection, zoom (R31).
+pub fn design_state(session: &mut Session) -> Option<DesignState> {
+    let ds = session.ds().ok()?;
+    let selection = ds.selection.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+    let frames: Vec<String> = ds
+        .doc
+        .page_of(ds.page)
+        .and_then(|page| ds.doc.node(page))
+        .map(|page| {
+            page.children
+                .iter()
+                .filter_map(|id| ds.doc.node(*id))
+                .filter(|n| matches!(n.kind, figcraft_engine::doc::NodeKind::Frame))
+                .map(|n| n.name.clone())
+                .take(12)
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(DesignState {
+        file: ds.path.clone().or_else(|| Some(ds.doc.name.clone())),
+        page: ds.doc.page_of(ds.page).and_then(|p| ds.doc.node(p)).map(|p| p.name.clone()),
+        frames,
+        selection,
+        zoom: Some(format!("{:.0}%", ds.view.zoom * 100.0)),
+        viewport: Some(format!("{:.0}×{:.0}", ds.view.vw, ds.view.vh)),
+        ..DesignState::default()
+    })
+}

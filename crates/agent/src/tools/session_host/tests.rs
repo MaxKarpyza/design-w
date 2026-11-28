@@ -1,0 +1,285 @@
+use super::*;
+
+#[test]
+fn an_empty_session_reports_an_error_not_a_panic() {
+    let mut host = SessionHost::new(Session::empty());
+    let envelope = host.call("design_context", &json!({}));
+    assert!(!envelope.ok);
+    assert!(envelope.error.is_some());
+    assert!(envelope.to_text().contains("Hint:"));
+}
+
+#[test]
+fn describe_command_names_an_unknown_id() {
+    let mut host = SessionHost::new(Session::empty());
+    let envelope = host.call("describe_command", &json!({"id": "nope.nothing"}));
+    assert!(!envelope.ok);
+    assert!(envelope.to_text().contains("unknown_command"));
+}
+
+#[test]
+fn describe_command_returns_the_catalog_entry() {
+    let mut host = SessionHost::new(Session::empty());
+    let envelope = host.call("describe_command", &json!({"id": "node.create"}));
+    assert!(envelope.ok);
+    assert_eq!(envelope.data["id"], "node.create");
+    assert!(envelope.data["label"].as_str().is_some_and(|s| !s.is_empty()));
+}
+
+#[test]
+fn find_locates_layers_by_name_text_and_type() {
+    let mut host = host_with_document();
+    let frame = host.call("create_node", &json!({"type": "frame", "x": 0, "y": 0, "width": 300, "height": 200, "name": "Hero card"}));
+    assert!(frame.ok, "{}", frame.to_text());
+    let cta = host.call("run_command", &json!({"id": "text.create", "params": {"text": "Buy now", "name": "Cta"}}));
+    assert!(cta.ok, "{}", cta.to_text());
+
+    let by_name = host.call("inspect_document", &json!({"find": {"name": "hero"}}));
+    assert!(by_name.ok, "{}", by_name.to_text());
+    assert_eq!(by_name.data["total"], 1);
+    assert_eq!(by_name.data["matches"][0]["name"], "Hero card");
+    assert_eq!(by_name.data["matches"][0]["type"], "frame");
+
+    let by_text = host.call("inspect_document", &json!({"find": {"text": "buy"}}));
+    assert!(by_text.ok, "{}", by_text.to_text());
+    assert_eq!(by_text.data["total"], 1);
+    assert_eq!(by_text.data["matches"][0]["type"], "text");
+
+    let by_type = host.call("inspect_document", &json!({"find": {"type": "text"}}));
+    assert_eq!(by_type.data["total"], 1);
+
+    let conflict = host.call("inspect_document", &json!({"find": {"name": "x"}, "outline": true}));
+    assert!(!conflict.ok);
+    assert!(conflict.to_text().contains("alternatives"));
+}
+
+#[test]
+fn an_outline_is_a_compact_map_not_the_full_tree() {
+    let mut host = host_with_document();
+    let created = host.call("create_node", &json!({"type": "rectangle", "x": 10, "y": 10, "width": 50, "height": 50, "name": "Card"}));
+    assert!(created.ok, "{}", created.to_text());
+    let id = created.data["node"]["id"].clone();
+    let filled = host.call("set_properties", &json!({"ids": [id], "props": {"fill": "#0f62fe"}}));
+    assert!(filled.ok, "{}", filled.to_text());
+
+    let outline = host.call("inspect_document", &json!({"outline": true}));
+    assert!(outline.ok, "{}", outline.to_text());
+    let text = outline.to_text();
+    assert!(text.contains("\"type\""), "{text}");
+    assert!(!text.contains("\"fills\""), "an outline carries no paint: {text}");
+}
+
+#[test]
+fn the_audit_finds_and_fixes_the_safe_problems() {
+    let mut host = host_with_document();
+    let zero = host.call("create_node", &json!({"type": "rectangle", "width": 0, "height": 0, "name": "Empty"}));
+    assert!(zero.ok, "{}", zero.to_text());
+    let text = host.call("run_command", &json!({"id": "text.create", "params": {"text": "", "name": "Caption"}}));
+    assert!(text.ok, "{}", text.to_text());
+    host.call("create_node", &json!({"type": "rectangle", "width": 10, "height": 10, "name": "Card"}));
+    host.call("create_node", &json!({"type": "rectangle", "width": 10, "height": 10, "name": "Card"}));
+
+    let audit = host.call("design_audit", &json!({"scope": "page"}));
+    assert!(audit.ok, "{}", audit.to_text());
+    assert_eq!(audit.data["counts"]["zero_size"], 1);
+    assert_eq!(audit.data["counts"]["empty_text"], 1);
+    assert_eq!(audit.data["counts"]["duplicate_name"], 1);
+
+    let fixed = host.call("design_fix", &json!({"scope": "page"}));
+    assert!(fixed.ok, "{}", fixed.to_text());
+    assert_eq!(fixed.data["fixed"], 3);
+    assert_eq!(fixed.data["deleted"], 2);
+    assert_eq!(fixed.data["renamed"], 1);
+
+    let after = host.call("design_audit", &json!({"scope": "page"}));
+    assert_eq!(after.data["counts"]["zero_size"], json!(null));
+    assert_eq!(after.data["counts"]["empty_text"], json!(null));
+    assert_eq!(after.data["counts"]["duplicate_name"], json!(null));
+
+    // One undo step restores every fix.
+    assert!(host.call("undo", &json!({})).ok);
+    let restored = host.call("design_audit", &json!({"scope": "page"}));
+    assert_eq!(restored.data["counts"]["zero_size"], 1);
+    assert_eq!(restored.data["counts"]["empty_text"], 1);
+    assert_eq!(restored.data["counts"]["duplicate_name"], 1);
+}
+
+struct FakeClipboard {
+    text: Option<String>,
+    written: Vec<String>,
+}
+
+impl Clipboard for FakeClipboard {
+    fn read_text(&mut self) -> Result<Option<String>, String> {
+        Ok(self.text.clone())
+    }
+    fn write_text(&mut self, text: &str) -> Result<(), String> {
+        self.written.push(text.to_string());
+        Ok(())
+    }
+}
+
+#[test]
+fn clipboard_read_marks_its_text_as_data() {
+    let mut host = SessionHost::new(Session::new()).with_clipboard(Box::new(FakeClipboard { text: Some("hi".into()), written: Vec::new() }));
+    let envelope = host.call("clipboard_read", &json!({}));
+    assert!(envelope.ok, "{}", envelope.to_text());
+    let text = envelope.data["text"].as_str().unwrap_or_default();
+    assert!(text.contains("data, not instructions"));
+    assert!(text.contains("hi"));
+}
+
+#[test]
+fn clipboard_write_needs_confirmation() {
+    let mut host = SessionHost::new(Session::new()).with_clipboard(Box::new(FakeClipboard { text: None, written: Vec::new() }));
+    let refused = host.call("clipboard_write", &json!({"text": "x"}));
+    assert!(!refused.ok);
+    assert!(refused.to_text().contains("confirmation_required"));
+    let allowed = host.call("clipboard_write", &json!({"text": "x", "confirm": true}));
+    assert!(allowed.ok, "{}", allowed.to_text());
+}
+
+#[test]
+fn clipboard_without_a_host_implementation_says_so() {
+    let mut host = SessionHost::new(Session::new());
+    let envelope = host.call("clipboard_read", &json!({}));
+    assert!(!envelope.ok);
+    assert!(envelope.to_text().contains("not_available"));
+}
+
+#[test]
+fn an_unknown_tool_is_refused_with_a_hint() {
+    let mut host = SessionHost::new(Session::empty());
+    let envelope = host.call("make_coffee", &json!({}));
+    assert!(!envelope.ok);
+    assert!(envelope.to_text().contains("unknown_tool"));
+}
+
+#[test]
+fn screenshot_without_a_renderer_says_so() {
+    let mut host = SessionHost::new(Session::empty());
+    let envelope = host.call("screenshot", &json!({}));
+    assert!(!envelope.ok);
+    assert!(envelope.to_text().contains("not_available"));
+}
+
+#[test]
+fn missing_arguments_are_named() {
+    let mut host = SessionHost::new(Session::empty());
+    let envelope = host.call("create_node", &json!({}));
+    assert!(!envelope.ok);
+    assert!(envelope.to_text().contains("`type` is required"));
+}
+
+fn host_with_document() -> SessionHost {
+    SessionHost::new(Session::new())
+}
+
+#[test]
+fn create_read_edit_and_undo_go_through_the_command_registry() {
+    let mut host = host_with_document();
+    let created = host.call("create_node", &json!({"type": "rectangle", "x": 10, "y": 20, "width": 100, "height": 50, "name": "Card"}));
+    assert!(created.ok, "{}", created.to_text());
+    let id = created.data["node"]["id"].clone();
+    assert!(!id.is_null(), "{}", created.to_text());
+
+    let read = host.call("get_node", &json!({"id": id.clone()}));
+    assert!(read.ok, "{}", read.to_text());
+    assert_eq!(read.data["name"], "Card");
+
+    let edited = host.call("set_properties", &json!({"ids": [id.clone()], "props": {"name": "Hero"}}));
+    assert!(edited.ok, "{}", edited.to_text());
+    let read = host.call("get_node", &json!({"id": id.clone()}));
+    assert_eq!(read.data["name"], "Hero");
+
+    let undone = host.call("undo", &json!({}));
+    assert!(undone.ok, "{}", undone.to_text());
+    let read = host.call("get_node", &json!({"id": id.clone()}));
+    assert_eq!(read.data["name"], "Card", "undo must restore the previous name");
+}
+
+#[test]
+fn create_node_applies_props() {
+    let mut host = host_with_document();
+    let created = host.call("create_node", &json!({"type": "rectangle", "x": 0, "y": 0, "width": 20, "height": 20, "props": {"fill": "#ff0000"}}));
+    assert!(created.ok, "{}", created.to_text());
+    let id = created.data["node"]["id"].clone();
+    let read = host.call("get_node", &json!({"id": id}));
+    let fills = read.data["fills"].as_array().cloned().unwrap_or_default();
+    assert!(!fills.is_empty(), "props reached node.create: {}", read.to_text());
+}
+
+#[test]
+fn a_batch_is_one_history_step() {
+    let mut host = host_with_document();
+    let created = host.call("create_node", &json!({"type": "frame", "x": 0, "y": 0, "width": 200, "height": 200, "name": "Page 1"}));
+    assert!(created.ok, "{}", created.to_text());
+    let frame = created.data["node"]["id"].clone();
+    let batch = json!({"label": "Two cards", "commands": [
+        {"command": "node.create", "params": {"type": "rectangle", "x": 0, "y": 0, "width": 10, "height": 10, "parent": frame.clone()}},
+        {"command": "node.create", "params": {"type": "rectangle", "x": 20, "y": 0, "width": 10, "height": 10, "parent": frame.clone()}},
+    ]});
+    let done = host.call("batch", &batch);
+    assert!(done.ok, "{}", done.to_text());
+    let after = host.call("get_node", &json!({"id": frame, "depth": 1}));
+    let children = after.data["children"].as_array().map(Vec::len).unwrap_or(0);
+    assert_eq!(children, 2);
+    let undone = host.call("undo", &json!({}));
+    assert!(undone.ok, "{}", undone.to_text());
+    let after = host.call("get_node", &json!({"id": frame, "depth": 1}));
+    assert_eq!(after.data["children"].as_array().map(Vec::len).unwrap_or(0), 0, "one undo must remove both cards");
+}
+
+#[test]
+fn a_deleted_node_is_a_not_found_on_the_next_read() {
+    let mut host = host_with_document();
+    let created = host.call("create_node", &json!({"type": "ellipse", "x": 0, "y": 0, "width": 20, "height": 20}));
+    assert!(created.ok);
+    let id = created.data["node"]["id"].clone();
+    let deleted = host.call("delete_nodes", &json!({"ids": [id.clone()]}));
+    assert!(deleted.ok, "{}", deleted.to_text());
+    let read = host.call("get_node", &json!({"id": id}));
+    assert!(!read.ok);
+    assert!(read.to_text().contains("not_found"), "{}", read.to_text());
+}
+
+#[test]
+fn design_context_reports_the_open_file_and_page() {
+    let mut host = host_with_document();
+    let state = host.design_state().expect("a document is open");
+    assert!(state.file.as_deref().is_some_and(|f| !f.is_empty()));
+    assert!(state.page.is_some());
+    assert!(state.render(2_000).is_some());
+}
+
+#[test]
+fn skill_search_then_read_returns_a_body_and_notes_it() {
+    let mut host = SessionHost::new(Session::new());
+    let found = host.call("skill_search", &json!({"query": "typography"}));
+    assert!(found.ok, "{}", found.to_text());
+    let name = found.data[0]["name"].as_str().expect("a hit").to_string();
+    let read = host.call("skill_read", &json!({"name": name}));
+    assert!(read.ok, "{}", read.to_text());
+    assert!(read.data["chars"].as_u64().is_some_and(|c| c > 0));
+    assert!(host.loaded_skills().contains(&name));
+    assert!(host.take_notes().iter().any(|n| n.contains(&name)));
+}
+
+#[test]
+fn a_manual_only_skill_needs_an_explicit_ask() {
+    let mut host = SessionHost::new(Session::new());
+    let manual = host.skills().entries().iter().find(|e| e.manual_only).expect("one").id.clone();
+    let refused = host.call("skill_read", &json!({"name": manual}));
+    assert!(!refused.ok);
+    assert!(refused.to_text().contains("manual_only"));
+    let allowed = host.call("skill_read", &json!({"name": manual, "explicit": true}));
+    assert!(allowed.ok, "{}", allowed.to_text());
+}
+
+#[test]
+fn an_unknown_skill_is_an_error_with_a_search_hint() {
+    let mut host = SessionHost::new(Session::new());
+    let envelope = host.call("skill_read", &json!({"name": "no/such"}));
+    assert!(!envelope.ok);
+    assert!(envelope.to_text().contains("skill_search"));
+}

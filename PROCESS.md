@@ -513,3 +513,9 @@ tool-call → реальное изменение документа через 
 - Убраны устаревшие комментарии про collaboration/live и `mcp` в коде; `docs/architecture.md`
   и `docs/cli.md` приведены к текущему состоянию (нет collab/plugin/server/web/control).
 - `cargo xtask ci` зелёный.
+
+### 2026-11-28 — рефакторинг: session_host разбит на модули
+
+- `tools/session_host.rs` (938 строк) разложен на `mod.rs` (публичный фасад и диспетчер),
+  `document.rs`, `skills.rs`, `audit.rs`, `screenshot.rs`, `clipboard.rs`, `tests.rs`.
+  Поведение и 20 тестов не менялись; clippy/fmt/`xtask ci` зелёные.
