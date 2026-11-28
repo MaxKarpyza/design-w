@@ -247,3 +247,13 @@ tool-call → реальное изменение документа через 
   были skipped.
 - Исправлено: `main` теперь идёт на GitHub-hosted `ubuntu-24.04`, как и PR. Это тот же набор
   проверок, но на машинах GitHub.
+
+### 2026-11-28 — GitHub Actions выключен
+
+- Удалены все workflow (`.github/workflows/`: CI, packaging-lint, lockfile) и `actionlint.yaml`;
+  на уровне репозитория Actions отключён (`actions/permissions → enabled: false`), активные и
+  висевшие прогоны отменены.
+- В `.github/dependabot.yml` остались только обновления Cargo: они открывают PR и ничего не
+  собирают. Обновления `github-actions` убраны — workflow нет.
+- Решение: GitHub хранит код; собираем и проверяем локально на своих машинах (сейчас macOS).
+  Релизы добавим позже, когда понадобятся.
