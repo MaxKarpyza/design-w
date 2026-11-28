@@ -2,9 +2,7 @@ version: 2
 updates:
   # Maintain Rust / Cargo dependencies
   - package-ecosystem: "cargo"
-    directories:
-      - "/"
-      - "/plugins"
+    directory: "/"
     schedule:
       interval: "daily"
       time: "06:00"
