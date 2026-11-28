@@ -49,8 +49,6 @@ pub enum NetError {
     NoHost,
     #[error("private and loopback addresses are not fetched")]
     PrivateHost,
-    #[error("the host could not be resolved")]
-    Unresolvable,
     #[error("the request failed: {0}")]
     Transport(String),
     #[error("the page is {0}, not text; download it as an asset instead")]

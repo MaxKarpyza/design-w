@@ -492,7 +492,6 @@ impl SessionHost {
                 let code = match error {
                     NetError::BadScheme | NetError::NoHost => "invalid_url",
                     NetError::PrivateHost => "private_host",
-                    NetError::Unresolvable => "unresolvable_host",
                     NetError::NotText(_) => "not_text",
                     NetError::Transport(_) => "network_error",
                 };

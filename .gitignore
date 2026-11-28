@@ -15,6 +15,7 @@ plans/
 # clean tree, so they must not show up as untracked files).
 # Python caches from the packaging suites.
 __pycache__/
+proptest-regressions/
 
 /.nightly-tools
 /.nightly-input
