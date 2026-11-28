@@ -252,6 +252,11 @@ impl Transcript {
         self.entries = next.entries;
     }
 
+    /// The messages from `index` on, as the turn added them (for history).
+    pub fn messages_from(&self, index: usize) -> Vec<Message> {
+        self.entries.get(index..).unwrap_or(&[]).iter().map(|e| e.message.clone()).collect()
+    }
+
     /// The sanitised messages, for the provider.
     pub fn messages(&self) -> Vec<Message> {
         sanitize_pairs(self.entries.iter().map(|e| e.message.clone()).collect())

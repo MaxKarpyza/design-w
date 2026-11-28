@@ -24,6 +24,7 @@
 
 pub mod context;
 pub mod files;
+pub mod history;
 pub mod journal;
 pub mod provider;
 pub mod run;
@@ -33,6 +34,7 @@ pub mod tools;
 
 pub use context::{Budget, Compaction, Transcript};
 pub use files::{FileError, FileRoots, FileTools};
+pub use history::{HistoryRecord, HistoryStore, document_fingerprint};
 pub use journal::{JournalEntry, RunJournal};
 pub use provider::{ChatRequest, ContentPart, Image, Message, Provider, ProviderError, Role, StreamEvent, ToolCall};
 pub use run::{AgentLoop, RunConfig, RunOutcome, StopToken};

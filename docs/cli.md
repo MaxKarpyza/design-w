@@ -55,6 +55,10 @@ prints one line per model request to stderr: prompt tokens against the estimate,
 and the prefix-cache result. Without a key the command exits with a usage error before touching the
 file.
 
+The turn continues the document's own conversation when there is one: history is stored locally,
+keyed by the file's path (never in the `.figcraft` file and never beside it), and `FIGCRAFT_AGENT_HISTORY`
+moves the folder. Image bytes are dropped when a turn is saved; the agent re-reads a file by path.
+
 ## Generating shell completions and man pages
 
 From the workspace root, run:

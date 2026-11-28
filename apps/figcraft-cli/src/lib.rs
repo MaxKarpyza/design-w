@@ -132,8 +132,25 @@ fn commands(as_json: bool, filter: Option<&str>, io: &mut Io) {
     }
 }
 
+/// Where the CLI keeps a document's conversation: `FIGCRAFT_AGENT_HISTORY`, else the platform's
+/// app-data folder for DESIGN-S (R12: history never leaves the machine).
+fn agent_history_dir() -> std::path::PathBuf {
+    if let Some(dir) = std::env::var_os("FIGCRAFT_AGENT_HISTORY").filter(|d| !d.is_empty()) {
+        return std::path::PathBuf::from(dir);
+    }
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    if cfg!(target_os = "macos") {
+        home.join("Library/Application Support/DESIGN-S/history")
+    } else if let Some(data) = std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty()) {
+        std::path::PathBuf::from(data).join("DESIGN-S/history")
+    } else {
+        home.join(".local/share/DESIGN-S/history")
+    }
+}
+
 /// Run one agent turn on a document, then save it.
 fn agent(a: &AgentArgs, io: &mut Io) -> CliResult<i32> {
+    use figcraft_agent::history::{HistoryRecord, HistoryStore, document_fingerprint};
     use figcraft_agent::provider::{OpenAiProvider, Secret};
     use figcraft_agent::run::{AgentLoop, RunConfig, RunOutcome};
     use figcraft_agent::tools::{SessionHost, default_registry};
@@ -150,13 +167,28 @@ fn agent(a: &AgentArgs, io: &mut Io) -> CliResult<i32> {
     let system = figcraft_agent::run::system_with_skills(host.skills(), &a.prompt);
     let budget = figcraft_agent::context::Budget::for_window(a.window);
     let mut agent = AgentLoop::new(&provider, &mut host, default_registry(), system, budget, config);
+
+    // Continue the file's conversation when there is one (R11).
+    let store = HistoryStore::new(agent_history_dir());
+    let document_path = std::path::PathBuf::from(&a.file);
+    let prior = store.messages(&document_path);
+    let before = prior.len();
+    for message in prior {
+        agent.transcript_mut().push(message);
+    }
     agent.transcript_mut().push(figcraft_agent::provider::Message::user(&a.prompt));
+
     let outcome = agent.run();
-    let transcript = agent.transcript().messages();
-    for message in &transcript {
-        if message.role == figcraft_agent::provider::Role::Assistant && !message.text.trim().is_empty() {
-            outln!(io, "{}", message.text);
-        }
+    let added = agent.transcript().messages_from(before);
+    let answer: String = added
+        .iter()
+        .filter(|m| m.role == figcraft_agent::provider::Role::Assistant)
+        .map(|m| m.text.as_str())
+        .filter(|t| !t.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    if !answer.trim().is_empty() {
+        outln!(io, "{answer}");
     }
     if a.journal {
         for entry in agent.journal().entries() {
@@ -171,15 +203,25 @@ fn agent(a: &AgentArgs, io: &mut Io) -> CliResult<i32> {
             );
         }
     }
+    let cost = agent.journal().total_cost();
+    let steps = outcome.steps();
+    drop(agent);
+
+    // Save the turn only after the document is on disk, so history never claims an edit that failed.
+    let session = host.into_session();
+    let page = session.page().map_err(|e| CliError::Failed(e.to_string()))?;
+    let fingerprint = session.doc().ok().map(document_fingerprint);
+    let out = a.out.clone().unwrap_or_else(|| a.file.clone());
+    let doc = session.doc().map_err(|e| CliError::Failed(e.to_string()))?;
+    files::write_doc(doc, page, &out, io)?;
+    let record = HistoryRecord::now(a.prompt.clone(), answer).with_messages(added).with_turn(steps, cost).with_fingerprint(fingerprint);
+    if let Err(error) = store.append(&document_path, &record) {
+        errln!(io, "note: the turn was saved to {out}, but its history was not: {error}");
+    }
     match outcome {
         RunOutcome::Done { .. } => {}
         other => errln!(io, "the turn ended early: {other:?}"),
     }
-    let out = a.out.clone().unwrap_or_else(|| a.file.clone());
-    let session = host.into_session();
-    let page = session.page().map_err(|e| CliError::Failed(e.to_string()))?;
-    let doc = session.doc().map_err(|e| CliError::Failed(e.to_string()))?;
-    files::write_doc(doc, page, &out, io)?;
     errln!(io, "saved {out}");
     Ok(0)
 }

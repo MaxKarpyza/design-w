@@ -15,11 +15,12 @@ pub use secret::{Secret, mask, scrub};
 
 use std::fmt;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Who wrote a message.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Role {
     System,
     #[default]
@@ -46,7 +47,7 @@ impl fmt::Display for Role {
 }
 
 /// An image attached to a message (R15, R27.2). Only sent when the profile supports vision.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Image {
     /// `image/png`, `image/jpeg`, …
     pub media_type: String,
@@ -55,7 +56,7 @@ pub struct Image {
 }
 
 /// One tool call the model asked for.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ToolCall {
     /// Provider-assigned id; every tool result must quote it (R4.5).
     pub id: String,
@@ -65,14 +66,15 @@ pub struct ToolCall {
 }
 
 /// One part of a user message.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ContentPart {
     Text(String),
     Image(Image),
 }
 
 /// A message in the append-only transcript.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Message {
     pub role: Role,
     pub text: String,

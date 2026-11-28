@@ -1,0 +1,420 @@
+//! Local run history, keyed by the document's path (R11, R12).
+//!
+//! The conversation never goes into the `.figcraft` file and never sits beside it as a sidecar:
+//! it lives in the app's data folder, one append-only JSON Lines file per document. Saving is
+//! incremental — one line per turn — so a crash loses at most the turn in flight. A Save As moves
+//! the file, and a document that reappears under another path is matched by its node-id
+//! fingerprint, which is the same for a copy and for a moved file: the caller asks the user
+//! instead of guessing.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::provider::Message;
+
+/// How long an untouched document's history is kept by default (R11).
+pub const DEFAULT_RETENTION_DAYS: u64 = 90;
+
+/// One saved turn. `messages` holds only what the turn added, so the file grows with the
+/// conversation, not with its square.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HistoryRecord {
+    /// RFC 3339, UTC.
+    pub time: String,
+    pub prompt: String,
+    pub answer: String,
+    #[serde(default)]
+    pub messages: Vec<Message>,
+    #[serde(default)]
+    pub steps: usize,
+    #[serde(default)]
+    pub cost_usd: f64,
+    /// The document's node-id fingerprint after the turn, for the external-move match (R11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+}
+
+impl HistoryRecord {
+    pub fn now(prompt: impl Into<String>, answer: impl Into<String>) -> Self {
+        Self { time: now_rfc3339(), prompt: prompt.into(), answer: answer.into(), messages: Vec::new(), steps: 0, cost_usd: 0.0, fingerprint: None }
+    }
+
+    pub fn with_messages(mut self, messages: Vec<Message>) -> Self {
+        self.messages = messages;
+        self
+    }
+
+    pub fn with_turn(mut self, steps: usize, cost_usd: f64) -> Self {
+        self.steps = steps;
+        self.cost_usd = cost_usd;
+        self
+    }
+
+    pub fn with_fingerprint(mut self, fingerprint: Option<String>) -> Self {
+        self.fingerprint = fingerprint;
+        self
+    }
+}
+
+fn now_rfc3339() -> String {
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(duration) => {
+            DateTime::<Utc>::from_timestamp(duration.as_secs() as i64, duration.subsec_nanos()).map(|dt| dt.to_rfc3339()).unwrap_or_default()
+        }
+        Err(_) => String::new(),
+    }
+}
+
+/// The history folder: one `.jsonl` file per document.
+#[derive(Clone, Debug)]
+pub struct HistoryStore {
+    dir: PathBuf,
+    retention_days: u64,
+}
+
+impl HistoryStore {
+    pub fn new(dir: impl Into<PathBuf>) -> Self {
+        Self { dir: dir.into(), retention_days: DEFAULT_RETENTION_DAYS }
+    }
+
+    pub fn with_retention_days(mut self, days: u64) -> Self {
+        self.retention_days = days;
+        self
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    pub fn retention_days(&self) -> u64 {
+        self.retention_days
+    }
+
+    /// The file holding `document`'s history: named by a hash of the path, so an unusual path
+    /// cannot escape the folder or collide with a file name.
+    pub fn file_for(&self, document: &Path) -> PathBuf {
+        let key = canonical_or_original(document);
+        self.dir.join(format!("{:016x}.jsonl", fnv(key.to_string_lossy().as_bytes())))
+    }
+
+    /// Appends one turn, writing the header line on the first append.
+    ///
+    /// Image bytes are dropped: they live until the turn ends and the agent re-reads a file by
+    /// path (R27.1), so the history holds names and text, not megabytes.
+    pub fn append(&self, document: &Path, record: &HistoryRecord) -> std::io::Result<()> {
+        let mut record = record.clone();
+        for message in &mut record.messages {
+            message.images.clear();
+        }
+        let record = &record;
+        std::fs::create_dir_all(&self.dir)?;
+        let path = self.file_for(document);
+        let fresh = !path.exists();
+        let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&path)?;
+        if fresh {
+            let header = serde_json::json!({
+                "kind": "file",
+                "document": canonical_or_original(document).to_string_lossy(),
+            });
+            writeln!(file, "{header}")?;
+        }
+        let line = serde_json::to_string(record).map_err(std::io::Error::other)?;
+        writeln!(file, "{line}")
+    }
+
+    /// The document path recorded in the file, when the file exists.
+    pub fn document_of(&self, history_file: &Path) -> Option<PathBuf> {
+        let text = std::fs::read_to_string(history_file).ok()?;
+        let first = text.lines().next()?;
+        let value: serde_json::Value = serde_json::from_str(first).ok()?;
+        (value.get("kind").and_then(|k| k.as_str()) == Some("file")).then(|| value.get("document")?.as_str().map(PathBuf::from)).flatten()
+    }
+
+    /// Every saved turn, oldest first. A damaged line is skipped, not fatal.
+    pub fn load(&self, document: &Path) -> Vec<HistoryRecord> {
+        let Ok(text) = std::fs::read_to_string(self.file_for(document)) else {
+            return Vec::new();
+        };
+        text.lines()
+            .filter_map(|line| {
+                let value: serde_json::Value = serde_json::from_str(line).ok()?;
+                if value.get("kind").and_then(|k| k.as_str()) == Some("file") {
+                    return None;
+                }
+                serde_json::from_value(value).ok()
+            })
+            .collect()
+    }
+
+    /// The conversation as one transcript, ready to continue.
+    pub fn messages(&self, document: &Path) -> Vec<Message> {
+        self.load(document).into_iter().flat_map(|record| record.messages).collect()
+    }
+
+    /// Save As: the history follows the file (R11).
+    pub fn move_path(&self, old: &Path, new: &Path) -> std::io::Result<()> {
+        let from = self.file_for(old);
+        if !from.exists() {
+            return Ok(());
+        }
+        let to = self.file_for(new);
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::rename(&from, &to)?;
+        // The header names the document; rewrite it so `find_by_fingerprint` reports the new path.
+        let text = std::fs::read_to_string(&to)?;
+        let rest: String = text.lines().skip(1).map(|l| format!("{l}\n")).collect();
+        let header = serde_json::json!({"kind": "file", "document": canonical_or_original(new).to_string_lossy()});
+        std::fs::write(&to, format!("{header}\n{rest}"))
+    }
+
+    /// A file whose last turn carries `fingerprint`, with the document path it was saved under.
+    /// The caller asks before adopting it: a copy has the same fingerprint (R11).
+    pub fn find_by_fingerprint(&self, fingerprint: &str) -> Option<(PathBuf, PathBuf)> {
+        let entries = std::fs::read_dir(&self.dir).ok()?;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let last = text.lines().rev().find(|l| !l.trim().is_empty())?;
+            let Ok(value) = serde_json::from_str::<serde_json::Value>(last) else {
+                continue;
+            };
+            if value.get("fingerprint").and_then(|f| f.as_str()) == Some(fingerprint) {
+                let document = self.document_of(&path)?;
+                return Some((document, path));
+            }
+        }
+        None
+    }
+
+    /// Deletes histories whose file was last written more than `self.retention_days` before `now`.
+    /// Returns the removed document paths so the app can say what went.
+    pub fn purge(&self, now: SystemTime) -> Vec<PathBuf> {
+        let max_age = Duration::from_secs(self.retention_days.saturating_mul(86_400));
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return Vec::new();
+        };
+        let mut removed = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+                continue;
+            }
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            let Ok(modified) = metadata.modified() else {
+                continue;
+            };
+            let old = now.duration_since(modified).map(|age| age > max_age).unwrap_or(false);
+            if old {
+                let document = self.document_of(&path).unwrap_or_default();
+                if std::fs::remove_file(&path).is_ok() {
+                    removed.push(document);
+                }
+            }
+        }
+        removed
+    }
+
+    /// Deleting a document (after the user confirms) deletes its history.
+    pub fn remove(&self, document: &Path) -> std::io::Result<()> {
+        match std::fs::remove_file(self.file_for(document)) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// The canonical path when the file exists, else the path as given.
+fn canonical_or_original(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// The document fingerprint: FNV-1a over the sorted node ids (R11). Ids survive edits; adding or
+/// deleting a layer changes the fingerprint, while a copy has the same one.
+pub fn document_fingerprint(doc: &figcraft_doc::Document) -> String {
+    let mut ids: Vec<u64> = doc.ids().map(|id| id.0).collect();
+    ids.sort_unstable();
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for id in ids {
+        for byte in id.to_le_bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    format!("{hash:016x}")
+}
+
+fn fnv(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::provider::Role;
+
+    struct Temp(PathBuf);
+
+    impl Temp {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("design-s-history-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).expect("temp dir");
+            Self(dir)
+        }
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn record(prompt: &str, answer: &str) -> HistoryRecord {
+        HistoryRecord::now(prompt, answer).with_messages(vec![Message::user(prompt), Message::assistant(answer)]).with_turn(2, 0.01)
+    }
+
+    #[test]
+    fn turns_append_and_load_in_order() {
+        let temp = Temp::new("append");
+        let store = HistoryStore::new(temp.path());
+        let doc = temp.path().join("a.figcraft");
+        store.append(&doc, &record("one", "first")).expect("append");
+        store.append(&doc, &record("two", "second")).expect("append");
+        let loaded = store.load(&doc);
+        assert_eq!(loaded.len(), 2);
+        assert_eq!(loaded[0].prompt, "one");
+        assert_eq!(loaded[1].answer, "second");
+        let messages = store.messages(&doc);
+        assert_eq!(messages.len(), 4);
+        assert_eq!(messages[0].role, Role::User);
+    }
+
+    #[test]
+    fn a_turn_records_a_parseable_utc_time() {
+        let temp = Temp::new("time");
+        let store = HistoryStore::new(temp.path());
+        let doc = temp.path().join("a.figcraft");
+        store.append(&doc, &record("x", "y")).expect("append");
+        let time = &store.load(&doc)[0].time;
+        assert!(DateTime::parse_from_rfc3339(time).is_ok(), "{time}");
+        assert!(time.ends_with('Z') || time.contains('+'), "{time}");
+    }
+
+    #[test]
+    fn a_missing_history_is_empty_not_an_error() {
+        let temp = Temp::new("missing");
+        let store = HistoryStore::new(temp.path());
+        assert!(store.load(Path::new("/no/such/doc.figcraft")).is_empty());
+        assert!(store.messages(Path::new("/no/such/doc.figcraft")).is_empty());
+    }
+
+    #[test]
+    fn save_as_moves_the_history() {
+        let temp = Temp::new("move");
+        let store = HistoryStore::new(temp.path());
+        let old = temp.path().join("old.figcraft");
+        let new = temp.path().join("new.figcraft");
+        store.append(&old, &record("before", "saved")).expect("append");
+        store.move_path(&old, &new).expect("move");
+        assert!(store.load(&old).is_empty());
+        assert_eq!(store.load(&new).len(), 1);
+        assert_eq!(store.document_of(&store.file_for(&new)), Some(new.clone()));
+    }
+
+    #[test]
+    fn a_moved_file_is_found_by_fingerprint() {
+        let temp = Temp::new("fingerprint");
+        let store = HistoryStore::new(temp.path());
+        let doc = temp.path().join("a.figcraft");
+        store.append(&doc, &record("x", "y").with_fingerprint(Some("abc123".into()))).expect("append");
+        let (found_doc, _file) = store.find_by_fingerprint("abc123").expect("a match");
+        assert_eq!(found_doc, doc);
+        assert!(store.find_by_fingerprint("other").is_none());
+    }
+
+    #[test]
+    fn purge_removes_only_old_files() {
+        let temp = Temp::new("purge");
+        let store = HistoryStore::new(temp.path()).with_retention_days(90);
+        let doc = temp.path().join("a.figcraft");
+        store.append(&doc, &record("x", "y")).expect("append");
+        // Nothing is old yet.
+        assert!(store.purge(SystemTime::now()).is_empty());
+        // Ninety-one days later it is.
+        let later = SystemTime::now() + Duration::from_secs(91 * 86_400);
+        let removed = store.purge(later);
+        assert_eq!(removed, vec![doc.clone()]);
+        assert!(store.load(&doc).is_empty());
+    }
+
+    #[test]
+    fn deleting_a_document_deletes_its_history() {
+        let temp = Temp::new("remove");
+        let store = HistoryStore::new(temp.path());
+        let doc = temp.path().join("a.figcraft");
+        store.append(&doc, &record("x", "y")).expect("append");
+        store.remove(&doc).expect("remove");
+        assert!(store.load(&doc).is_empty());
+        // Removing twice is not an error.
+        store.remove(&doc).expect("idempotent");
+    }
+
+    #[test]
+    fn a_damaged_line_is_skipped() {
+        let temp = Temp::new("damaged");
+        let store = HistoryStore::new(temp.path());
+        let doc = temp.path().join("a.figcraft");
+        store.append(&doc, &record("one", "first")).expect("append");
+        let file = store.file_for(&doc);
+        let mut text = std::fs::read_to_string(&file).expect("read");
+        text.push_str("not json\n");
+        std::fs::write(&file, text).expect("write");
+        assert_eq!(store.load(&doc).len(), 1);
+    }
+
+    #[test]
+    fn image_bytes_are_not_written_to_history() {
+        let temp = Temp::new("images");
+        let store = HistoryStore::new(temp.path());
+        let doc = temp.path().join("a.figcraft");
+        let image = crate::provider::Image { media_type: "image/png".into(), data: "AAAA".into() };
+        let record = HistoryRecord::now("look", "seen").with_messages(vec![Message::user_with_images("look", vec![image.clone()])]);
+        store.append(&doc, &record).expect("append");
+        let text = std::fs::read_to_string(store.file_for(&doc)).expect("read");
+        assert!(!text.contains("AAAA"), "the image data must not reach the history file");
+        let loaded = store.load(&doc);
+        assert!(loaded[0].messages[0].images.is_empty());
+    }
+
+    #[test]
+    fn the_document_fingerprint_is_stable_and_changes_with_the_node_set() {
+        let mut doc = figcraft_doc::Document::new("A");
+        let fp = document_fingerprint(&doc);
+        assert_eq!(fp, document_fingerprint(&doc));
+        let page = doc.first_page().expect("a page");
+        doc.create(page, figcraft_doc::NodeKind::Rectangle, "r", 0.0, 0.0, 10.0, 10.0).expect("create");
+        assert_ne!(fp, document_fingerprint(&doc));
+    }
+}
