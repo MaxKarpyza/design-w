@@ -53,6 +53,8 @@ pub enum NetError {
     Transport(String),
     #[error("the page is {0}, not text; download it as an asset instead")]
     NotText(String),
+    #[error("the file is larger than the {0} byte limit")]
+    TooLarge(usize),
 }
 
 /// Fetches `url` and returns its text. HTML is reduced to readable text.
@@ -88,6 +90,50 @@ pub fn fetch(url: &str, options: &FetchOptions) -> Result<Page, NetError> {
         return Err(NetError::NotText(if content_type.is_empty() { "binary".to_string() } else { content_type }));
     };
     Ok(Page { url: url.to_string(), status, content_type, text, bytes, truncated, redirect: None })
+}
+
+/// A fetched binary (an image for `asset_download`). Redirects are reported, not followed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Download {
+    pub url: String,
+    pub status: u16,
+    pub content_type: String,
+    pub bytes: Vec<u8>,
+    pub redirect: Option<String>,
+}
+
+pub fn download(url: &str, options: &FetchOptions, max_bytes: usize) -> Result<Download, NetError> {
+    let target = Target::parse(url)?;
+    if !options.allow_private {
+        target.ensure_public()?;
+    }
+    let config = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_global(Some(options.timeout)).build();
+    let agent = ureq::Agent::new_with_config(config);
+    let response = agent.get(url).header("Accept", "image/*,*/*;q=0.5").call().map_err(|e| NetError::Transport(e.to_string()))?;
+    let status = response.status().as_u16();
+    let content_type = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let location = response.headers().get("location").and_then(|v| v.to_str().ok()).map(str::to_string);
+    if (300..400).contains(&status) {
+        return Ok(Download { url: url.to_string(), status, content_type, bytes: Vec::new(), redirect: location });
+    }
+    if !(200..300).contains(&status) {
+        return Err(NetError::Transport(format!("the server answered HTTP {status}")));
+    }
+    let mut bytes = Vec::new();
+    response.into_body().into_reader().take((max_bytes + 1) as u64).read_to_end(&mut bytes).map_err(|e| NetError::Transport(e.to_string()))?;
+    if bytes.len() > max_bytes {
+        return Err(NetError::TooLarge(max_bytes));
+    }
+    Ok(Download { url: url.to_string(), status, content_type, bytes, redirect: None })
+}
+
+/// Whether the bytes start like a raster image, whatever the server labelled them.
+pub fn looks_like_image(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || bytes.starts_with(&[0xff, 0xd8, 0xff])
+        || bytes.starts_with(b"GIF87a")
+        || bytes.starts_with(b"GIF89a")
+        || (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"))
 }
 
 fn is_text(content_type: &str) -> bool {

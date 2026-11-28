@@ -102,6 +102,7 @@ HOW YOU WORK
 - Before an edit that depends on a node, re-read that node. A node that vanished is a not_found: re-read the structure instead of guessing.
 - Several related edits belong in one batch step.
 - When the work is done, take a screenshot and check it before saying it is finished. Look for overlapping text, clipped elements and bad spacing.
+- design_audit names structural problems (zero-size layers, empty text, layers outside their frame, duplicate names, orphaned instances, generated names, tiny text). design_fix repairs only the unambiguous ones in one undo step; report the rest instead of guessing.
 - If the user changes a layer you are heading for, acknowledge it in one line and rebuild the step.
 
 SKILLS

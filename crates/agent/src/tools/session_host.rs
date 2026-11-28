@@ -11,6 +11,7 @@ use figcraft_engine::doc::NodeId;
 use figcraft_engine::inspect::{self, InspectOptions};
 use figcraft_engine::{Session, find_command, params};
 
+use crate::audit::Scope;
 use crate::context::DesignState;
 use crate::files::FileTools;
 use crate::net::{self, FetchOptions};
@@ -198,7 +199,8 @@ impl ToolHost for SessionHost {
             "undo" => self.run("edit.undo", &json!({})),
             "redo" => self.run("edit.redo", &json!({})),
             "screenshot" => self.screenshot(args),
-            "design_audit" | "design_fix" => not_available("the design audit"),
+            "design_audit" => self.design_audit(args),
+            "design_fix" => self.design_fix(args),
             "skill_search" => self.skill_search(args),
             "skill_read" => self.skill_read(args),
             "file_read" => self.files.read(args),
@@ -208,12 +210,13 @@ impl ToolHost for SessionHost {
             }
             "file_list" => self.files.list(args),
             "webfetch" => self.webfetch(args),
+            "asset_download" => self.asset_download(args),
             "websearch" => self.websearch(args),
             "clipboard_read" => self.clipboard_read(),
             "clipboard_write" => self.clipboard_write(args),
             "list_commands" => self.list_commands(args),
             "open_file" | "save_file" | "export" | "export_assets" | "component_mappings" | "sync_mappings" | "pointer" | "key"
-            | "type_text" | "inspect_ui" | "wait_for_changes" | "asset_download" | "browser" => not_available(name),
+            | "type_text" | "inspect_ui" | "wait_for_changes" | "browser" => not_available(name),
             other => ToolEnvelope::err("unknown_tool", format!("no tool named {other}"))
                 .with_hint("the core tools are design_context, inspect_document, get_node, create_node, set_properties, delete_nodes, batch, run_command, describe_command, select, undo, redo, screenshot"),
         }
@@ -535,6 +538,7 @@ impl SessionHost {
                     NetError::BadScheme | NetError::NoHost => "invalid_url",
                     NetError::PrivateHost => "private_host",
                     NetError::NotText(_) => "not_text",
+                    NetError::TooLarge(_) => "too_large",
                     NetError::Transport(_) => "network_error",
                 };
                 ToolEnvelope::err(code, error.to_string()).with_hint(match code {
@@ -545,6 +549,108 @@ impl SessionHost {
                 })
             }
         }
+    }
+
+    fn asset_download(&mut self, args: &Value) -> ToolEnvelope {
+        let Some(url) = args.get("url").and_then(Value::as_str).filter(|u| !u.trim().is_empty()) else {
+            return missing("url");
+        };
+        if !args.get("confirm").and_then(Value::as_bool).unwrap_or(false) {
+            return ToolEnvelope::err("confirmation_required", "a download is an action outside the document and needs the user's confirmation")
+                .with_hint("ask the user first, then call asset_download with confirm: true (R14)");
+        }
+        const MAX_ASSET_BYTES: usize = 25 * 1024 * 1024;
+        match net::download(url, &self.net, MAX_ASSET_BYTES) {
+            Ok(download) => {
+                if let Some(redirect) = download.redirect {
+                    return ToolEnvelope::ok(json!({"url": download.url, "status": download.status, "redirect": redirect}))
+                        .with_hint("redirects are not followed: fetch the target URL to continue");
+                }
+                if !download.content_type.starts_with("image/") && !net::looks_like_image(&download.bytes) {
+                    return ToolEnvelope::err(
+                        "not_image",
+                        format!("the URL answered {}", if download.content_type.is_empty() { "unknown content" } else { &download.content_type }),
+                    )
+                    .with_hint("only raster images can be placed; download other files with the file tools");
+                }
+                let name =
+                    url.rsplit('/').next().and_then(|last| last.split(['?', '#']).next()).filter(|s| !s.is_empty() && *s != ".").unwrap_or("Image");
+                let data = base64(&download.bytes);
+                match self.run("image.place", &json!({"data": data, "name": name})) {
+                    envelope if envelope.ok => envelope.with_hint("take a screenshot to check where it landed"),
+                    envelope => envelope,
+                }
+            }
+            Err(error) => {
+                use crate::net::NetError;
+                let code = match error {
+                    NetError::BadScheme | NetError::NoHost => "invalid_url",
+                    NetError::PrivateHost => "private_host",
+                    NetError::TooLarge(_) => "too_large",
+                    NetError::NotText(_) | NetError::Transport(_) => "download_failed",
+                };
+                ToolEnvelope::err(code, error.to_string()).with_hint(match code {
+                    "private_host" => "the app does not download from loopback or private addresses",
+                    "too_large" => "the image is past the 25 MB limit; ask for a smaller one",
+                    "invalid_url" => "a download needs an http:// or https:// URL",
+                    _ => "the site may be down or blocking the request; say so instead of retrying blindly",
+                })
+            }
+        }
+    }
+
+    fn design_audit(&mut self, args: &Value) -> ToolEnvelope {
+        let scope = match Scope::parse(args.get("scope").and_then(Value::as_str)) {
+            Ok(scope) => scope,
+            Err(error) => return ToolEnvelope::err("invalid_params", error.to_string()).with_hint("scope is selection, page or document"),
+        };
+        match crate::audit::audit(&self.session, scope) {
+            Ok(report) => {
+                let findings = serde_json::to_value(&report.findings).unwrap_or(Value::Null);
+                let hint = if report.findings.is_empty() {
+                    "no problems in this scope"
+                } else {
+                    "design_fix repairs zero-size layers, empty text and duplicate names; the rest is for a decision, not a guess"
+                };
+                ToolEnvelope::ok(json!({"scope": scope.as_str(), "counts": report.counts(), "findings": findings})).with_hint(hint)
+            }
+            Err(error) => ToolEnvelope::err("audit_failed", error.to_string()),
+        }
+    }
+
+    fn design_fix(&mut self, args: &Value) -> ToolEnvelope {
+        let scope = match Scope::parse(args.get("scope").and_then(Value::as_str)) {
+            Ok(scope) => scope,
+            Err(error) => return ToolEnvelope::err("invalid_params", error.to_string()).with_hint("scope is selection, page or document"),
+        };
+        let report = match crate::audit::audit(&self.session, scope) {
+            Ok(report) => report,
+            Err(error) => return ToolEnvelope::err("audit_failed", error.to_string()),
+        };
+        let codes: Option<Vec<String>> =
+            args.get("codes").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect());
+        let chosen: Vec<crate::audit::Finding> =
+            report.findings.iter().filter(|f| codes.as_ref().is_none_or(|codes| codes.iter().any(|c| c == f.code))).cloned().collect();
+        let plan = crate::audit::plan_fixes(&chosen);
+        if plan.is_empty() {
+            return ToolEnvelope::ok(json!({"fixed": 0, "deleted": 0, "renamed": 0}))
+                .with_hint("nothing in that scope has a safe automatic fix; report the findings to the user instead");
+        }
+        let mut commands = Vec::new();
+        if !plan.delete.is_empty() {
+            let ids: Vec<u64> = plan.delete.iter().map(|id| id.0).collect();
+            commands.push(json!({"command": "select.set", "params": {"ids": ids}}));
+            commands.push(json!({"command": "edit.delete", "params": {}}));
+        }
+        for (id, name) in &plan.rename {
+            commands.push(json!({"command": "node.set", "params": {"ids": [id.0], "props": {"name": name}}}));
+        }
+        let batch = self.run("command.batch", &json!({"label": "Design fixes", "commands": commands}));
+        if !batch.ok {
+            return batch;
+        }
+        ToolEnvelope::ok(json!({"fixed": plan.len(), "deleted": plan.delete.len(), "renamed": plan.rename.len()}))
+            .with_hint("one undo step; run design_audit again to see what is left")
     }
 
     fn websearch(&mut self, args: &Value) -> ToolEnvelope {
@@ -710,6 +816,87 @@ mod tests {
         let text = outline.to_text();
         assert!(text.contains("\"type\""), "{text}");
         assert!(!text.contains("\"fills\""), "an outline carries no paint: {text}");
+    }
+
+    #[test]
+    fn the_audit_finds_and_fixes_the_safe_problems() {
+        let mut host = host_with_document();
+        let zero = host.call("create_node", &json!({"type": "rectangle", "width": 0, "height": 0, "name": "Empty"}));
+        assert!(zero.ok, "{}", zero.to_text());
+        let text = host.call("run_command", &json!({"id": "text.create", "params": {"text": "", "name": "Caption"}}));
+        assert!(text.ok, "{}", text.to_text());
+        host.call("create_node", &json!({"type": "rectangle", "width": 10, "height": 10, "name": "Card"}));
+        host.call("create_node", &json!({"type": "rectangle", "width": 10, "height": 10, "name": "Card"}));
+
+        let audit = host.call("design_audit", &json!({"scope": "page"}));
+        assert!(audit.ok, "{}", audit.to_text());
+        assert_eq!(audit.data["counts"]["zero_size"], 1);
+        assert_eq!(audit.data["counts"]["empty_text"], 1);
+        assert_eq!(audit.data["counts"]["duplicate_name"], 1);
+
+        let fixed = host.call("design_fix", &json!({"scope": "page"}));
+        assert!(fixed.ok, "{}", fixed.to_text());
+        assert_eq!(fixed.data["fixed"], 3);
+        assert_eq!(fixed.data["deleted"], 2);
+        assert_eq!(fixed.data["renamed"], 1);
+
+        let after = host.call("design_audit", &json!({"scope": "page"}));
+        assert_eq!(after.data["counts"]["zero_size"], json!(null));
+        assert_eq!(after.data["counts"]["empty_text"], json!(null));
+        assert_eq!(after.data["counts"]["duplicate_name"], json!(null));
+
+        // One undo step restores every fix.
+        assert!(host.call("undo", &json!({})).ok);
+        let restored = host.call("design_audit", &json!({"scope": "page"}));
+        assert_eq!(restored.data["counts"]["zero_size"], 1);
+        assert_eq!(restored.data["counts"]["empty_text"], 1);
+        assert_eq!(restored.data["counts"]["duplicate_name"], 1);
+    }
+
+    fn serve_bytes(content_type: &str, body: Vec<u8>) -> u16 {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener;
+        let content_type = content_type.to_string();
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buffer = [0u8; 4096];
+                let _ = stream.read(&mut buffer);
+                let _ =
+                    write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = stream.write_all(&body);
+            }
+        });
+        port
+    }
+
+    #[test]
+    fn asset_download_needs_confirmation_and_places_the_image() {
+        let png = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/app-icon/design-s-16.png")).expect("png");
+        let port = serve_bytes("image/png", png);
+        let mut host = SessionHost::new(Session::new()).with_net(FetchOptions { allow_private: true, ..FetchOptions::default() });
+        let url = format!("http://127.0.0.1:{port}/icon.png");
+        let refused = host.call("asset_download", &json!({"url": url}));
+        assert!(!refused.ok);
+        assert!(refused.to_text().contains("confirmation_required"), "{}", refused.to_text());
+        let placed = host.call("asset_download", &json!({"url": url, "confirm": true}));
+        assert!(placed.ok, "{}", placed.to_text());
+        assert!(placed.data["id"].as_u64().is_some(), "{}", placed.to_text());
+        let id = placed.data["id"].clone();
+        let read = host.call("get_node", &json!({"id": id}));
+        // image.place puts the picture on a rectangle with an image fill.
+        assert_eq!(read.data["type"], "RECTANGLE");
+        assert!(read.to_text().contains("image"), "{}", read.to_text());
+    }
+
+    #[test]
+    fn asset_download_refuses_a_non_image() {
+        let port = serve_bytes("text/plain", b"hello".to_vec());
+        let mut host = SessionHost::new(Session::new()).with_net(FetchOptions { allow_private: true, ..FetchOptions::default() });
+        let refused = host.call("asset_download", &json!({"url": format!("http://127.0.0.1:{port}/a.txt"), "confirm": true}));
+        assert!(!refused.ok);
+        assert!(refused.to_text().contains("not_image"), "{}", refused.to_text());
     }
 
     #[test]

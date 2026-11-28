@@ -22,6 +22,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
+pub mod audit;
 pub mod context;
 pub mod files;
 pub mod hash;
@@ -35,6 +36,7 @@ pub mod settings;
 pub mod skills;
 pub mod tools;
 
+pub use audit::{Audit, Finding, Scope, Severity};
 pub use context::{Budget, Compaction, Transcript};
 pub use files::{FileError, FileRoots, FileTools};
 pub use history::{HistoryRecord, HistoryStore, document_fingerprint};
