@@ -487,3 +487,12 @@ tool-call → реальное изменение документа через 
 - Доступность: панель — именованный регион «Agent», промпт «Prompt», стенограмма
   «Conversation», статус — Role::Status, кнопки названы; ошибки вложений читаемы без цвета.
 - `cargo xtask ci` зелёный.
+
+### 2026-11-28 — присутствие агента и universal-сборка
+
+- На холсте во время хода показывается бейдж «Agent is working…» (локально, без сети).
+- Собрана universal-версия macOS (x86_64 + arm64): `design-s-1.0.0-macos-universal.dmg`
+  (109 МБ) и CLI zip (87 МБ), ad-hoc подпись.
+- Нотаризация не выполнялась: нужны `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`; скрипт
+  `packaging/macos/package.sh` уже умеет её при этих переменных.
+- `cargo xtask ci` зелёный.

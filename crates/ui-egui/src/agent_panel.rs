@@ -366,6 +366,24 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
     if paste_requested {
         attach_clipboard(app);
     }
+    if app.agent.running {
+        egui::Area::new(egui::Id::unique("agent_presence"))
+            .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-18.0, 56.0))
+            .order(egui::Order::Foreground)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::new()
+                    .fill(ui.visuals().panel_fill)
+                    .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(egui::Margin::symmetric(10, 6))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.add(egui::Spinner::new().size(12.0));
+                            ui.label("Agent is working…");
+                        });
+                    });
+            });
+    }
     if undo_requested > 0 {
         app.agent.turn_undo = None;
         for _ in 0..undo_requested {
