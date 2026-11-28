@@ -1,0 +1,27 @@
+*~
+plan/
+plans/
+/target/
+/target-*/
+/plugins/target/
+/dist/
+/corpus/
+/log/
+.DS_Store
+*.profraw
+.cache/
+.vscode/
+# Checked out by the shared nightly workflows into the workspace (nightly-common.sh runs from a
+# clean tree, so they must not show up as untracked files).
+# Python caches from the packaging suites.
+__pycache__/
+
+/.nightly-tools
+/.nightly-input
+/craft-i18n
+/craft-fonts
+
+# Our own agent instructions and the vendored skills' copies are part of this repository. The
+# machine-wide gitignore hides AGENTS.md/CLAUDE.md by default, which would silently drop them.
+!AGENTS.md
+!CLAUDE.md
