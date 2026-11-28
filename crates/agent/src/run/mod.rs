@@ -44,6 +44,10 @@ impl StopToken {
 pub struct InterventionQueue(Arc<Mutex<VecDeque<Message>>>);
 
 impl InterventionQueue {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
     pub fn send(&self, text: impl Into<String>) {
         if let Ok(mut queue) = self.0.lock() {
             queue.push_back(Message::user(text));
@@ -238,6 +242,11 @@ impl<'a> AgentLoop<'a> {
 
     pub fn intervention_queue(&self) -> InterventionQueue {
         self.interventions.clone()
+    }
+
+    /// Uses the queue the UI holds, so a note typed during the run reaches the next step (R2).
+    pub fn set_interventions(&mut self, queue: InterventionQueue) {
+        self.interventions = queue;
     }
 
     pub fn config(&self) -> &RunConfig {

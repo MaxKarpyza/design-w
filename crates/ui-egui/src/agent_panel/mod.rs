@@ -17,7 +17,7 @@ use figcraft_agent::attachments::Attachments;
 use figcraft_agent::context::{Budget, DesignState};
 use figcraft_agent::history::{HistoryRecord, HistoryStore, document_fingerprint};
 use figcraft_agent::provider::{EventSink, Message, OpenAiProvider, Profile, Provider, ProviderError, Role, StreamEvent};
-use figcraft_agent::run::{AgentLoop, RunConfig, RunOutcome, StopToken, system_with_skills, vision_note};
+use figcraft_agent::run::{AgentLoop, InterventionQueue, RunConfig, RunOutcome, StopToken, system_with_skills, vision_note};
 use figcraft_agent::settings::AgentSettings;
 use figcraft_agent::skills::SkillLibrary;
 use figcraft_agent::tools::{HostServices, SessionHost, ToolEnvelope, ToolHost, default_registry};
@@ -71,6 +71,8 @@ pub struct AgentRuntime {
     tool_rx: Option<mpsc::Receiver<ToolRequest>>,
     event_rx: Option<mpsc::Receiver<UiEvent>>,
     stop: Option<StopToken>,
+    /// Notes typed while the run is in flight, delivered at the next step boundary.
+    interventions: Option<InterventionQueue>,
     approval_tx: Option<mpsc::Sender<()>>,
     awaiting_cost: Option<f64>,
     turn_undo: Option<(usize, u64)>,
@@ -110,6 +112,7 @@ impl Default for AgentRuntime {
             tool_rx: None,
             event_rx: None,
             stop: None,
+            interventions: None,
             approval_tx: None,
             awaiting_cost: None,
             turn_undo: None,
@@ -206,7 +209,9 @@ impl EventSink for TeeSink<'_> {
 }
 
 pub fn show(app: &mut FigApp, ctx: &egui::Context) {
-    if !app.agent.open {
+    // A run outlives its window: keep answering its tool calls while it is closed, or the worker
+    // would wait for the UI and the queued calls would land after the turn ended.
+    if !app.agent.open && !app.agent.running {
         return;
     }
     if !app.agent.provider_loaded {
@@ -214,6 +219,9 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context) {
     }
     drain_tools(app);
     drain_events(app);
+    if !app.agent.open {
+        return;
+    }
     refresh_history_offer(app);
     let screen = ctx.content_rect();
     let default_pos = egui::pos2((screen.right() - 600.0).max(screen.left() + 8.0), (screen.bottom() - 540.0).max(screen.top() + 8.0));
@@ -277,18 +285,24 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context) {
 fn load_provider(app: &mut FigApp) {
     let mut label = String::new();
     let mut vision = false;
-    if let Some(dir) = app.services.config_dir()
-        && let Some(profile) = AgentSettings::load_active(&dir)
-    {
-        let window = profile.window();
-        let context = if window >= 1000 { format!("{}k", window / 1000) } else { window.to_string() };
-        label = format!("{} · {} ctx · {}", profile.default_model, context, profile.base_url);
-        vision = profile.supports_vision;
+    let mut roots = Vec::new();
+    if let Some(dir) = app.services.config_dir() {
+        let settings = AgentSettings::load_from(&AgentSettings::path_in(&dir));
+        if let Ok(profile) = settings.active_profile() {
+            let window = profile.window();
+            let context = if window >= 1000 { format!("{}k", window / 1000) } else { window.to_string() };
+            label = format!("{} · {} ctx · {}", profile.default_model, context, profile.base_url);
+            vision = profile.supports_vision;
+        }
+        roots = settings.file_roots.clone();
     }
     let rt = &mut app.agent;
     rt.provider_label = label;
     rt.vision = vision;
     rt.provider_loaded = true;
+    for root in roots {
+        rt.services.files.roots.add_user_folder(root);
+    }
 }
 
 fn drain_tools(app: &mut FigApp) {
@@ -325,6 +339,11 @@ fn drain_events(app: &mut FigApp) {
     for event in events {
         on_event(app, event);
     }
+    // A long run can queue hundreds of tool lines; keep the visible tail bounded.
+    let excess = app.agent.lines.len().saturating_sub(500);
+    if excess > 0 {
+        app.agent.lines.drain(..excess);
+    }
 }
 
 fn on_event(app: &mut FigApp, event: UiEvent) {
@@ -360,6 +379,7 @@ fn on_event(app: &mut FigApp, event: UiEvent) {
             let rt = &mut app.agent;
             rt.running = false;
             rt.stop = None;
+            rt.interventions = None;
             rt.approval_tx = None;
             rt.awaiting_cost = None;
             rt.turn_undo = Some((steps, app.session.ds().ok().map(|ds| ds.revision).unwrap_or(0)));
@@ -470,6 +490,8 @@ fn start_run(app: &mut FigApp) {
     let (approval_tx, approval_rx) = mpsc::channel();
     let state = Arc::new(Mutex::new(None));
     let stop = StopToken::new();
+    let interventions = InterventionQueue::new();
+    let worker_interventions = interventions.clone();
     let worker_prompt = prompt.clone();
     let worker_user_text = user_text;
     let worker_images = images;
@@ -505,6 +527,7 @@ fn start_run(app: &mut FigApp) {
         let budget = Budget::for_window(worker_profile.window());
         let mut agent = AgentLoop::new(&tee, &mut host, default_registry(), system, budget, config);
         agent.set_stop(worker_stop);
+        agent.set_interventions(worker_interventions);
         for message in prior {
             agent.transcript_mut().push(message);
         }
@@ -544,6 +567,7 @@ fn start_run(app: &mut FigApp) {
     rt.tool_rx = Some(tool_rx);
     rt.event_rx = Some(event_rx);
     rt.stop = Some(stop);
+    rt.interventions = Some(interventions);
     rt.approval_tx = Some(approval_tx);
     rt.awaiting_cost = None;
     rt.state = state;

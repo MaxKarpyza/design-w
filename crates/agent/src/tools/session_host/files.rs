@@ -27,7 +27,13 @@ impl SessionHost {
         }
         let envelope = match args.get("path").and_then(Value::as_str).filter(|path| !path.trim().is_empty()) {
             Some(path) => self.run("file.saveAs", &json!({"path": path})),
-            None => self.run("file.save", &json!({})),
+            None => {
+                if self.session.ds().ok().is_some_and(|ds| ds.path.is_none()) {
+                    return ToolEnvelope::err("invalid_params", "this document has never been saved, so there is no path to save to")
+                        .with_hint("pass `path` (and confirm: true) to save the document under a new name");
+                }
+                self.run("file.save", &json!({}))
+            }
         };
         if envelope.ok {
             self.note_document_folder();

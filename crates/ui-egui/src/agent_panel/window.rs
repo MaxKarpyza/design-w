@@ -5,6 +5,7 @@ use egui::RichText;
 use crate::i18n::{tr, trf};
 use crate::{FigApp, a11y};
 
+use super::Line;
 use super::attachments::{attachment_type_label, format_bytes};
 
 /// What the window asked for this frame; [`super::show`] acts on it after the window closes.
@@ -152,10 +153,21 @@ pub(super) fn window_content(app: &mut FigApp, ui: &mut egui::Ui) -> WindowActio
     ui.add_space(4.0);
     let prompt_id = ui.make_persistent_id("agent_prompt_field");
     let prompt_focused = ui.memory(|memory| memory.has_focus(prompt_id));
-    // Enter sends; Shift+Enter falls through to the text field as a new line. Consuming the key
-    // before the field sees it keeps a newline out of the prompt.
-    if !rt.running && prompt_focused && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
-        actions.run = true;
+    // Enter sends; Shift+Enter falls through to the text field as a new line. While a turn runs,
+    // Enter queues the text for the next step boundary instead of starting a second turn (R2).
+    if prompt_focused && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+        if rt.running {
+            let text = rt.prompt.trim().to_string();
+            if !text.is_empty() {
+                if let Some(queue) = &rt.interventions {
+                    queue.send(text.clone());
+                }
+                rt.lines.push(Line { role: "user".into(), text: format!("(queued) {text}") });
+                rt.prompt.clear();
+            }
+        } else {
+            actions.run = true;
+        }
     }
     let prompt = ui.add(
         egui::TextEdit::multiline(&mut rt.prompt)
@@ -165,7 +177,7 @@ pub(super) fn window_content(app: &mut FigApp, ui: &mut egui::Ui) -> WindowActio
             .hint_text(tr("What should the agent do?")),
     );
     a11y::text(&prompt, tr("Prompt"), &rt.prompt);
-    ui.label(RichText::new(tr("Enter runs the turn; Shift+Enter starts a new line.")).small().weak());
+    ui.label(RichText::new(tr("Enter runs a turn or queues a note; Shift+Enter starts a new line.")).small().weak());
     if !rt.status.is_empty() {
         let status = ui.label(RichText::new(&rt.status).small());
         a11y::status(&status, &rt.status, tr("Agent status"));

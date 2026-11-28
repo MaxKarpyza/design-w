@@ -177,6 +177,22 @@ fn save_and_open_round_trip_through_the_file_commands() {
 }
 
 #[test]
+fn an_export_without_a_path_writes_next_to_the_document() {
+    let dir = std::env::temp_dir().join(format!("design-s-export-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("card.figcraft");
+    let mut host = SessionHost::new(Session::new());
+    assert!(host.call("save_file", &json!({"path": path.to_string_lossy(), "confirm": true})).ok);
+    assert!(host.call("create_node", &json!({"type": "rectangle", "width": 20, "height": 20})).ok);
+    let exported = host.call("export", &json!({"format": "png", "confirm": true}));
+    assert!(exported.ok, "{}", exported.to_text());
+    let written = exported.data["path"].as_str().unwrap_or_default();
+    assert_eq!(std::path::Path::new(written), dir.join("card.png"));
+    assert!(std::path::Path::new(written).exists());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn an_unknown_tool_is_refused_with_a_hint() {
     let mut host = SessionHost::new(Session::empty());
     let envelope = host.call("make_coffee", &json!({}));
