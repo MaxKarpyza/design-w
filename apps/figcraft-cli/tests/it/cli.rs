@@ -1,6 +1,5 @@
 //! The binary end to end.
 
-use std::io::Write;
 use std::process::{Command, Stdio};
 
 fn bin() -> Command {
