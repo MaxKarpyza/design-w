@@ -249,6 +249,18 @@ mod tests {
     }
 
     #[test]
+    fn the_screen_and_doctrine_skills_build_in_the_canvas() {
+        let library = SkillLibrary::embedded();
+        let screen = library.body("plugin87/design-screen", false).expect("the screen skill");
+        assert!(screen.contains("DESIGN-S is a canvas"));
+        assert!(screen.contains("create the first frame"));
+        assert!(!screen.contains("node ${CLAUDE_SKILL_DIR}"), "no gate scripts in the app skill");
+        let doctrine = library.body("plugin87/design-doctrine", false).expect("the doctrine skill");
+        assert!(doctrine.contains("canvas of frames"));
+        assert!(!doctrine.contains("node ${CLAUDE_SKILL_DIR}"), "no gate scripts in the app doctrine");
+    }
+
+    #[test]
     fn a_manual_only_skill_is_refused_without_an_explicit_ask() {
         let library = SkillLibrary::embedded();
         let manual = library.entries().iter().find(|e| e.manual_only).expect("a manual-only skill");

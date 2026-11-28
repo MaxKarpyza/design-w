@@ -5,163 +5,119 @@ description: 'Design or build a page, screen, landing page, website, app or UI f
 
 # Skill: Design a screen
 
-## Do this first, before anything else
+DESIGN-S is a canvas, not a code editor. A screen here is one or more frames built from layers,
+text, auto layout, components and variables. There is no HTML, CSS, Tailwind, browser or file to
+produce: every build step below is an app command or a core tool.
 
-**Write the Brief Inference block into your reply now.** Not after reading the
-rest of this file, not in your head, not "once the layout is clearer" - now,
-before any markup, any file, any tool call.
+## Do this first: the Brief Inference block
+
+Write this block into your reply before the first layer and before the first mutating tool call.
+Not after the layout is clearer, not in your head.
 
 ```
 Domain:           fintech | editorial | dev-tool | healthcare | consumer | ...
 Audience & tone:  expert vs first-time, calm vs energetic, premium vs utilitarian
-Mood:             the one adjective the result must earn - "expensive", "precise", "warm", "brutal"
+Mood:             the one adjective the result must earn: "expensive", "precise", "warm", "brutal"
 Motion depth:     none | subtle feedback | expressive choreography
 Layout family:    the section sequence you will use, named, varied per section
-Reference anchor: an archetype, or a named system - see step 3
+Reference anchor: an archetype or named system you are aiming at
 ```
 
-Fill in every line with a decision. `Mood: clean` is not a decision; `Mood:
-expensive` is. If you cannot name the mood and the layout family, you have not
-decided anything yet and whatever you generate will regress to the mean.
+Fill every line with a decision. "Mood: clean" is not a decision; "Mood: expensive" is. If you
+cannot name the mood and the layout family, you have not decided anything yet.
 
-**The stop condition:** if you are about to write markup, create a file, or call
-a tool that produces UI, and this block is not already in your reply, stop and
-write it first. Measured on 2026-10-07, one run in three skipped it - the skill
-loaded, the block did not get written, and the result was a screen designed by
-nobody. This section is at the top of the file because it was previously below
-twenty-nine lines of background, and background is not an instruction.
+The brief is not the deliverable. After the block, start building in the same turn. A turn that
+only describes a design is unfinished.
 
-Everything below is how to execute the decisions above.
+## Before the first layer
 
----
+- Read the document with `design_context`; map a non-empty file with `inspect_document`.
+- Look for a matching skill only if it changes a decision. Keep at most two skill bodies loaded.
+- If the request already says what the screen is for, do not interview the user for a style:
+  decide, write the brief, build. Ask only when a missing fact blocks the work.
+- If the document is empty, create the first frame yourself. Do not wait for one.
 
-## Requirements
+## Choose the canvas
 
-This skill needs the full UX/UI Agent Skills kit: the gates, the references and
-the design-system library. Install it with `npx ux-ui-agent-skills@3.1.1 init`
-or as the Claude Code plugin. `npx skills@1.7.6 add` copies the skill folder and
-nothing else. Installed that way, this skill runs in **guidance-only mode**: no gate
-runs, so it gives no verdict.
+- Desktop: a frame 1440 x 900. Phone: 390 x 844.
+- A request that covers both widths gets two frames, phone first when the content is
+  consumer-facing; name them "Home / phone" and "Home / desktop".
+- Place frames at 0, 0 with a gap of 160 between screens. One page can hold several frames.
+- A landing page is a frame, not a page of loose layers.
 
-> **Step 0: is the kit here?** Check once:
-> `ls ${CLAUDE_SKILL_DIR}/../../../tokens >/dev/null 2>&1 && echo KIT_OK || echo KIT_MISSING`
-> On `KIT_MISSING`, open your reply with: "Guidance-only mode: the UX/UI Agent
-> Skills kit is not installed here, so no gate ran and nothing below is
-> measured." Then work from this file and general practice, under three rules.
-> Do not guess or cite the contents of a kit file you could not open. State no
-> measured number (no contrast ratio, no N/N, no "passes WCAG"): write "not
-> verified" where one would go. End with a line `Skipped (kit not installed):`
-> that names every gate script this file tells you to run, then the install
-> command above.
+## Taste preflight
 
-## Hand off instead, when the work is actually
+These are defects, not starting points. Break each one deliberately.
 
-| The request | Use |
-|---|---|
-| A dashboard, terminal, console, or any screen whose job is many numbers at once | `data-dashboard` |
-| An existing site or app to improve | `redesign` |
-| A screenshot, mockup or reference image to match | `image-to-code` |
-| One component's spec, not a screen | `design-component` |
-| A brand foundation from scratch, before any screen | `brandkit` |
+- Three or four identical equal-weight cards. **One thing leads**: more size, more weight, or its
+  own row. A grid of equals gives the eye nowhere to land.
+- Everything centered. Use asymmetry and a real grid; center sparingly.
+- The same left-text / right-image row repeated. Vary composition per section.
+- A heading that is only bold body text. Display type is at least 2.5x body, short, on an 18-24ch
+  measure.
+- A drop shadow on every box. Most things are flat; elevation is layered and rare.
+- Pure #000 on #fff. Use off-black on warm-white from the theme.
+- More than one accent. Neutrals carry the weight.
+- A colour strip on one side of a card, alert or callout. Use a full hairline border or surface
+  separation; status is icon plus text, never colour alone.
+- Emoji anywhere. Use a shape or plain words.
+- Em-dashes in UI copy, marketing filler ("elevate", "seamless", "unlock"), hollow triads, fake
+  labels ("SECTION 01"), lorem ipsum. Write the concrete thing or write nothing.
 
-Otherwise, continue.
+## Direction into tokens
 
----
+Decide the palette, type scale and spacing before styling individual layers.
 
-## 1. Taste preflight
+- Create text styles with `style.create` and colour variables with `variable.create`; apply them
+  with `style.apply` and `variable.bind`. One theme, one source of truth.
+- If the document already has styles or variables, reuse them instead of inventing a second set.
+- Every interactive element needs eight states: default, hover, focus, active, disabled, loading
+  (if async), error (if input), selected (if selectable). Build a "States" frame beside the screen
+  showing each state, named, so the design is reviewable.
 
-The block at the top of this file. If it is not in your reply yet, go back and
-write it before reading further - the rest of this skill executes decisions it
-assumes you have already made.
+## Build
 
-Full version and the reasoning: `${CLAUDE_SKILL_DIR}/../../../taste/design-taste.md`.
+Create the frame, then build top-down inside it:
 
-### Banned defaults: break each one deliberately
+1. Background surface from a token.
+2. Header: brand, navigation, one primary action.
+3. Hero: the one thing that leads, a short display headline, supporting copy, one primary and at
+   most one secondary action.
+4. Content sections: a varied sequence, not the same row repeated; each section earns its place.
+5. Footer: the concrete details a buyer needs.
 
-These are the tells that make UI read as generated. They are defects, not
-starting points.
+Rules while building:
 
-- **Three or four identical equal-weight cards.** One thing leads: more size,
-  more weight, or its own row. A grid of equals gives the eye nowhere to land.
-- **Everything centered.** Use asymmetry and a real grid. Center sparingly.
-- **The same left-text / right-image row repeated.** Vary composition per section.
-- **Display type that is just bold body text.** The largest heading is at least
-  2.5x the body size, short, on a wide measure (18-24ch).
-- **Generic drop shadow on every box.** Most things are flat; elevation is layered
-  and rare.
-- **Pure `#000` on `#fff`.** Off-black on warm-white, from the theme.
-- **A rainbow of accents.** One primary, one accent at most; neutrals carry it.
-- **Emoji anywhere** - icons, bullets, status dots, labels. Use lucide inline SVG
-  with `currentColor`, or plain words. This is a hard gate, not a preference.
-- **Em-dashes in UI copy**, marketing filler ("elevate", "seamless", "unlock"),
-  hollow triads ("powerful, intuitive, beautiful"), fake labels ("SECTION 01",
-  lorem ipsum). Say the concrete thing or say nothing.
-- **A colored border on one side only** of a card, alert, toast or callout. The
-  tinted 3-4px strip is a generated-UI cliche. Full hairline border or surface
-  separation, and status carried by a real icon plus text, never colour alone.
-- **Cramped vertical rhythm.** Generous macro-whitespace between sections.
+- Use auto layout (`props: {"layout": "vertical"}` on containers) and an 8 px rhythm: 8, 16, 24,
+  32, 48, 64. Generous space between sections.
+- Every text layer gets a named style or explicit size, weight, line height and fill.
+- Repeated elements (cards, nav items, buttons) become components with variants; do not hand-copy
+  six nearly identical frames.
+- Name every meaningful layer in the user's language: "Hero / headline", "Plan / price". Leave no
+  "Frame 427" or "Rectangle 18" that a person would have to decode.
+- Realistic copy in the user's language. No lorem ipsum, no "Your headline here".
+- Placeholder images are not a finished screen: use a shape or a gradient block with a named
+  purpose, or an image the user supplied.
 
----
+## Verify, then look
 
-## 2. Doctrine
+The app's gate is a screenshot plus `design_audit`, not a node script.
 
-Load `design-doctrine` and follow it. The parts that decide this job: token by
-intent, one shared theme, the eight states on every interactive element, one
-thing leads, zero emoji, and never state a number you did not measure.
+1. Run `design_audit`. Fix the unambiguous findings with `design_fix`; report the rest.
+2. If the model accepts images, take a `screenshot` of each frame and look at it: overlap, clipped
+   text, misalignment, cramped spacing, contrast, the one thing that should lead.
+3. If it does not accept images, inspect the layers and the audit output and say plainly that you
+   could not see the picture.
+4. Re-check after every fix. Never claim a contrast ratio or a pass you did not observe.
 
-## 3. Direction into tokens
+## Critique before finishing
 
-Pick the reference anchor from
-`${CLAUDE_SKILL_DIR}/../../../taste/aesthetic-systems.md` or a named system
-(`node ${CLAUDE_SKILL_DIR}/../../../scripts/library.mjs get <name>` fetches its
-spec and prints where it is), then resolve it into
-tokens rather than styling screens directly. One CSS-variable layer, imported
-once. If a brand colour fails contrast, adjust it: taste serves tier 4 and never
-overrides accessibility.
-
-Reference output to match for quality:
-`${CLAUDE_SKILL_DIR}/../../../examples/showcase/` and
-`${CLAUDE_SKILL_DIR}/../../../examples/templates/`.
-
-## 4. Build
-
-**Mobile is the base**, not an afterthought: write the phone layout as the base
-styles and layer wider screens on with `min-width`. `max-width` is fine for a
-narrow refinement, never as the way mobile gets supported. Every value a token. Every interactive element ships all eight
-states. Content first, then the layout that serves it.
-
-## 5. Gate: run it, never claim it
-
-```bash
-node ${CLAUDE_SKILL_DIR}/../../../scripts/accuracy_report.mjs
-```
-
-Report the real `N/N` line. For a single file, at minimum:
-
-```bash
-node ${CLAUDE_SKILL_DIR}/../../../scripts/gate.mjs verify_states.mjs <file> [--dark]
-node ${CLAUDE_SKILL_DIR}/../../../scripts/gate.mjs verify_responsive.mjs <file> --scale=1.25
-DS_REQUIRE_BROWSER=1 node ${CLAUDE_SKILL_DIR}/../../../scripts/slop_tells.mjs --strict <file>
-DS_REQUIRE_BROWSER=1 node ${CLAUDE_SKILL_DIR}/../../../scripts/taste_audit.mjs --strict <file>
-```
-
-A render gate with no browser prints SKIPPED and exits 0. That is not a pass.
-Set `DS_REQUIRE_BROWSER=1` when you run one on its own and intend to trust it.
-
-## 6. Render and look
-
-Gates pass while a screen is still visibly broken. Screenshot it, look at every
-state, and click each control to confirm something actually changed.
-
-## 7. Critic
-
-Run `/critique`. It is adversarial on purpose and it sees the work, not your
-reasoning. A passing gate is never evidence of taste.
-
----
+Load `design-critique` only if the result needs a second opinion. Be adversarial on your own work:
+name the weakest section, the layer that carries no information, and the spacing that looks
+default-generated. Fix what you can; list what you chose not to change.
 
 ## What you deliver
 
-The Brief Inference block, the files, the real gate output, and the critic's
-verdict. If a gate was not run, say which and why - an unmeasured result is
-reported as unmeasured, never as a pass.
+The Brief Inference block, the frames and layers in the document, the audit result and the
+screenshot check, and one honest line about what was not verified. No files, no HTML, no gate
+scripts.
