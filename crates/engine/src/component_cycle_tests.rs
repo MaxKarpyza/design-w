@@ -1,8 +1,6 @@
 //! Components can't contain their own instances, directly, through other components or through
 //! the variants of a set (#1084); files holding such a loop open with it broken.
 
-use std::sync::Arc;
-
 use base64::Engine;
 use figcraft_doc::{Document, NodeId, NodeKind};
 use serde_json::{Value, json};
@@ -214,21 +212,4 @@ fn a_file_with_a_loop_opens_with_it_broken_and_a_note() {
     let r = ex(&mut t, "file.import", json!({"data": data, "name": "looped.figcraft"}));
     assert!(r["warnings"].as_array().is_some_and(|w| !w.is_empty()), "{r}");
     assert!(component_cycle(t.doc().unwrap()).is_none());
-}
-
-#[test]
-fn a_loop_merged_in_stops_expanding_and_the_document_stays_editable() {
-    let (doc, card, badge) = looped();
-    let mut s = Session::new();
-    let uid = s.ds().unwrap().uid;
-    s.apply_remote(uid, Arc::new(doc));
-    assert!(s.message.as_deref().is_some_and(|m| m.contains("contain each other")), "{:?}", s.message);
-    let sizes = edit_mains(&mut s, card, badge, 12);
-    // A couple of rebuilds settle the copies; after that nothing grows.
-    assert!(sizes.windows(2).skip(2).all(|w| w[0] == w[1]), "{sizes:?}");
-    // Editing goes on: layers added to a main reach its instances.
-    ex(&mut s, "shape.rectangle", json!({"x": 0, "y": 0, "width": 4, "height": 4, "parent": card}));
-    let page = s.page().unwrap();
-    let loose = instance(&mut s, badge, page);
-    assert!(!kids(&s, loose).is_empty());
 }

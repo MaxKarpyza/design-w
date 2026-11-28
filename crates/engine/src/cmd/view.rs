@@ -32,7 +32,6 @@ const TOGGLES: &[(&str, Slot, bool)] = &[
     ("view.rulers", |v| &mut v.rulers, true),
     ("view.slices", |v| &mut v.show_slices, true),
     ("view.comments", |v| &mut v.comments, true),
-    ("view.multiplayerCursors", |v| &mut v.multiplayer_cursors, true),
     ("view.outlines", |v| &mut v.outlines, false),
     ("view.outlinesSelection", |v| &mut v.outlines_selection, false),
     ("view.outlinesHiddenLayers", |v| &mut v.outline_hidden, true),
@@ -228,11 +227,6 @@ fn pref(s: &mut Session, p: &Value, f: fn(&mut crate::Prefs) -> &mut bool) -> Re
 
 /// Switch the tool, unless the file is read-only and this tool needs editing.
 pub(crate) fn tool(s: &mut Session, t: ToolId) -> Result<Value> {
-    // A file you can't edit now (view only, or on its way to a server): moving around only, and
-    // commenting with a comment link.
-    if let Some(why) = s.active_read_only().filter(|why| !crate::live::tool_left(why, t)) {
-        return Err(EngineError::Disabled(format!("tool.{}", t.id()), why.into()));
-    }
     s.set_tool(t);
     Ok(json!({"tool": t.id()}))
 }
@@ -326,9 +320,6 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!("view.rulers", "Rulers", "{on?}", false, |s, p| toggle(s, p, "view.rulers")),
         spec!("view.slices", "Slices", "{on?}", false, |s, p| toggle(s, p, "view.slices")),
         spec!("view.comments", "Comments", "{on?}", false, |s, p| toggle(s, p, "view.comments")),
-        spec!("view.multiplayerCursors", "Multiplayer cursors", "{on?}  others' cursors in a live session", false, |s, p| {
-            toggle(s, p, "view.multiplayerCursors")
-        }),
         spec!("view.pan", "Pan the view", "{dx, dy (arrow-key steps, e.g. 1 or -1), big? (five times as far, like Shift)}", false, pan),
         spec!("view.outlines", "Outlines", "{on?}", false, |s, p| toggle(s, p, "view.outlines")),
         spec!("view.outlinesSelection", "Outlines for selection", "{on?}  outline mode for the selected layers only", false, |s, p| {
@@ -488,43 +479,12 @@ pub fn specs() -> Vec<CommandSpec> {
             s.prefs.nudge_big = num(p, "big").unwrap_or(s.prefs.nudge_big).clamp(0.01, 10000.0);
             Ok(json!({"small": s.prefs.nudge_small, "big": s.prefs.nudge_big}))
         }),
-        spec!(
-            "pref.userName",
-            "Your name",
-            "{name (blank: the default: \"You\" on comments, \"Guest N\" in live sessions)} → {name}: what your comments are signed with and others see you as in live sessions; the live sessions you're in show the new name at once (blank keeps the name they gave you until you join again)",
-            false,
-            |s, p| {
-                let name = req_string("pref.userName", p, "name")?;
-                let name: String = name.trim().chars().filter(|c| !c.is_control()).take(crate::live::MAX_NAME).collect();
-                s.prefs.user_name = if name.is_empty() { super::comment::DEFAULT_AUTHOR.into() } else { name };
-                s.live_rename();
-                Ok(json!({"name": s.prefs.user_name}))
-            }
-        ),
-        spec!(
-            "pref.publishServer",
-            "Server for online sharing",
-            "{url?: ws://host:port/ or wss://host/path/ (no key; empty: online sharing off; omit: back to the built-in server)} → {url, default (the built-in server)}: where Share ▸ Online keeps files and where join codes are asked",
-            false,
-            |s, p| {
-                const CMD: &str = "pref.publishServer";
-                let url = match get(p, "url") {
-                    None => crate::live::DEFAULT_SERVER.to_string(),
-                    Some(_) => req_string(CMD, p, "url")?.trim().to_string(),
-                };
-                let web_socket = url.starts_with("ws://") || url.starts_with("wss://");
-                if !url.is_empty()
-                    && (!web_socket || url.len() > 500 || url.contains(|c: char| c.is_whitespace() || c.is_control() || c == '?' || c == '#'))
-                {
-                    return Err(bad(
-                        CMD,
-                        "the server's address is ws://host:port/ or wss://host/path/, without a key (it is saved with your preferences)",
-                    ));
-                }
-                s.prefs.publish_server = url;
-                Ok(json!({"url": s.prefs.publish_server, "default": crate::live::DEFAULT_SERVER}))
-            }
-        ),
+        spec!("pref.userName", "Your name", "{name (blank: the default: \"You\")} → {name}: what your comments are signed with", false, |s, p| {
+            let name = req_string("pref.userName", p, "name")?;
+            let name: String = name.trim().chars().filter(|c| !c.is_control()).take(64).collect();
+            s.prefs.user_name = if name.is_empty() { super::comment::DEFAULT_AUTHOR.into() } else { name };
+            Ok(json!({"name": s.prefs.user_name}))
+        }),
         spec!(
             "pref.language",
             "Interface language",

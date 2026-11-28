@@ -1,6 +1,6 @@
 //! `figcraft-cli`: FigCraft without a window. Inspect, export, convert and render documents, run
-//! command scripts, list commands, serve MCP on stdio, publish plugins to a server's plugin
-//! directory, publish code connect mappings to a design file and measure performance. `run` is the
+//! command scripts, list commands, serve MCP on stdio, publish code connect mappings to a design
+//! file and measure performance. `run` is the
 //! whole program, so it can be tested in-process as well as through the binary. The conventions are
 //! RFC-0018's: exit 0, 1 (a command failed) or 2 (a usage error), results on stdout,
 //! `error: <message>` on stderr.
@@ -31,7 +31,7 @@ mod perf;
 use std::ffi::OsString;
 use std::io::Write;
 
-use args::{AgentArgs, Cli, Command, ConnectCommand, PluginCommand, RootArgs};
+use args::{AgentArgs, Cli, Command, ConnectCommand, RootArgs};
 use serde_json::{Value, json};
 
 /// The automation roots a file subcommand was given, if any. Omitting both leaves the run
@@ -99,7 +99,6 @@ fn dispatch(cli: Cli, io: &mut Io) -> CliResult<i32> {
             commands(a.json, a.filter.as_deref(), io);
             Ok(0)
         }
-        Command::Plugin { command: PluginCommand::Publish(a) } => publish_plugin(&a.folder, &a.server, a.key.as_deref(), io),
         Command::Connect { command: ConnectCommand::Publish(a) } => {
             confined(&a.roots, || files::connect_publish(&a.file, &a.mappings, a.dry_run, io))
         }
@@ -233,29 +232,6 @@ fn agent(a: &AgentArgs, io: &mut Io) -> CliResult<i32> {
         other => errln!(io, "the turn ended early: {other:?}"),
     }
     errln!(io, "saved {out}");
-    Ok(0)
-}
-
-/// Publish the plugin folder `folder` to the plugin directory at `server` (the key from the address
-/// or `FIGCRAFT_SERVER_KEY`); never prints the key.
-fn publish_plugin(folder: &str, server: &str, key: Option<&str>, io: &mut Io) -> CliResult<i32> {
-    let address = server.split('?').next().unwrap_or_default().to_string();
-    let server = match key.map(str::trim) {
-        Some(key) if !server.contains("key=") && !key.is_empty() => format!("{address}?key={key}"),
-        _ => server.to_string(),
-    };
-    let mut session = figcraft_engine::Session::new();
-    let r = session.execute("plugin.directory.publish", &json!({"path": folder, "server": server})).map_err(|e| CliError::Failed(e.to_string()))?;
-    let e = &r["published"];
-    outln!(
-        io,
-        "Published {} {} ({}) to {address}: {} bytes, SHA-256 {}",
-        e["name"].as_str().unwrap_or_default(),
-        e["version"].as_str().unwrap_or_default(),
-        e["id"].as_str().unwrap_or_default(),
-        e["bytes"],
-        e["sha256"].as_str().unwrap_or_default()
-    );
     Ok(0)
 }
 

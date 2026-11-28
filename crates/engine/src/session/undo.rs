@@ -1,6 +1,6 @@
 use super::{
     Arc, BatchScope, BatchStep, DocState, Document, EngineError, HistoryEntry, Interaction, NodeId, PREVIEW_READ_ONLY, Result, Session, UiRequest,
-    Value, cmd, figcraft_collab, json, normalize, textpreview,
+    Value, cmd, json, normalize, textpreview,
 };
 
 struct GroupDocCheckpoint {
@@ -28,10 +28,9 @@ struct GroupCheckpoint {
 }
 
 impl Session {
-    /// How many undo and redo steps the active document has (the user's own in a live session).
+    /// How many undo and redo steps the active document has.
     pub fn undo_depth(&self) -> (usize, usize) {
         match self.ds() {
-            Ok(ds) if self.live_doc(ds.uid) => self.live().client().map_or((0, 0), figcraft_collab::Client::history_len),
             Ok(ds) => (ds.history.undo.len(), ds.history.redo.len()),
             Err(_) => (0, 0),
         }
@@ -40,9 +39,6 @@ impl Session {
     /// The labels of the active document's last `n` undo steps, the next one first.
     pub fn undo_labels(&self, n: usize) -> Vec<String> {
         match self.ds() {
-            Ok(ds) if self.live_doc(ds.uid) => {
-                self.live().client().map(|c| c.undo_labels().rev().take(n).map(str::to_string).collect()).unwrap_or_default()
-            }
             Ok(ds) => ds.history.undo.iter().rev().take(n).map(|h| h.label.clone()).collect(),
             Err(_) => Vec::new(),
         }
@@ -51,9 +47,6 @@ impl Session {
     /// Start a gesture: later [`preview`](Self::preview) calls re-apply edits to this snapshot.
     pub fn begin_interaction(&mut self, label: &str) -> Result<()> {
         textpreview::end(self);
-        if let Some(why) = self.active_read_only() {
-            return Err(EngineError::Disabled(label.to_string(), why.into()));
-        }
         let ds = self.ds_mut()?;
         if ds.preview.is_some() {
             return Err(EngineError::Disabled(label.to_string(), PREVIEW_READ_ONLY.into()));
@@ -120,21 +113,14 @@ impl Session {
         if self.ds().is_ok_and(|d| d.preview.is_none()) && self.pen_undo()? {
             return Ok(true);
         }
-        let live = self.ds().is_ok_and(|d| self.live_doc(d.uid));
         let ds = self.ds_mut()?;
         if ds.preview.is_some() {
             return Err(EngineError::Disabled("edit.undo".into(), PREVIEW_READ_ONLY.into()));
         }
-        if let Some(it) = ds.interaction.take()
-            && live
-        {
-            // The gesture in progress is dropped (it was never synced).
+        if let Some(it) = ds.interaction.take() {
             ds.doc = it.doc;
         }
         ds.text_edit = None;
-        if live {
-            return Ok(self.live_travel(true));
-        }
         let Some(e) = ds.history.undo.pop() else { return Ok(false) };
         let redo = HistoryEntry { label: e.label.clone(), doc: ds.doc.clone(), selection: ds.selection.clone(), page: ds.page };
         ds.doc = e.doc;
@@ -162,20 +148,14 @@ impl Session {
         if self.ds().is_ok_and(|d| d.preview.is_none()) && self.pen_redo()? {
             return Ok(true);
         }
-        let live = self.ds().is_ok_and(|d| self.live_doc(d.uid));
         let ds = self.ds_mut()?;
         if ds.preview.is_some() {
             return Err(EngineError::Disabled("edit.redo".into(), PREVIEW_READ_ONLY.into()));
         }
-        if let Some(it) = ds.interaction.take()
-            && live
-        {
+        if let Some(it) = ds.interaction.take() {
             ds.doc = it.doc;
         }
         ds.text_edit = None;
-        if live {
-            return Ok(self.live_travel(false));
-        }
         let Some(e) = ds.history.redo.pop() else { return Ok(false) };
         let undo = HistoryEntry { label: e.label.clone(), doc: ds.doc.clone(), selection: ds.selection.clone(), page: ds.page };
         ds.doc = e.doc;
@@ -280,10 +260,6 @@ impl Session {
         };
         self.group_depth -= 1;
         let at_root = self.group_depth == 0;
-        for ds in &before.docs {
-            self.live_hold(ds.uid, false);
-        }
-
         if result.is_err() {
             self.restore_group_checkpoint(before, label.is_none());
         } else {
@@ -353,9 +329,6 @@ impl Session {
             if own_step {
                 ds.history.group_step = None;
             }
-        }
-        for ds in &before.docs {
-            self.live_hold(ds.uid, true);
         }
         self.group_depth += 1;
         before

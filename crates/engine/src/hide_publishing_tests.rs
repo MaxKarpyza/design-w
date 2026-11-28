@@ -125,16 +125,3 @@ fn publishing_leaves_hidden_components_out_and_brings_them_back() {
     ex(&mut s, "library.publish", json!({}));
     assert_eq!(offered(&s), ["Button", "Card"], "shown again: back in the library");
 }
-
-#[test]
-fn it_is_synced_like_any_edit() {
-    // What a live session sends is the change between two documents: the rename is one.
-    let mut s = Session::new();
-    let a = component(&mut s, "Button", 0.0);
-    let mut replica = figcraft_collab::Replica::new(s.doc().unwrap().clone());
-    ex(&mut s, CMD, json!({"ids": [a]}));
-    let d = figcraft_collab::diff(&replica, s.doc().unwrap()).unwrap();
-    assert!(!d.changes.is_empty(), "the change is one a session sends");
-    replica.apply(&d.changes, figcraft_collab::Mode::Strict).unwrap();
-    assert_eq!(replica.document().node(a).unwrap().name, ".Button");
-}

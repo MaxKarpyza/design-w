@@ -3,8 +3,7 @@
 //! commands a plugin may call (its manifest's permissions, and never files, other documents, the
 //! undo history, dialogs or plugins), one undo step per run or panel callback, the panels plugins
 //! keep open, their settings and the installed-plugin list kept in the preferences. Widgets (plugin
-//! layers on the canvas) are in [`crate::widgets`], installing from a server's plugin directory in
-//! [`crate::plugin_directory`]. See `docs/plugins.md`.
+//! layers on the canvas) are in [`crate::widgets`]. See `docs/plugins.md`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -53,8 +52,6 @@ pub struct Runtime {
     /// Where plugins installed from a directory are kept (the app sets a folder of the user's;
     /// without one, such plugins last for the session only).
     pub install_dir: Option<std::path::PathBuf>,
-    /// The plugin directory listed last (Plugins ▸ Manage plugins ▸ Browse shows it).
-    pub directory: Option<crate::plugin_directory::Listing>,
     /// The installed plugins or their settings changed since the app last saved the preferences
     /// (it saves them at once, so a crash keeps them).
     pub unsaved: bool,
@@ -125,18 +122,12 @@ const DENIED: &[&str] = &[
     "plugins.",
     "libraries.",
     "library.add",
-    // Contacts the servers a file names, and remembers them as yours (#1097).
-    "library.check",
-    // Uploads the open document to a server.
-    "library.publishToServer",
     "edit.undo",
     "edit.redo",
     "edit.repeat",
     "command.batch",
     // Runs other commands inside (duplicate, edit, export), past this policy, like a batch.
     "data.fill",
-    // Network sessions, online files and their recovery copies on disk.
-    "collab.",
     // Opens files in new windows.
     "window.",
     "view.theme",
@@ -189,11 +180,6 @@ fn refusal(m: &Manifest, command: &str, params: &Value) -> Option<String> {
     }
     if m.permissions.access == Access::Read && find_command(command).is_some_and(|c| c.history) {
         return Some(format!("`{command}` edits the document, and {} may only read it", m.name));
-    }
-    // Branches live beside the document (not in its undo history or its `Arc`), so the write
-    // checks below don't see them change.
-    if m.permissions.access == Access::Read && matches!(command, "branch.create" | "branch.updateFromMain" | "branch.merge" | "branch.archive") {
-        return Some(format!("`{command}` changes the file's branches, and {} may only read it", m.name));
     }
     None
 }
@@ -518,7 +504,7 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "plugin.remove";
     let id = string(p, "id").ok_or_else(|| bad(cmd, "`id` required"))?;
     let p = installed(s, cmd, &id)?.clone();
-    crate::plugin_directory::delete_installed(s, &p);
+    delete_installed(s, &p);
     s.prefs.plugins.retain(|x| x.manifest.id != id);
     s.prefs.plugin_settings.remove(&id);
     s.plugins.unsaved = true;
@@ -720,25 +706,24 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
+/// Delete the folder of a plugin installed from a directory (only one inside the install folder).
+#[allow(clippy::disallowed_methods)]
+pub(crate) fn delete_installed(s: &Session, p: &InstalledPlugin) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let (Some(_), Some(path), Some(root)) = (&p.source, &p.path, &s.plugins.install_dir)
+        && let Some(folder) = std::path::Path::new(path).parent()
+        && folder.parent() == Some(root.as_path())
+        && let Err(e) = std::fs::remove_dir_all(folder)
+    {
+        log::warn!("plugins: couldn't delete {}: {e}", folder.display());
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = (s, p);
+}
+
 #[cfg(test)]
 mod refusal_tests {
     use super::*;
-
-    #[test]
-    fn read_only_plugin_cannot_publish_to_server() {
-        let m = Manifest::parse(r#"{"id":"x.y","name":"X","main":"plugin.wasm"}"#).unwrap();
-        let r = refusal(&m, "library.publishToServer", &json!({}));
-        assert!(r.is_some(), "library.publishToServer uploads the document and must be refused");
-    }
-
-    #[test]
-    fn read_only_plugin_cannot_change_branches() {
-        let m = Manifest::parse(r#"{"id":"x.y","name":"X","main":"plugin.wasm"}"#).unwrap();
-        for cmd in ["branch.archive", "branch.updateFromMain", "branch.merge", "branch.create"] {
-            assert!(refusal(&m, cmd, &json!({})).is_some(), "{cmd} changes persisted branch state");
-        }
-        assert!(refusal(&m, "branch.list", &json!({})).is_none());
-    }
 
     #[test]
     fn plugins_cannot_compare_against_a_saved_version() {

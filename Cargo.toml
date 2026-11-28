@@ -28,11 +28,9 @@ figcraft-pdf = { path = "crates/pdf" }
 figcraft-vectordrawable = { path = "crates/vectordrawable" }
 figcraft-format = { path = "crates/format" }
 figcraft-tools = { path = "crates/tools" }
-figcraft-collab = { path = "crates/collab" }
 figcraft-engine = { path = "crates/engine" }
 figcraft-agent = { path = "crates/agent" }
 figcraft-ui-egui = { path = "crates/ui-egui" }
-figcraft-collab-net = { path = "crates/collab-net" }
 figcraft-plugin = { path = "crates/plugin" }
 
 # Keep every craft-libs crate on one rev.

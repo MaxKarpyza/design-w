@@ -38,13 +38,6 @@ pub static MENU: &[MenuItem] = &[
     m!("File", "Save as…", "file.saveAs"),
     m!("File", "Save to version history…", "file.saveVersion"),
     m!("File", "Show version history", "file.versionHistory"),
-    // FigCraft's own: branches of the file.
-    m!("File", "Create branch…", "branch.create"),
-    m!("File", SEP, ""),
-    // FigCraft's own (live sessions): not in the reference menu, so not counted by `parity`.
-    m!("File", "Join live session…", "collab.join"),
-    m!("File", "Publish to server…", "collab.publish"),
-    m!("File", SEP, ""),
     m!("File", "Export…", "file.export"),
     m!("File", "Export frames to PDF…", "file.exportFramesPdf"),
     m!("File", "Export selection as SVG…", "file.exportSvg"),
@@ -95,7 +88,6 @@ pub static MENU: &[MenuItem] = &[
     m!("View", "Rulers", "view.rulers"),
     m!("View", "Slices", "view.slices"),
     m!("View", "Comments", "view.comments"),
-    m!("View", "Multiplayer cursors", "view.multiplayerCursors"),
     m!("View", SEP, ""),
     m!("View/Outlines", "Show outlines", "view.outlines"),
     m!("View/Outlines", "Show outlines for selection", "view.outlinesSelection"),
@@ -299,7 +291,7 @@ pub fn items() -> impl Iterator<Item = &'static MenuItem> {
     MENU.iter().filter(|m| m.label != SEP)
 }
 
-/// Items of FigCraft's own that the parity count leaves out (as it does the `collab.` ones).
+/// Items of FigCraft's own that the parity count leaves out.
 const OWN: [&str; 5] = ["file.newFromTemplate", "file.newBoard", "text.missingFonts", "image.crop", "text.directionAuto"];
 
 /// Coverage: (implemented, total, missing ids). `extra` lists ids implemented by the UI layer.
@@ -307,7 +299,7 @@ pub fn parity(extra: &[&str]) -> (usize, usize, Vec<&'static str>) {
     let mut done = 0;
     let mut missing = Vec::new();
     let mut total = 0;
-    for m in items().filter(|m| !m.id.starts_with("collab.") && !OWN.contains(&m.id)) {
+    for m in items().filter(|m| !OWN.contains(&m.id)) {
         total += 1;
         if crate::find_command(m.id).is_some() || extra.contains(&m.id) {
             done += 1;
@@ -364,7 +356,7 @@ pub fn headless_of(
 /// Every item [`parity`] counts, with its `headless:` value from the engine registry and [`HEADLESS`].
 pub fn headless_rows() -> Vec<HeadlessRow> {
     items()
-        .filter(|m| !m.id.starts_with("collab.") && !OWN.contains(&m.id))
+        .filter(|m| !OWN.contains(&m.id))
         .map(|m| {
             let (value, reach, why) = headless_of(m.id, crate::find_command(m.id).is_some(), HEADLESS);
             HeadlessRow { id: m.id, label: m.label, value, reach, why }

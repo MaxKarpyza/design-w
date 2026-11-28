@@ -1206,16 +1206,6 @@ fn ui_set_plugins(app: &mut FigApp, ctx: &Context, p: &Value) -> Result<(), Stri
     if let Some(h) = p.get("pluginsWindow").and_then(Value::as_bool) {
         app.ui.plugins_window = h;
     }
-    // The Plugins window's tab ("installed", "browse"), and the plugin of the listed
-    // directory whose install asks for confirmation (null: none).
-    if let Some(tab) = p.get("pluginsTab").and_then(Value::as_str) {
-        app.ui.plugins_manage.tab = if tab == "browse" { crate::plugins_ui::PluginsTab::Browse } else { crate::plugins_ui::PluginsTab::Installed };
-    }
-    match p.get("pluginConfirm") {
-        Some(Value::String(id)) => app.ui.plugins_manage.confirm = Some(id.clone()),
-        Some(Value::Null) => app.ui.plugins_manage.confirm = None,
-        _ => {}
-    }
     // A plugin command's parameters form: {id, command?}; null closes it.
     match p.get("pluginForm") {
         Some(Value::Null) => app.ui.plugin_form = None,
@@ -1410,20 +1400,6 @@ fn ui_set_styles(app: &mut FigApp, p: &Value) -> Result<(), String> {
         }
         if let Some(x) = p.get("devCompareSplit").and_then(Value::as_f64).filter(|x| x.is_finite()) {
             c.split = x.clamp(0.0, 1.0) as f32;
-        }
-    }
-    // The branch review dialog: a branch id opens it, null closes it; `branchReviewPicks`
-    // chooses sides ({<conflict key>: "branch" | "main"}).
-    if let Some(v) = p.get("branchReview") {
-        match v.as_str() {
-            Some(id) => crate::branch_ui::open(app, Some(id)),
-            None => app.ui.branch_review = None,
-        }
-    }
-    if let (Some(r), Some(picks)) = (app.ui.branch_review.as_mut(), p.get("branchReviewPicks").and_then(Value::as_object)) {
-        for (k, v) in picks {
-            let side = v.as_str().and_then(figcraft_engine::branches::Side::parse).ok_or("branchReviewPicks: \"branch\" or \"main\"")?;
-            r.picks.insert(k.clone(), side);
         }
     }
     // Which annotations the canvas shows: all, none (uncategorised) or a category.

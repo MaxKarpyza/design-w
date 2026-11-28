@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use crate::FigApp;
 use crate::a11y::Tip;
-use crate::i18n::{tr, tr_noop, trf, trn};
+use crate::i18n::{tr, trf, trn};
 use crate::icons::{self, Icon};
 use crate::theme::{COMPONENT, Tokens, regular, semibold};
 
@@ -39,25 +39,8 @@ const THUMBS_PER_FRAME: usize = 8;
 const MAX_COMPARED: usize = 20_000;
 /// Look for changed library files this often (seconds).
 const LIBRARY_REFRESH: f64 = 2.0;
-/// Ask team libraries' servers for newer versions this often (seconds).
-// shortcut: polled (a few bytes when nothing changed); a server push needs a connection per
-// library, worth it once libraries are used beyond the Assets panel.
-const SERVER_REFRESH: f64 = 30.0;
-/// Components listed in a team library's usage.
-const USAGE_ROWS: usize = 8;
 const PAD: f32 = 16.0;
-/// The team library commands the panel runs without waiting for the server.
-const TO_SERVER: &str = "library.publishToServer";
-const USAGE: &str = "library.usage";
-/// The periods Show usage counts insertions and detachments over: days, the choice's label and
-/// the summary's.
-const USAGE_PERIODS: [(u64, &str, &str); 3] = [
-    (30, tr_noop("30 days"), tr_noop("Past 30 days")),
-    (90, tr_noop("90 days"), tr_noop("Past 90 days")),
-    (365, tr_noop("1 year"), tr_noop("Past year")),
-];
 const ADD: &str = "library.add";
-const CHECK: &str = "library.check";
 
 /// Where an asset comes from: this file or an enabled library (its id).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -303,16 +286,6 @@ pub(crate) fn refresh_libraries(app: &mut FigApp, ctx: &egui::Context) {
             d.insert_temp(id, now);
             d.insert_temp(tried_id, paths.clone());
         });
-        // Team libraries: in the background, at once for one not fetched yet.
-        let sid = Id::unique("asset_server_libraries_checked");
-        let fetched: Option<f64> = ctx.data(|d| d.get_temp(sid));
-        // Only the ones you added or checked: a file can't make the app contact a server (#1097).
-        let team: Vec<&String> = paths.iter().filter(|p| is_server_link(p) && app.session.library_allowed(p)).collect();
-        let unread = team.iter().any(|p| app.session.libraries.cached(p).is_none());
-        if !team.is_empty() && (unread || fetched.is_none_or(|l| now - l >= SERVER_REFRESH)) {
-            app.session.refresh_server_libraries();
-            ctx.data_mut(|d| d.insert_temp(sid, now));
-        }
     }
 }
 
@@ -846,25 +819,16 @@ fn libraries_view(app: &mut FigApp, ui: &mut Ui) {
 }
 
 /// Draw the publish form: status, publishable components/styles/collections, description and
-/// publish buttons. Run `library.publish` locally or publish to the server in the
-/// background, reset the form on success, and report when the file is unsaved so other files
-/// cannot yet use it.
+/// publish button. Run `library.publish` locally, reset the form on success, and report when the
+/// file is unsaved so other files cannot yet use it.
 fn publish_form(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
     let form_id = Id::unique("asset_publish_form");
     let mut form: PublishForm = ui.data(|d| d.get_temp(form_id)).unwrap_or_default();
     title(ui, w, tr("This file"));
     let m = doc.published.as_ref().map(|p| &p.manifest);
-    // A file on a server publishes its library there (a shared file doesn't keep a local one).
-    let server = app.session.server_link();
-    let on_server = server.as_deref().and_then(|l| match app.session.libraries.cached(l) {
-        Some(Ok(lib)) => Some(lib.manifest.version),
-        _ => None,
-    });
-    let status = match (&server, on_server, m) {
-        (Some(_), Some(v), _) => trf("{name} · version {v} on the server", &[("name", &doc.name), ("v", &v)]),
-        (Some(_), None, _) => trf("{name} · on a server", &[("name", &doc.name)]),
-        (None, _, Some(m)) => trf("{name} · published version {v}", &[("name", &doc.name), ("v", &m.version)]),
-        (None, _, None) => trf("{name} · not published", &[("name", &doc.name)]),
+    let status = match m {
+        Some(m) => trf("{name} · published version {v}", &[("name", &doc.name), ("v", &m.version)]),
+        None => trf("{name} · not published", &[("name", &doc.name)]),
     };
     hint(ui, &status);
     let all = library::publishable(doc);
@@ -926,28 +890,16 @@ fn publish_form(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
     });
     ui.add_space(8.0);
     let any = !include.is_empty();
-    let (mut publish, mut to_server) = (false, false);
+    let mut publish = false;
     ui.horizontal(|ui| {
         ui.add_space(PAD);
-        if server.is_some() && app.session.waiting_for(TO_SERVER) {
-            crate::widgets::label(ui, tr("Publishing…"), Tokens::get(ui.ctx()).text_secondary);
-            if crate::widgets::button(ui, tr("Cancel"), false, true).clicked() {
-                app.cancel_background(TO_SERVER);
-            }
-        } else if server.is_some() {
-            to_server = crate::widgets::button(ui, tr("Publish to server"), true, any).clicked();
-        } else {
-            publish = crate::widgets::button(ui, if m.is_some() { tr("Publish changes") } else { tr("Publish") }, true, any).clicked();
-        }
+        publish = crate::widgets::button(ui, if m.is_some() { tr("Publish changes") } else { tr("Publish") }, true, any).clicked();
     });
     ui.add_space(12.0);
-    if let Some(link) = &server {
-        usage(app, ui, w, link);
-    }
-    let params = (publish || to_server).then(|| json!({"description": form.description.clone().unwrap_or(description), "include": include}));
+    let params = publish.then(|| json!({"description": form.description.clone().unwrap_or(description), "include": include}));
     if publish
         && !crate::menus::dev_mode_refuses(app, "library.publish")
-        && let Some(r) = params.clone().and_then(|p| app.run("library.publish", p))
+        && let Some(r) = params.and_then(|p| app.run("library.publish", p))
     {
         form = PublishForm::default();
         // Other files read the saved file.
@@ -961,196 +913,6 @@ fn publish_form(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
         });
     }
     ui.data_mut(|d| d.insert_temp(form_id, form));
-    // After the form is kept: a publish that finishes at once clears it.
-    if to_server && let Some(params) = params {
-        let done: crate::Done = Box::new(move |app, ctx, r| {
-            ctx.data_mut(|d| d.remove::<PublishForm>(form_id));
-            app.toast(trf("Published version {v} to the server", &[("v", &r["version"].as_u64().unwrap_or(0))]));
-        });
-        app.run_background(&ui.ctx().clone(), TO_SERVER, params, done);
-    }
-}
-
-/// The choice of period Show usage counts over, `days` chosen now; the days of another one clicked.
-fn usage_period(ui: &mut Ui, w: f32, days: u64) -> Option<u64> {
-    let at = USAGE_PERIODS.iter().position(|p| p.0 == days).unwrap_or(0);
-    let labels: Vec<&str> = USAGE_PERIODS.iter().map(|p| tr(p.1)).collect();
-    let (r, _) = ui.allocate_exact_size(vec2(w, crate::widgets::FIELD_H + 8.0), Sense::hover());
-    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(PAD, 4.0))));
-    crate::widgets::segmented_text(&mut row, &labels, at).filter(|i| *i != at).and_then(|i| USAGE_PERIODS.get(i)).map(|p| p.0)
-}
-
-/// How other files use this file's library on its server (asked for with a button: it is a
-/// request to the server).
-fn usage(app: &mut FigApp, ui: &mut Ui, w: f32, link: &str) {
-    let usage_id = Id::unique(("asset_library_usage", link));
-    let loading = app.session.waiting_for(USAGE);
-    let (mut ask, mut stop) = (false, false);
-    ui.horizontal(|ui| {
-        ui.add_space(PAD);
-        if loading {
-            stop = crate::widgets::button(ui, tr("Cancel"), false, true).clicked();
-        } else {
-            ask = crate::widgets::button(ui, tr("Show usage"), false, true).clicked();
-        }
-    });
-    if loading {
-        hint(ui, tr("Fetching from the server…"));
-    }
-    if stop {
-        app.cancel_background(USAGE);
-    }
-    let shown = ui.data(|d| d.get_temp::<Arc<Value>>(usage_id));
-    // The period insertions and detachments are counted over, as the last answer had it.
-    let days = shown.as_ref().and_then(|v| v["days"].as_u64()).unwrap_or(USAGE_PERIODS[0].0);
-    let chooses = !loading && shown.as_ref().is_some_and(|v| v["actionsKnown"].as_bool() == Some(true));
-    let period = chooses.then(|| usage_period(ui, w, days)).flatten();
-    if ask || period.is_some() {
-        let done: crate::Done = Box::new(move |_, ctx, v| {
-            ctx.data_mut(|d| d.insert_temp(usage_id, Arc::new(v)));
-        });
-        app.run_background(&ui.ctx().clone(), USAGE, json!({"days": period.unwrap_or(days)}), done);
-    }
-    match shown {
-        Some(v) => usage_answer(ui, w, usage_id, &v),
-        None => ui.add_space(8.0),
-    }
-}
-
-/// Show usage's answer `v`: what uses the library, the period's insertions and detachments and
-/// the rows of the list chosen (the choice kept with `id`).
-pub(crate) fn usage_answer(ui: &mut Ui, w: f32, id: Id, v: &Value) {
-    let days = v["days"].as_u64().unwrap_or(USAGE_PERIODS[0].0);
-    let files = v["files"].as_array().map_or(0, Vec::len);
-    let instances = v["instances"].as_u64().unwrap_or(0);
-    let known = v["detachesKnown"].as_bool().unwrap_or(false);
-    let used = trf("Used in {files} · {instances}", &[("files", &files_n(files as u64)), ("instances", &instances_n(instances))]);
-    hint(ui, &with_detached(known, used, v["detached"].as_u64().unwrap_or(0)));
-    if !known {
-        hint(ui, tr("This server doesn't count detached instances"));
-    }
-    let Some(kind) = usage_kind(ui, w, id, v) else {
-        ui.add_space(8.0);
-        return;
-    };
-    if let Some((i, d)) = period_totals(v, kind) {
-        let label = USAGE_PERIODS.iter().find(|p| p.0 == days).map_or(USAGE_PERIODS[0].2, |p| p.2);
-        let counts = trf("{insertions} · {detachments}", &[("insertions", &inserted_n(i)), ("detachments", &detached_n(d))]);
-        hint(ui, &trf("{period}: {counts}", &[("period", &tr(label)), ("counts", &counts)]));
-    } else {
-        hint(ui, tr("This server doesn't count insertions"));
-    }
-    if v["assetsKnown"].as_bool() == Some(true) && v[kind].as_array().is_none_or(Vec::is_empty) {
-        hint(ui, tr("Nothing counted yet"));
-    }
-    if kind == "components" {
-        component_rows(ui, w, v, known);
-    } else {
-        asset_rows(ui, w, v, kind);
-    }
-    ui.add_space(8.0);
-}
-
-fn files_n(n: u64) -> String {
-    trn("{n} files", n as usize, &[])
-}
-
-fn instances_n(n: u64) -> String {
-    trn("{n} instances", n as usize, &[])
-}
-
-fn inserted_n(n: u64) -> String {
-    trn("{n} inserted", n as usize, &[])
-}
-
-fn detached_n(n: u64) -> String {
-    trn("{n} detached", n as usize, &[])
-}
-
-/// `used`, with the detached instances beside it (a server from before them keeps none: `known`).
-fn with_detached(known: bool, used: String, n: u64) -> String {
-    if known && n > 0 { trf("{used} · {detached}", &[("used", &used), ("detached", &detached_n(n))]) } else { used }
-}
-
-/// `used`, with the insertions counted in the period after it.
-fn with_inserted(used: String, n: u64) -> String {
-    if n > 0 { trf("{used} · {inserted}", &[("used", &used), ("inserted", &inserted_n(n))]) } else { used }
-}
-
-/// Show usage's rows for a style or variable list.
-fn asset_rows(ui: &mut Ui, w: f32, v: &Value, kind: &str) {
-    for a in v[kind].as_array().into_iter().flatten().take(USAGE_ROWS) {
-        let (n, f) = (a["layers"].as_u64().unwrap_or(0), a["files"].as_u64().unwrap_or(0));
-        let counts = trf("{instances} in {files}", &[("instances", &trn("{n} layers", n as usize, &[])), ("files", &files_n(f))]);
-        let counts = with_detached(true, with_inserted(counts, a["insertions"].as_u64().unwrap_or(0)), a["detachments"].as_u64().unwrap_or(0));
-        usage_row(ui, w, a["name"].as_str().unwrap_or(tr("(no longer published)")), &counts);
-    }
-}
-
-/// Show usage's rows for the components; `known`: the server counts detached instances.
-fn component_rows(ui: &mut Ui, w: f32, v: &Value, known: bool) {
-    let actions = v["actionsKnown"].as_bool().unwrap_or(false);
-    for c in v["components"].as_array().into_iter().flatten().take(USAGE_ROWS) {
-        let name = c["name"].as_str().unwrap_or(tr("(no longer published)"));
-        let (n, f) = (c["instances"].as_u64().unwrap_or(0), c["files"].as_u64().unwrap_or(0));
-        let gone = c["detached"].as_u64().unwrap_or(0);
-        // A component only detached (no instances left anywhere) says just that.
-        let right = if n == 0 && known && gone > 0 {
-            detached_n(gone)
-        } else {
-            with_detached(known, trf("{instances} in {files}", &[("instances", &instances_n(n)), ("files", &files_n(f))]), gone)
-        };
-        let added = if actions { c["insertions"].as_u64().unwrap_or(0) } else { 0 };
-        usage_row(ui, w, name, &with_inserted(right, added));
-    }
-}
-
-/// What the `kind` list of a Show usage answer adds up to in its period: insertions and
-/// detachments, `None` from a server that doesn't count them for that kind.
-pub(crate) fn period_totals(v: &Value, kind: &str) -> Option<(u64, u64)> {
-    let known = if kind == "components" { "actionsKnown" } else { "assetActionsKnown" };
-    (v[known].as_bool() == Some(true)).then(|| {
-        let rows = v[kind].as_array().map_or(&[][..], Vec::as_slice);
-        let sum = |key: &str| rows.iter().filter_map(|r| r[key].as_u64()).sum();
-        (sum("insertions"), sum("detachments"))
-    })
-}
-
-/// Which list Show usage shows: `components`, `styles` or `variables` (a choice kept with the
-/// answer's `id`), `None` for nothing to list. A server from before style and variable reports
-/// shows just components, and says so.
-fn usage_kind(ui: &mut Ui, w: f32, id: Id, v: &Value) -> Option<&'static str> {
-    const KINDS: [(&str, &str); 3] = [("components", "Components"), ("styles", "Styles"), ("variables", "Variables")];
-    if v["assetsKnown"].as_bool() != Some(true) {
-        hint(ui, tr("This server doesn't count styles and variables"));
-        return Some(KINDS[0].0);
-    }
-    let id = id.with("kind");
-    let mut at = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0);
-    ui.horizontal(|ui| {
-        ui.add_space(PAD);
-        let chosen = KINDS.get(at).map_or("", |k| tr(k.1));
-        let resp = crate::widgets::dropdown(ui, chosen, w - PAD * 2.0, None);
-        crate::right::menu_popup(&resp).width(w - PAD * 2.0).show(|ui| {
-            for (i, k) in KINDS.iter().enumerate() {
-                if crate::right::menu_item(ui, tr(k.1), "") {
-                    at = i;
-                    ui.close();
-                }
-            }
-        });
-    });
-    ui.data_mut(|d| d.insert_temp(id, at));
-    Some(KINDS.get(at)?.0)
-}
-
-/// A Show usage row: two lines, as the counts don't leave a name room on one.
-fn usage_row(ui: &mut Ui, w: f32, name: &str, counts: &str) {
-    let t = Tokens::get(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(w, 34.0), Sense::hover());
-    crate::bidi::paint_name(ui.painter(), pos2(r.min.x + PAD, r.min.y + 10.0), name, regular(11.0), t.text, w - PAD * 2.0);
-    let counts = crate::widgets::elide_font(ui, counts, w - PAD * 2.0, regular(10.0));
-    ui.painter().text(pos2(r.min.x + PAD, r.min.y + 25.0), Align2::LEFT_CENTER, counts, regular(10.0), t.text_secondary);
 }
 
 /// Draw the libraries enabled in this file with version/count/status, remove and swap
@@ -1159,7 +921,7 @@ fn enabled_libraries(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
     let t = Tokens::get(ui.ctx());
     title(ui, w, tr("Libraries in this file"));
     if doc.libraries.enabled.is_empty() {
-        hint(ui, tr("No libraries yet. Add a .figcraft file that was published as a library, or paste a team library's link."));
+        hint(ui, tr("No libraries yet. Add a .figcraft file that was published as a library."));
     }
     let (mut remove, mut swap) = (None, None);
     let swappable = doc.libraries.enabled.len() > 1;
@@ -1186,8 +948,7 @@ fn enabled_libraries(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
             }
             Some(Ok(_)) => (tr("The file now holds another library").into(), t.danger),
             Some(Err(e)) => (e.to_string(), t.danger),
-            None if is_server_link(&l.path) && app.session.library_allowed(&l.path) => (tr("Fetching from the server…").into(), t.text_secondary),
-            None if is_server_link(&l.path) => (tr("Not checked yet").into(), t.text_secondary),
+            None if is_server_link(&l.path) => (tr("Team libraries need a server (not available in this build)").into(), t.text_secondary),
             None => (tr("Not read yet").into(), t.text_secondary),
         };
         let text_w = w - PAD - if swappable { 72.0 } else { 44.0 };
@@ -1225,44 +986,12 @@ fn enabled_libraries(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
             });
         }
     }
-    // A file names its team libraries' servers: they are contacted only once you say so (#1097).
-    let unchecked = doc.libraries.enabled.iter().any(|l| is_server_link(&l.path) && !app.session.library_allowed(&l.path));
-    if unchecked {
-        hint(ui, tr("This file uses team libraries on servers you haven't used here. They aren't contacted until you check them."));
-        ui.horizontal(|ui| {
-            ui.add_space(PAD);
-            if crate::widgets::button(ui, tr("Check for updates"), false, true).clicked() && !crate::menus::dev_mode_refuses(app, CHECK) {
-                app.run(CHECK, json!({}));
-            }
-        });
-    }
     ui.add_space(4.0);
     let mut add = false;
     ui.horizontal(|ui| {
         ui.add_space(PAD);
         add = crate::widgets::button(ui, tr("Add library file…"), false, true).clicked();
     });
-    ui.add_space(4.0);
-    let pasted = ui
-        .horizontal(|ui| {
-            ui.add_space(PAD);
-            crate::widgets::text_field(ui, Id::unique("asset_add_link"), "", w - PAD * 2.0, tr("Paste a team library link (a view link)"))
-        })
-        .inner;
-    if let Some(link) = pasted.map(|l| l.trim().to_string()).filter(|l| !l.is_empty())
-        && !crate::menus::dev_mode_refuses(app, ADD)
-    {
-        app.run_background(&ui.ctx().clone(), ADD, json!({"path": link}), Box::new(|app, _, r| added(app, &r)));
-    }
-    if app.session.waiting_for(ADD) {
-        hint(ui, tr("Fetching from the server…"));
-        ui.horizontal(|ui| {
-            ui.add_space(PAD);
-            if crate::widgets::button(ui, tr("Cancel"), false, true).clicked() {
-                app.cancel_background(ADD);
-            }
-        });
-    }
     if let Some(id) = remove
         && !crate::menus::dev_mode_refuses(app, "library.remove")
     {

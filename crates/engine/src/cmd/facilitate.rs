@@ -147,19 +147,14 @@ fn timer_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(timer_json(t, now))
 }
 
-/// Who votes: `voter` from the params, else you as the live session knows you (your client id
-/// there, so two people of the same name vote apart), else your name.
+/// Who votes: `voter` from the params, else your name.
 pub fn voter(s: &Session, p: &Value) -> String {
     if let Some(v) = string(p, "voter").map(|v| v.trim().chars().filter(|c| !c.is_control()).take(MAX_VOTER).collect::<String>())
         && !v.is_empty()
     {
         return v;
     }
-    let live = s.ds().ok().filter(|ds| s.live_doc(ds.uid)).and_then(|ds| s.live_of(ds.uid).info.as_ref());
-    match live {
-        Some(info) => format!("peer {}", info.me),
-        None => crate::cmd::comment::user_name(s),
-    }
+    crate::cmd::comment::user_name(s)
 }
 
 fn running<'a>(cmd: &str, doc: &'a Document) -> Result<&'a Vote> {
@@ -393,16 +388,9 @@ pub fn sessions(s: &Session) -> Result<Vec<VoteSession>> {
     Ok(out)
 }
 
-/// The name voter `key` goes by: in a live session a client id's ("peer 3") is the person's
-/// name there (yours or another's); `None` for one who isn't in the session any more. Any other
-/// key is a name already (yours offline, or a `voter` given to `board.vote`).
-pub fn voter_name(s: &Session, key: &str) -> Option<String> {
-    let Some(client) = key.strip_prefix("peer ").and_then(|n| n.parse::<u32>().ok()) else { return Some(key.to_string()) };
-    let live = s.ds().ok().filter(|ds| s.live_doc(ds.uid)).map(|ds| s.live_of(ds.uid))?;
-    match &live.info {
-        Some(info) if info.me == client => Some(info.name.clone()),
-        _ => live.peers.get(&client).map(|p| p.name.clone()),
-    }
+/// The name voter `key` goes by: a name already (yours, or a `voter` given to `board.vote`).
+pub fn voter_name(_s: &Session, key: &str) -> Option<String> {
+    (!key.starts_with("peer ")).then(|| key.to_string())
 }
 
 fn scope_json(scope: &VoteScope) -> Value {

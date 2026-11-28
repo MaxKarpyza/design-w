@@ -9,6 +9,7 @@
 // Tests make and inspect files directly; shipped code goes through `file_access` (clippy.toml).
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
+mod agent_presence;
 mod assets;
 mod automation;
 mod boards;
@@ -26,7 +27,6 @@ pub mod keymap;
 pub mod measure;
 pub mod proto_run;
 mod selection;
-mod sharing;
 pub use assets::components;
 pub use assets::library;
 pub use assets::library_server;
@@ -39,6 +39,7 @@ pub use automation::doc_urls;
 pub use automation::file_access;
 pub use automation::inspect;
 pub use automation::params;
+pub use batch::{BatchScope, BatchStep};
 pub use boards::board;
 pub use boards::board_grid;
 pub use boards::board_table;
@@ -57,6 +58,7 @@ pub use canvas::textedit;
 pub use canvas::textpreview;
 pub use canvas::tools;
 pub use canvas::vectoredit;
+pub use cmd::{CommandSpec, all_commands, find_command};
 pub use content::datafill;
 pub use content::synthetic;
 pub use content::synthetic_ds;
@@ -74,28 +76,15 @@ pub use dev::devcompare;
 pub use dev::devinspect;
 pub use dev::responsive;
 pub use dev::tailwind;
-pub use extensions::plugin_directory;
 pub use extensions::plugins;
 pub use extensions::widgets;
+pub use figcraft_doc as doc;
+pub use figcraft_svg::looks_like_svg;
 pub use selection::rename;
 pub use selection::selection_colors;
 pub use selection::selection_reorder;
 pub use selection::selection_spacing;
 pub use selection::tidy;
-pub use sharing::agent;
-pub use sharing::background;
-pub use sharing::branches;
-pub use sharing::collab;
-pub use sharing::invite_links;
-pub use sharing::live;
-pub use sharing::online;
-pub use sharing::team;
-
-pub use batch::{BatchScope, BatchStep};
-pub use cmd::{CommandSpec, all_commands, find_command};
-pub use figcraft_collab;
-pub use figcraft_doc as doc;
-pub use figcraft_svg::looks_like_svg;
 pub use tools::{PointerEvent, PointerKind, ToolId};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -160,9 +149,6 @@ pub struct Session {
     pub plugins: plugins::Runtime,
     /// The live sessions (collaboration), one per document at most: status, peers, presence.
     /// [`Session::live`] is the active document's.
-    pub live: live::Lives,
-    /// Commands the UI runs without waiting on a server ([`Session::start_background`]).
-    pub background: background::Background,
     /// Live agent events (comment changes), shared with the control channel's `events.poll`.
     pub events: Arc<events::EventLog>,
     /// Events recorded inside a group: (kind, document, path, data).
@@ -171,7 +157,7 @@ pub struct Session {
     /// (`"Claude (agent)"`); `None` for the user.
     pub agent: Option<String>,
     /// Where an attached AI agent last worked ([`Session::agent_presence_at`]): display only.
-    pub agent_presence: Option<agent::AgentPresence>,
+    pub agent_presence: Option<agent_presence::AgentPresence>,
 }
 
 impl Default for Session {
@@ -247,29 +233,13 @@ mod booleans_tests;
 #[cfg(test)]
 mod bound_alpha_tests;
 #[cfg(test)]
-mod branch_live_tests;
-#[cfg(test)]
-mod branch_tests;
-#[cfg(test)]
-mod branch_versions_tests;
-#[cfg(test)]
 mod brush_tests;
 #[cfg(test)]
 mod canvas_fixes_tests;
 #[cfg(test)]
 mod code_connect_tests;
 #[cfg(test)]
-mod collab_ids_tests;
-#[cfg(test)]
-mod collab_live_tests;
-#[cfg(test)]
-mod collab_tests;
-#[cfg(test)]
-mod collab_undo_tests;
-#[cfg(test)]
 mod comment_agent_tests;
-#[cfg(test)]
-mod comment_link_tests;
 #[cfg(test)]
 mod comment_mentions_tests;
 #[cfg(test)]
@@ -411,8 +381,6 @@ mod instance_resizing_tests;
 #[cfg(test)]
 mod interaction_rollback_tests;
 #[cfg(test)]
-mod invite_links_tests;
-#[cfg(test)]
 mod jam_open_tests;
 #[cfg(test)]
 mod jpg_export_tests;
@@ -420,10 +388,6 @@ mod jpg_export_tests;
 mod keymap_tests;
 #[cfg(test)]
 mod layout_suggest_tests;
-#[cfg(test)]
-mod library_asset_counts_tests;
-#[cfg(test)]
-mod library_beacon_tests;
 #[cfg(test)]
 mod library_path_tests;
 #[cfg(test)]
@@ -434,18 +398,6 @@ mod library_style_hops_tests;
 mod library_variables_tests;
 #[cfg(test)]
 mod line_endings_tests;
-#[cfg(test)]
-mod live_access_tests;
-#[cfg(test)]
-mod live_docs_tests;
-#[cfg(test)]
-mod live_peer_cap_tests;
-#[cfg(test)]
-mod live_share_tests;
-#[cfg(test)]
-mod live_signal_tests;
-#[cfg(test)]
-mod live_tests;
 #[cfg(test)]
 mod lock_behaviour_tests;
 #[cfg(test)]
@@ -472,8 +424,6 @@ mod node_find_tests;
 mod node_set_refusals_tests;
 #[cfg(test)]
 mod normalize_guard_tests;
-#[cfg(test)]
-mod online_tests;
 #[cfg(test)]
 mod open_issues_tests;
 #[cfg(test)]
@@ -528,8 +478,6 @@ mod placed_image_size_tests;
 mod playground_tests;
 #[cfg(test)]
 mod plugin_data_tests;
-#[cfg(test)]
-mod plugin_directory_tests;
 #[cfg(test)]
 mod plugin_panels_tests;
 #[cfg(test)]

@@ -30,7 +30,6 @@ pub(crate) use export::file_saved;
 pub use menu_input::MenuInput;
 use menu_input::menu_input_dialog;
 pub mod agent;
-pub mod branch_ui;
 pub mod credits;
 pub mod import_report;
 pub mod missing_fonts;
@@ -400,7 +399,6 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
     menu_input_dialog(app, ctx);
     crate::variables_panel::show(app, ctx);
     crate::dev_compare::show(app, ctx);
-    crate::branch_ui::show(app, ctx);
     if app.ui.export_preview {
         export_dialog(app, ctx);
     }

@@ -1,7 +1,6 @@
-//! Where an AI agent attached over MCP works, for the app to show like a person in a live
-//! session: its name and the layers it last edited or selected, until a short while after its last
-//! command ([`Session::execute_as`]). Display only: it is no undo step, it is never saved, and it is
-//! not presence a live session sends (the agent shows there only if it joins one itself).
+//! Where an AI agent attached over MCP works: its name and the layers it last edited or selected,
+//! until a short while after its last command ([`Session::execute_as`]). Display only: it is no
+//! undo step and it is never saved.
 
 use std::collections::HashSet;
 use std::sync::Arc;

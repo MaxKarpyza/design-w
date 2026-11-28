@@ -172,7 +172,6 @@ pub static KEYS: &[Binding] = &[
     k(Essential, "file.close", &["Cmd+W"]),
     k(Essential, "edit.findReplace", &["Cmd+F"]),
     // In a live session.
-    k(Essential, "collab.cursorChat", &["/"]),
     // Ctrl+Alt+P is Pixel preview on Windows and Linux here.
     k(Essential, "plugins.runLast", &["Alt+Cmd+P"]).win(&["Ctrl+Alt+Shift+P"]),
     // Tools
@@ -214,7 +213,6 @@ pub static KEYS: &[Binding] = &[
     k(View, "view.outlines", &["Shift+Cmd+O"]),
     k(View, "view.pixelPreview", &["Ctrl+P"]).win(&["Ctrl+Alt+P"]),
     k(View, "view.comments", &["Shift+C"]),
-    k(View, "view.multiplayerCursors", &["Alt+Cmd+\\"]),
     k(View, "view.snapPixel", &["Shift+Cmd+'"]),
     // Windows: one help-center article writes Ctrl+1, another Alt+1; both open it there.
     k(View, "view.layers", &["Alt+1"]).win(&["Alt+1", "Ctrl+1"]).label("Layers panel"),

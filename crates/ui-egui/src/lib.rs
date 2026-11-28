@@ -19,7 +19,6 @@ pub mod home;
 pub mod i18n;
 pub mod icons;
 #[doc(hidden)]
-pub mod invite_compat;
 pub mod menus;
 pub mod pending_open;
 pub mod popover;
@@ -52,7 +51,6 @@ mod blend_preview_tests;
 #[cfg(test)]
 mod bool_menu_icon_tests;
 #[cfg(test)]
-mod branch_ui_tests;
 #[cfg(test)]
 mod canvas_autopan_tests;
 #[cfg(test)]
@@ -166,7 +164,6 @@ mod layers_rename_tests;
 #[cfg(test)]
 mod layers_wide_names_tests;
 #[cfg(test)]
-mod library_beacon_tests;
 #[cfg(test)]
 mod local_fonts_tests;
 #[cfg(test)]
@@ -217,7 +214,6 @@ mod plugin_panel_tests;
 #[cfg(test)]
 mod plugin_save_ui_tests;
 #[cfg(test)]
-mod plugins_browse_tests;
 #[cfg(test)]
 mod popover_tests;
 #[cfg(test)]
@@ -286,7 +282,6 @@ mod ui_params_tests;
 #[cfg(test)]
 mod ui_scale_tests;
 #[cfg(test)]
-mod usage_summary_tests;
 #[cfg(test)]
 mod variable_picker_tests;
 #[cfg(test)]
@@ -341,7 +336,6 @@ pub use canvas::proto_canvas;
 pub use canvas::render_worker;
 use canvas::selection_spacing;
 pub use canvas::widget_bar;
-pub use dialogs::branch_ui;
 pub use dialogs::credits;
 pub use dialogs::import_report;
 pub use dialogs::missing_fonts;
@@ -350,7 +344,6 @@ pub use dialogs::sampled_color;
 pub use dialogs::variables_panel;
 pub use home::home_recents;
 #[doc(hidden)]
-pub use invite_compat as live;
 pub use panels::assets_panel;
 pub use panels::component_panel;
 pub use panels::dev_compare;
@@ -606,8 +599,6 @@ pub struct UiState {
     pub mirrored: bool,
     pub comments: comments::CommentUi,
     pub versions: versions::VersionUi,
-    /// The branch review dialog, while open.
-    pub branch_review: Option<branch_ui::ReviewView>,
     /// Dev Mode: annotations on the canvas and the ready-for-dev list.
     pub dev: dev_mode::DevUi,
 
@@ -759,7 +750,6 @@ impl Default for UiState {
             mirrored: false,
             comments: comments::CommentUi::default(),
             versions: versions::VersionUi::default(),
-            branch_review: None,
             dev: dev_mode::DevUi::default(),
 
             last_copy: None,
@@ -775,7 +765,7 @@ impl Default for UiState {
             libraries: false,
             nav: a11y::Nav::default(),
             plugins_window: false,
-            plugins_manage: plugins_ui::PluginsWindow::default(),
+            plugins_manage: plugins_ui::PluginsWindow,
             plugin_form: None,
             confirm_close: false,
             close_tab: None,

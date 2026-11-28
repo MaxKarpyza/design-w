@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 
 use crate::Session;
 use crate::cmd::comment::agent_author;
-use crate::live::initials;
 
 fn as_agent(s: &mut Session, agent: &str, cmd: &str, p: Value) -> Value {
     s.execute_as(Some(agent), cmd, &p).unwrap_or_else(|e| panic!("{cmd}: {e}"))
@@ -66,13 +65,4 @@ fn agent_names_are_cleaned() {
     assert_eq!(agent_author("a\u{0}b"), "ab (agent)");
     let long = "x".repeat(500);
     assert_eq!(agent_author(&long).chars().count(), 64 + " (agent)".len());
-}
-
-#[test]
-fn an_agents_avatar_shows_its_names_initial() {
-    assert_eq!(initials("Claude (agent)"), "C");
-    assert_eq!(initials("AI agent"), "AA");
-    assert_eq!(initials("Ada Lovelace"), "AL");
-    assert_eq!(initials("(x) [y]"), "([", "no word starts with a letter: as before");
-    assert_eq!(initials("  "), "?");
 }

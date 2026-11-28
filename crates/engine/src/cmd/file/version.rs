@@ -135,10 +135,6 @@ pub(super) fn save_version(s: &mut Session, p: &Value) -> Result<Value> {
 
 pub(super) fn restore_version(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "version.restore";
-    // Refused before anything goes into the history.
-    if let Some(why) = s.live_read_only(s.ds()?.uid) {
-        return Err(EngineError::Disabled(CMD.into(), why.into()));
-    }
     let ds = s.ds_mut()?;
     let i = version_index(CMD, ds, p)?;
     let v = ds.versions.get(i).ok_or_else(|| bad(CMD, "no such version"))?;

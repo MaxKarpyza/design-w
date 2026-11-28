@@ -5,7 +5,6 @@ use figcraft_doc::{BoardItem, NodeId, NodeKind};
 use serde_json::{Value, json};
 
 use crate::board_tests::{board, id, node};
-use crate::collab_live_tests::Room;
 use crate::tools::{PointerEvent, PointerKind};
 use crate::{EngineError, Session};
 
@@ -214,22 +213,6 @@ several lines",
 }
 
 #[test]
-fn tables_and_templates_sync_in_live_sessions() {
-    let s = board();
-    let mut room = Room::new(s.doc().unwrap().clone(), 2, 11);
-    let t = id(&room.s(0).execute("board.table", &json!({"x": 0, "y": 0})).unwrap(), "id");
-    room.s(1).execute("board.template", &json!({"name": "flowChart", "x": 0, "y": 600})).unwrap();
-    room.settle();
-    room.check();
-    room.s(1).execute("board.tableEdit", &json!({"id": t, "action": "addColumn"})).unwrap();
-    room.settle();
-    room.check();
-    let doc = room.server.document();
-    assert_eq!(doc.node(t).unwrap().width, 640.0);
-    assert_eq!(doc.nodes().filter(|n| matches!(n.board, Some(BoardItem::Connector(_)))).count(), 6);
-}
-
-#[test]
 fn template_and_table_commands_survive_junk() {
     let junk = [
         json!({}),
@@ -399,24 +382,6 @@ fn a_resized_table_still_grows_with_its_text_and_undoes_in_one_step() {
     let n = node(&s, t);
     assert!(near(n.width, 480.0) && near(n.height, 122.0), "{}x{}", n.width, n.height);
     assert!(all_near(&row_heights(&s, t), &[41.0, 41.0, 40.0]), "{:?}", row_heights(&s, t));
-}
-
-#[test]
-fn table_resizes_sync_in_live_sessions() {
-    let s = board();
-    let mut room = Room::new(s.doc().unwrap().clone(), 2, 12);
-    let t = id(&room.s(0).execute("board.table", &json!({"x": 0, "y": 0})).unwrap(), "id");
-    room.settle();
-    room.check();
-    room.s(0).execute("node.set", &json!({"id": t, "props": {"height": 272}})).unwrap();
-    room.settle();
-    room.check();
-    let doc = room.server.document();
-    let heights: Vec<f64> =
-        doc.node(t).unwrap().children.iter().map(|c| doc.node(*c).unwrap()).filter(|n| !n.child_layout.absolute).map(|n| n.height).collect();
-    assert!(all_near(&heights, &[41.0, 41.0, 190.0]), "{heights:?}");
-    assert!(near(doc.node(t).unwrap().height, 272.0));
-    assert_eq!(doc.node(t).unwrap().child_layout.sizing_v, figcraft_doc::Sizing::Hug);
 }
 
 #[test]

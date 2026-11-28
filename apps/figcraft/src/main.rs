@@ -1,7 +1,6 @@
 //! FigCraft desktop app.
 //!
-//! Usage: `figcraft [--control <port>] [files…] [design-s://join?…]` (an invite link joins that
-//! live session; the app registers itself as the opener of such links: `collab.registerLinks`).
+//! Usage: `figcraft [--control <port>] [files…]`.
 //!
 //! `--control <port>` (or `FIGCRAFT_CONTROL_PORT`) starts a localhost JSON-lines control server:
 //! `{"id":1,"method":"engine.execute","params":{"command":"shape.rectangle","params":{"x":0,"y":0,"width":100,"height":100}}}`
@@ -46,7 +45,6 @@ mod args_tests;
 #[cfg(test)]
 mod graphics_tests;
 #[cfg(test)]
-mod recovery_online_tests;
 #[cfg(test)]
 mod recovery_tests;
 #[cfg(test)]
@@ -101,7 +99,7 @@ impl eframe::App for App {
         }
         let title = with_app(|fig| {
             control_server::drain_queue(&self.queue, &mut fig.control_queue);
-            // Phase-safe background work: control queues, autosave/recovery deadlines, live polling.
+            // Phase-safe background work: control queues and autosave/recovery deadlines.
             // It runs on logic-only callbacks too, so it never reads UI input.
             figcraft_ui_egui::windows::guard(fig, ctx, |fig| fig.background_tick(ctx));
             #[cfg(target_os = "macos")]
@@ -331,10 +329,8 @@ fn main() -> eframe::Result {
         fonts_wake();
     });
     let mut session = Session::empty();
-    // Live sessions: the network threads wake the window when something arrives.
-    session.live.install(Box::new(figcraft_collab_net::NetLink::new(Arc::new(wake(&ctx_slot)))));
     // The preferences first: a file named on the command line opens where it was left and goes to
-    // the top of the recent files, and they hold the online files a recovered document may be one of.
+    // the top of the recent files.
     let recovery = recovery::Shared::default();
     let svc = services::Desktop::load(recovery.clone());
     svc.follow_system_dark(wake(&ctx_slot));
@@ -355,21 +351,13 @@ fn main() -> eframe::Result {
     let recovery_root = services::config_dir().map(|d| d.join("Recovery"));
     let recovered = recovery_root.as_deref().map(|r| recovery::recover_all(r, &mut session)).unwrap_or_default();
     let mut copies = recovery_root.as_deref().and_then(recovery::Recovery::start);
-    // Copies of online files stay until their files arrive from their servers.
     if let Some(r) = copies.as_mut() {
         r.adopt(recovered.waiting);
     }
     *recovery::lock(&recovery) = copies;
-    // Plugins installed from a server's plugin directory live with the user's settings.
+    // Plugins installed from a folder live with the user's settings.
     session.plugins.install_dir = services::config_dir().map(|d| d.join("Plugins"));
-    // Invite links open this app (Windows registers per user at run time; installed builds by
-    // default, never a build from source unless asked). Registering is the stable app's, so a
-    // Nightly links nothing and never touches the registration.
-    if !nightly {
-        session.live.links = figcraft_collab_net::links::system();
-        session.invite_links_startup();
-    }
-    let first_run = svc.prefs.is_none() && args.join.is_none();
+    let first_run = svc.prefs.is_none();
     if reopens_files(first_run, session.prefs.start_on_home) {
         let before: Vec<u64> = session.docs.iter().map(|d| d.uid).collect();
         for (path, e) in session.reopen_files() {
@@ -398,9 +386,6 @@ fn main() -> eframe::Result {
     fig.note_recovered(recovered.copies);
     if let Some(message) = failed_open {
         fig.show_error(message);
-    }
-    if let Some(link) = &args.join {
-        figcraft_ui_egui::live::open_invite(&mut fig, link);
     }
     let queue: Arc<Mutex<Vec<ControlRequest>>> = Arc::new(Mutex::new(Vec::new()));
     if let Some(p) = port {

@@ -244,8 +244,6 @@ fn detaching_a_library_instance_counts_it(s: &mut Session, d: &std::path::Path, 
     let detached = s.doc().unwrap().libraries.detached.clone();
     assert_eq!(detached.len(), 1, "{detached:?}");
     assert_eq!((detached[0].library.as_str(), detached[0].count), (lid, 1));
-    let report = crate::library_server::detached(s.doc().unwrap(), lid).expect("a report");
-    assert_eq!(report.components, [(detached[0].key, 1)]);
     let again = path_str(&d.join("app-detached.figcraft"));
     ex(s, "file.saveAs", json!({"path": again}));
     let mut t = Session::empty();
@@ -309,8 +307,6 @@ fn inserting_library_instances_counts_them() {
     }
     s.pointer(&ev(crate::tools::PointerKind::Up, 120.0)).unwrap();
     assert_eq!(counts(&s), [5], "Alt-dragged");
-    let report = crate::library_server::inserted(s.doc().unwrap(), &lid).expect("a report");
-    assert_eq!(report.components.iter().map(|c| c.1).collect::<Vec<_>>(), [5]);
     // Kept with the file.
     let saved = path_str(&d.join("app.figcraft"));
     ex(&mut s, "file.saveAs", json!({"path": saved}));

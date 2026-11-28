@@ -189,23 +189,3 @@ fn double_clicking_a_field_edits_it_on_the_canvas() {
     assert_eq!(label(&s, w), "Label");
     assert!(s.message.as_deref().is_some_and(|m| m.contains("no plugin")), "{:?}", s.message);
 }
-
-#[test]
-fn a_field_edit_syncs_in_a_live_session() {
-    use crate::live_tests::{push, relay, serve_as, session as live};
-    let (mut s, script) = live();
-    install(&mut s, manifest(ID, 4), &note(""));
-    s.execute("collab.host", &json!({})).unwrap();
-    let (mut server, me, welcome) = serve_as(s.doc().unwrap(), crate::live::Access::Edit);
-    push(&script, vec![welcome]);
-    s.live_poll();
-    let w = idv(&ex(&mut s, "widget.insert", json!({"plugin": ID})));
-    ex(&mut s, "widget.setText", json!({"id": w, "field": "label", "value": "Shared"}));
-    s.live_sync();
-    let back = relay(&script, &mut server, me);
-    push(&script, back);
-    s.live_poll();
-    let theirs = server.document().node(w).unwrap();
-    assert_eq!(theirs.plugin_data.get("figcraft.widget.state").map(String::as_str), Some(r#"{"label":"Shared"}"#));
-    assert!(theirs.plugin_data.contains_key("figcraft.widget.menu"), "the menu travels with the widget");
-}

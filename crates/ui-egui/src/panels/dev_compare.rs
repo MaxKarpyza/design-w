@@ -1,8 +1,7 @@
 //! Dev Mode's compare view: a frame or section as it was when it was marked ready for dev, or in
 //! a saved version picked at the bottom, next to how it is now (side by side, or one over the
 //! other with a slider), the changed layers outlined, and the list of what changed
-//! (`dev.compare`). Rendered once per document version. The branch review ([`crate::branch_ui`])
-//! shows two versions with the same pieces.
+//! (`dev.compare`). Rendered once per document version.
 
 use std::sync::Arc;
 

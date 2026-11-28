@@ -50,13 +50,11 @@ fn completions_name_the_cli_its_subcommands_and_options() -> std::io::Result<()>
             "render",
             "run",
             "commands",
-            "plugin",
             "perf",
             "publish",
             "no-system-fonts",
             "format",
             "automation-read-root",
-            "server",
         ] {
             assert!(text.contains(word), "{name} does not contain {word}");
         }
@@ -105,8 +103,6 @@ fn man_pages_cover_every_subcommand_without_synthetic_help_pages() -> std::io::R
             "figcraft-cli-export.1",
             "figcraft-cli-info.1",
             "figcraft-cli-perf.1",
-            "figcraft-cli-plugin-publish.1",
-            "figcraft-cli-plugin.1",
             "figcraft-cli-render.1",
             "figcraft-cli-run.1",
             "figcraft-cli.1",
@@ -122,7 +118,6 @@ fn man_pages_cover_every_subcommand_without_synthetic_help_pages() -> std::io::R
         ("figcraft-cli.1", "--no-system-fonts"),
         ("figcraft-cli-export.1", "--format"),
         ("figcraft-cli-export.1", "--automation-read-root"),
-        ("figcraft-cli-plugin-publish.1", "--server"),
         ("figcraft-cli-connect-publish.1", "--dry-run"),
     ] {
         let text = fs::read_to_string(dir.join(page))?.replace("\\-", "-");
@@ -144,7 +139,7 @@ fn generation_creates_the_output_directory_and_can_run_again() -> std::io::Resul
     fs::write(&page, "old page")?;
     generator::generate(&output)?;
     assert_eq!(fs::read(page)?, first);
-    assert_eq!(fs::read_dir(output)?.count(), 18);
+    assert_eq!(fs::read_dir(output)?.count(), 16);
     Ok(())
 }
 

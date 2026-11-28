@@ -44,7 +44,7 @@ pub(crate) use save::save_ends_preview;
 pub use save::{FileSnapshot, file_bytes, file_bytes_at, thumbnail};
 use save::{color_profile, mark_saved, save, save_as};
 pub use version::MAX_AUTOSAVES;
-pub(crate) use version::{add_version, keep_in_history, read_version, unique_id};
+pub(crate) use version::read_version;
 use version::{autosave, restore_version, save_version, version_index, version_json, version_list};
 
 /// A new file of `kind` in a tab of its own.
@@ -466,7 +466,6 @@ fn close(s: &mut Session, p: &Value) -> Result<Value> {
     s.remove_tabs(|d| d.uid == uid);
     // Removing a tab before the active one shifts its index; keep the same document selected.
     s.active = active_uid.and_then(|a| s.docs.iter().position(|d| d.uid == a)).unwrap_or(i.min(s.docs.len().saturating_sub(1)));
-    crate::branches::close_tabs(s, uid, None);
     ok()
 }
 

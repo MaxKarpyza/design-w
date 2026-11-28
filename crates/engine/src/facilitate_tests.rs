@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 
 use crate::board_tests::{board, id};
 use crate::cmd::facilitate::{clock, timer_after, timer_state};
-use crate::collab_live_tests::Room;
 use crate::tools::{PointerEvent, PointerKind};
 use crate::{EngineError, Session};
 
@@ -215,56 +214,6 @@ fn the_timer_and_votes_save_and_old_files_open() {
     // Design files don't write them.
     let plain = figcraft_format::to_json(&figcraft_doc::Document::new("D")).unwrap();
     assert!(plain.get("timer").is_none() && plain.get("vote").is_none() && plain.get("votes").is_none());
-}
-
-#[test]
-fn everyone_in_a_live_session_shares_the_timer_and_the_vote() {
-    let mut s = board();
-    let a = sticky(&mut s, 0.0, "A");
-    let b = sticky(&mut s, 300.0, "B");
-    ex(&mut s, "board.timer", json!({"action": "start", "minutes": 10}));
-    let mut room = Room::new(s.doc().unwrap().clone(), 2, 11);
-    assert!(room.s(1).doc().unwrap().timer.is_some(), "joiners get the running timer");
-    let t0 = room.s(0).doc().unwrap().timer;
-    assert_eq!(room.s(1).doc().unwrap().timer, t0);
-    ex(room.s(1), "board.timer", json!({"action": "pause"}));
-    ex(room.s(0), "board.vote", json!({"action": "start", "votes": 2}));
-    room.settle();
-    room.check();
-    assert!(matches!(room.s(0).doc().unwrap().timer, Some(BoardTimer::Paused { .. })), "a pause reaches everyone");
-    // Both vote at once: each ballot is its own entry, so neither is lost.
-    ex(room.s(0), "board.vote", json!({"action": "cast", "id": a}));
-    ex(room.s(1), "board.vote", json!({"action": "cast", "id": a}));
-    ex(room.s(1), "board.vote", json!({"action": "cast", "id": b}));
-    room.settle();
-    room.check();
-    assert_eq!(room.server.document().votes.len(), 2, "two voters, apart though both are called the same");
-    assert_eq!(ex(room.s(0), "board.voteResults", json!({}))["mine"], json!([{"id": a.0, "votes": 1}]));
-    // Who voted shows by the names people go by in the session, kept with the results when it
-    // ends (this room delivers no join messages, so peer 2 is added as one would add them).
-    let me = room.s(0).live_mut().and_then(|l| l.info.as_ref()).map(|i| i.name.clone()).expect("in the session");
-    let peer2 = figcraft_collab::Peer { client_id: 2, name: "Grace".into(), color: "#00AA88".into() };
-    room.s(0).live_mut().expect("in the session").peers.insert(2, peer2);
-    ex(room.s(0), "board.vote", json!({"action": "end"}));
-    room.settle();
-    room.check();
-    let grace = json!({"voter": "peer 2", "name": "Grace", "votes": 1});
-    let want = json!([
-        {"id": a.0, "name": "A", "votes": 2, "rank": 1, "voters": [{"voter": "peer 1", "name": me, "votes": 1}, grace]},
-        {"id": b.0, "name": "B", "votes": 1, "rank": 2, "voters": [grace]},
-    ]);
-    for i in 0..2 {
-        assert_eq!(ex(room.s(i), "board.voteResults", json!({}))["results"], want, "everyone sees them ({i})");
-    }
-    // Someone who has left keeps the name the results were kept with; their votes still count.
-    room.s(0).live_mut().expect("in the session").peers.remove(&2);
-    assert_eq!(ex(room.s(0), "board.voteResults", json!({}))["results"], want);
-    assert_eq!(room.server.document().vote_history.len(), 1, "the results are kept for everyone");
-    // Undo in a session takes back your own edits only, not the vote.
-    room.s(0).undo().unwrap();
-    room.settle();
-    room.check();
-    assert!(room.server.document().vote.is_some());
 }
 
 #[test]

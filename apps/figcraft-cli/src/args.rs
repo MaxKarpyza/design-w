@@ -42,11 +42,6 @@ pub enum Command {
     Run(RunArgs),
     Agent(AgentArgs),
     Commands(CommandsArgs),
-    /// Publish plugins to a server's plugin directory
-    Plugin {
-        #[command(subcommand)]
-        command: PluginCommand,
-    },
     /// Publish a code repository's component mappings (code connect) to a design file
     Connect {
         #[command(subcommand)]
@@ -246,29 +241,6 @@ pub struct CommandsArgs {
 }
 
 #[derive(Subcommand)]
-pub enum PluginCommand {
-    Publish(PublishArgs),
-}
-
-/// Send a plugin folder to a figcraft-server's plugin directory as a new version
-///
-/// The folder holds figcraft-plugin.json, its module and an optional assets/ folder. The server's
-/// key comes from the address or the FIGCRAFT_SERVER_KEY environment variable (which keeps it out
-/// of the shell history); it is never printed.
-#[derive(Args)]
-pub struct PublishArgs {
-    /// The plugin folder
-    #[arg(value_name = "FOLDER")]
-    pub folder: String,
-    /// The server, ws://host:port/ (optionally ?key=KEY)
-    #[arg(long, value_name = "URL")]
-    pub server: String,
-    /// The server's key, when the address has none (FIGCRAFT_SERVER_KEY)
-    #[arg(long, value_name = "KEY", env = "FIGCRAFT_SERVER_KEY", hide_env_values = true)]
-    pub key: Option<String>,
-}
-
-#[derive(Subcommand)]
 pub enum ConnectCommand {
     Publish(ConnectPublishArgs),
 }
@@ -375,7 +347,7 @@ pub fn parse(args: Vec<OsString>) -> Result<Cli, clap::Error> {
     }
 }
 
-/// The program name and the subcommands `args` names (`figcraft-cli plugin publish`): at each
+/// The program name and the subcommands `args` names (`figcraft-cli connect publish`): at each
 /// level, the first argument that isn't a flag, while it names a subcommand.
 fn subcommand_path(cmd: &clap::Command, args: &[OsString]) -> Vec<OsString> {
     let mut path: Vec<OsString> = args.first().cloned().into_iter().collect();
@@ -393,7 +365,7 @@ mod tests {
     use clap::CommandFactory;
     use clap::error::ErrorKind;
 
-    use super::{Cli, Command, ConnectCommand, PluginCommand, parse};
+    use super::{Cli, Command, ConnectCommand, parse};
 
     fn try_parse(args: &[&str]) -> Result<Cli, clap::Error> {
         parse(std::iter::once("figcraft-cli").chain(args.iter().copied()).map(Into::into).collect())
@@ -488,11 +460,7 @@ mod tests {
     }
 
     #[test]
-    fn plugin_and_connect_publish() {
-        let Command::Plugin { command: PluginCommand::Publish(a) } = ok(&["plugin", "publish", "dist/counter", "--server", "ws://h:47900/"]) else {
-            panic!("plugin")
-        };
-        assert_eq!((a.folder.as_str(), a.server.as_str()), ("dist/counter", "ws://h:47900/"));
+    fn connect_publish() {
         let Command::Connect { command: ConnectCommand::Publish(a) } = ok(&["connect", "publish", "ui.figcraft"]) else { panic!("connect") };
         assert_eq!((a.file.as_str(), a.mappings.as_str(), a.dry_run), ("ui.figcraft", "figcraft.connect.json", false));
         let Command::Connect { command: ConnectCommand::Publish(a) } =
@@ -547,14 +515,12 @@ mod tests {
             (&["perf", "--layers", "10,x"], ValueValidation),
             (&["perf", "--layers", "10", "--layers", "20"], ArgumentConflict),
             (&["convert", "a"], MissingRequiredArgument),
-            (&["plugin", "publish", "dist"], MissingRequiredArgument),
             (&["commands", "--filter", "--json"], InvalidValue),
         ];
         for (args, want) in cases {
             assert_eq!(kind(args), *want, "{args:?}");
             assert_eq!(try_parse(args).err().map(|e| e.exit_code()), Some(2), "{args:?}");
         }
-        assert_eq!(try_parse(&["plugin"]).err().map(|e| e.exit_code()), Some(2));
     }
 
     #[test]
@@ -568,15 +534,15 @@ mod tests {
             &["help", "export"],
             &["export", "x.figcraft", "-o", "out", "--help"],
             &["export", "-o", "--help"],
-            &["--no-system-fonts", "plugin", "publish", "--bogus", "--help"],
+            &["--no-system-fonts", "connect", "publish", "--bogus", "--help"],
         ] {
             let e = try_parse(args).err();
             assert_eq!(e.as_ref().map(clap::Error::kind), Some(ErrorKind::DisplayHelp), "{args:?}");
             assert_eq!(e.map(|e| e.exit_code()), Some(0), "{args:?}");
         }
         // The help is the subcommand's, even after a mistake.
-        let help = try_parse(&["plugin", "publish", "--bogus", "--help"]).err().map(|e| e.to_string()).unwrap_or_default();
-        assert!(help.contains("Usage: figcraft-cli plugin publish"), "{help}");
+        let help = try_parse(&["connect", "publish", "--bogus", "--help"]).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(help.contains("Usage: figcraft-cli connect publish"), "{help}");
         // After `--`, `-h` is a file name.
         let Command::Info(a) = ok(&["info", "--", "-h"]) else { panic!("info") };
         assert_eq!(a.file, "-h");

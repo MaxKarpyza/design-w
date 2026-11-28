@@ -113,7 +113,6 @@ impl FileSnapshot {
         }
         ds.saved_doc = self.doc;
         ds.revision += 1;
-        branch_tabs_saved(s, self.uid);
         Ok(true)
     }
 }
@@ -139,13 +138,6 @@ fn refuse_overwriting_changes(ds: &DocState, path: &str) -> Result<()> {
     }
 }
 
-/// The branch tabs of the file in tab `uid` were saved with it.
-fn branch_tabs_saved(s: &mut Session, uid: u64) {
-    for tab in s.docs.iter_mut().filter(|d| d.branch_of.as_ref().is_some_and(|(m, _)| *m == uid)) {
-        tab.mark_saved();
-    }
-}
-
 pub(super) fn color_profile(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "file.colorProfile";
     let Some(name) = string(p, "profile") else {
@@ -161,8 +153,7 @@ pub(super) fn color_profile(s: &mut Session, p: &Value) -> Result<Value> {
 /// Native saves act on the current document; a `.fig` copy exports the version shown, and a
 /// pending Save As choice must leave it shown until its destination is known.
 pub(crate) fn save_ends_preview(s: &Session, cmd: &str, p: &Value) -> bool {
-    let path =
-        string(p, "path").or_else(|| if cmd == "file.save" { s.docs.get(crate::branches::file_tab(s)).and_then(|ds| ds.path.clone()) } else { None });
+    let path = string(p, "path").or_else(|| if cmd == "file.save" { s.docs.get(s.active).and_then(|ds| ds.path.clone()) } else { None });
     path.is_some_and(|path| ext(&path) != "fig") || (cmd == "file.saveAs" && wants_data(p))
 }
 
@@ -171,7 +162,7 @@ fn wants_data(p: &Value) -> bool {
     p.get("data").and_then(Value::as_bool) == Some(true)
 }
 
-/// Save the file of the active tab (the main file for a branch tab, with its branches), or export
+/// Save the file of the active tab, or export
 /// the active document as an experimental `.fig` copy without changing its native save state.
 /// Without a path the file comes back as base64 `data` for the caller to deliver (#969). Saved
 /// to another file, the document takes that file's name, as its tab does.
@@ -179,8 +170,7 @@ fn save_to(s: &mut Session, path: Option<String>) -> Result<Value> {
     if let Some(path) = path.as_deref().filter(|p| ext(p) == "fig") {
         return export_fig(s, &json!({"path": path}));
     }
-    let i = crate::branches::file_tab(s);
-    let ds = s.docs.get_mut(i).ok_or(EngineError::NoDocument)?;
+    let ds = s.ds_mut()?;
     // A download (no path) writes over no file.
     if let Some(path) = path.as_deref() {
         refuse_dropping_images(ds, path)?;
@@ -206,14 +196,11 @@ fn save_to(s: &mut Session, path: Option<String>) -> Result<Value> {
     Ok(json!({"path": path, "bytes": bytes.len()}))
 }
 
-/// The file of the active tab (with its branch tabs) now matches what was written or delivered.
+/// The file of the active tab now matches what was written or delivered.
 pub(super) fn mark_saved(s: &mut Session, _: &Value) -> Result<Value> {
-    let i = crate::branches::file_tab(s);
-    let ds = s.docs.get_mut(i).ok_or(EngineError::NoDocument)?;
+    let ds = s.ds_mut()?;
     ds.mark_saved();
     ds.revision += 1;
-    let uid = ds.uid;
-    branch_tabs_saved(s, uid);
     Ok(json!({"saved": true}))
 }
 
@@ -221,7 +208,7 @@ pub(super) fn save(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(path) = string(p, "path") {
         return save_to(s, Some(path));
     }
-    let ds = s.docs.get(crate::branches::file_tab(s)).ok_or(EngineError::NoDocument)?;
+    let ds = s.ds()?;
     match ds.path.clone() {
         // Earlier builds wrote native data under a .fig name: never overwrite that file with an export.
         Some(path) if ext(&path) == "fig" => {

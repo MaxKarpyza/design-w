@@ -7,7 +7,7 @@ use figcraft_doc::NodeId;
 use serde_json::{Value, json};
 
 use crate::Session;
-use crate::agent::LINGER;
+use crate::agent_presence::LINGER;
 
 fn id(v: &Value) -> NodeId {
     NodeId(v["id"].as_u64().unwrap())

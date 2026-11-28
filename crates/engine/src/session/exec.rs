@@ -1,6 +1,6 @@
 use super::{
-    Arc, CommandSpec, Document, ENDS_PREVIEW, EngineError, Node, NodeId, PREVIEW_READ_ONLY, Result, Session, Value, bad, board, branches, cmd,
-    components, events, find_command, guard, library, normalize, params, textpreview,
+    Arc, CommandSpec, Document, ENDS_PREVIEW, EngineError, Node, NodeId, PREVIEW_READ_ONLY, Result, Session, Value, bad, board, cmd, components,
+    events, find_command, guard, library, normalize, params, textpreview,
 };
 
 /// Whether a command, or a batch wrapping one, imports a file passed as Base64 `data`.
@@ -72,11 +72,6 @@ impl Session {
         let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(id.to_string()))?;
         crate::cmd::refuse_unknown_params(id, params)?;
         board::refuse_on_board(self, id)?;
-        // Revert replaces the document's uid: refuse before ending previews or syncing branches.
-        if id == "file.revert" && self.live().doc_uid.is_some() {
-            return Err(EngineError::Disabled(id.into(), "leave the live session before reverting to the saved file".into()));
-        }
-        branches::sync(self);
         self.apply_view_prefs();
         if textpreview::COMMANDS.contains(&id) {
             // A live preview is no edit: no undo step, normalisation or rollback here.
@@ -106,7 +101,6 @@ impl Session {
         let result = guard::run(id, || (spec.run)(self, params))
             .and_then(|v| self.check_instance_structure(id, &before).map(|()| v))
             .and_then(|v| self.check_preview(id, &before).map(|()| v))
-            .and_then(|v| self.check_live_access(id, &before).map(|()| v))
             .and_then(|v| self.check_finite_geometry(id, &before).map(|()| v))
             // Normalising is part of the command: a panic in it rolls the edit back too (#1085).
             .and_then(|mut v| {
@@ -195,20 +189,6 @@ impl Session {
         }
     }
 
-    /// A live session's document you may only view (or that is on its way to a server) is
-    /// read-only: refuse an edit (it is rolled back). With a comment link, one that changes only
-    /// comment threads goes through.
-    fn check_live_access(&self, id: &str, before: &Option<(Arc<Document>, Vec<NodeId>, NodeId, u64)>) -> Result<()> {
-        let Some((bdoc, _, _, uid)) = before else { return Ok(()) };
-        let Some(ds) = self.docs.iter().find(|d| d.uid == *uid) else { return Ok(()) };
-        match self.live_read_only(*uid) {
-            Some(why) if !Arc::ptr_eq(&ds.doc, bdoc) && !self.live_comment_edit(*uid, &ds.doc) => {
-                Err(EngineError::Disabled(id.to_string(), why.into()))
-            }
-            _ => Ok(()),
-        }
-    }
-
     /// Instances can't gain, lose or reorder layers, nor move, resize or re-constrain the layers in
     /// them, library copies are read-only and components can't contain their own instances: refuse
     /// such an edit (it is rolled back).
@@ -268,12 +248,8 @@ impl Session {
     }
 
     /// Record an edit of document `uid` (it was `before`, shown with `selection` on `page`) as one
-    /// undo step called `label` (`None`: not undoable). On a live session's document the edit is
-    /// synced and the step is the user's own ([`live`]); otherwise it is a snapshot of `before`.
+    /// undo step called `label` (`None`: not undoable).
     pub(crate) fn record(&mut self, uid: u64, label: Option<&str>, before: Arc<Document>, selection: Vec<NodeId>, page: NodeId) {
-        if self.live_doc(uid) {
-            return self.live_edit(uid, label);
-        }
         let grouped = self.group_depth > 0;
         if let (Some(label), Some(ds)) = (label, self.docs.iter_mut().find(|d| d.uid == uid)) {
             // A group becomes one step at its end: its edits add to the step it already pushed,

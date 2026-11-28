@@ -1,4 +1,4 @@
-use super::{Arc, BTreeMap, Deserialize, Document, NodeId, Serialize, Value, cmd, live, online, plugins};
+use super::{Arc, BTreeMap, Deserialize, Document, NodeId, Serialize, Value, cmd, plugins};
 
 /// The smallest and largest interface size, relative to the system's display scale (1.0 is the
 /// system's own size).
@@ -66,9 +66,6 @@ pub struct Prefs {
     /// The desktop app starts on the Home screen instead of reopening the files open when it last
     /// quit.
     pub start_on_home: bool,
-    /// `design-s://` invite links open this app (`collab.registerLinks`); `None`: on for installed
-    /// builds, off for development builds.
-    pub invite_links: Option<bool>,
     /// Installed plugins (Plugins menu), in menu order.
     #[serde(serialize_with = "plugins::persisted")]
     pub plugins: Vec<plugins::InstalledPlugin>,
@@ -79,10 +76,6 @@ pub struct Prefs {
     /// The plugin directory browsed last (`ws://host:port/`, never with a key).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plugin_directory: Option<String>,
-    /// The server files are shared through online (Share ▸ Online, join codes; Publish to server
-    /// suggests it too): `wss://host/`, never with a key. [`live::DEFAULT_SERVER`] unless the user
-    /// chose another; empty: online sharing is off (saved as empty, so it stays off).
-    pub publish_server: String,
     /// Recently opened or saved files, newest first (File ▸ Open recent; at most
     /// [`cmd::file::MAX_RECENT`]).
     pub recent_files: Vec<String>,
@@ -98,10 +91,6 @@ pub struct Prefs {
     /// view ([`Session::remember_views`](crate::Session::remember_views)).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub file_views: Vec<crate::FileView>,
-    /// The files you put on a server without its key, with their owner tokens (passwords: see
-    /// [`online`]), most recently opened first, at most [`online::MAX_ONLINE_FILES`].
-    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "online::read")]
-    pub online_files: Vec<online::OnlineFile>,
     /// The Getting started tips on the home screen were closed (Help ▸ Getting started shows them
     /// again).
     pub getting_started_dismissed: bool,
@@ -133,12 +122,6 @@ pub struct Prefs {
     /// `widget:<plugin>`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub recent_actions: Vec<String>,
-    /// The team libraries you added (`library.add`) or checked (`library.check`), as hashes of
-    /// their links (which carry tokens), newest first, at most
-    /// [`MAX_TEAM_LIBRARIES`](crate::library_server::MAX_TEAM_LIBRARIES): only these are checked
-    /// for updates by themselves. A file naming another one doesn't contact its server (#1097).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub team_libraries: Vec<String>,
 }
 
 /// Recently run actions kept for the Actions palette (newest first).
@@ -165,16 +148,13 @@ impl Default for Prefs {
             ui_scale: 1.0,
             auto_save: false,
             start_on_home: false,
-            invite_links: None,
             plugins: Vec::new(),
             plugin_settings: BTreeMap::new(),
             plugin_directory: None,
-            publish_server: live::DEFAULT_SERVER.into(),
             recent_files: Vec::new(),
             open_files: Vec::new(),
             front_file: None,
             file_views: Vec::new(),
-            online_files: Vec::new(),
             getting_started_dismissed: false,
             link_notice_skipped: false,
             home_views: BTreeMap::new(),
@@ -184,7 +164,6 @@ impl Default for Prefs {
             design_review_ignored: BTreeMap::new(),
             board_grid: Default::default(),
             recent_actions: Vec::new(),
-            team_libraries: Vec::new(),
         }
     }
 }

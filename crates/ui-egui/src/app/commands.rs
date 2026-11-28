@@ -80,38 +80,26 @@ impl FigApp {
         self.ui.last_error = Some(msg);
     }
 
-    /// Run a command that may talk to a server without waiting for it (the engine's
-    /// [`start_background`](Session::start_background)): `done` gets the result, at once or when
-    /// the answer arrives (the network wakes the window then); errors show as with [`run`](Self::run).
-    /// [`Session::waiting_for`] tells the panels to show that it's on its way.
+    /// Run a command and hand its result to `done`. Kept for callers that used to run a command
+    /// that could wait for a server: there is no network now, so it finishes at once.
     pub fn run_background(&mut self, ctx: &egui::Context, id: &str, params: Value, done: Done) {
         self.waiting.retain(|(c, _)| c != id);
-        let r = self.session.start_background(id, params);
+        let r = self.session.execute(id, &params);
         self.handle_ui_requests();
         match r {
-            Ok(Some(v)) => done(self, ctx, v),
-            Ok(None) => self.waiting.push((id.to_string(), done)),
+            Ok(v) => done(self, ctx, v),
             Err(e) => self.failed(id, &e),
         }
     }
 
-    /// Stop waiting for command `id` (Cancel, or its window closed): its answer is dropped.
+    /// Nothing is waiting for a server: kept so callers can cancel harmlessly.
     pub fn cancel_background(&mut self, id: &str) {
-        self.session.cancel_background(id);
         self.waiting.retain(|(c, _)| c != id);
     }
 
-    /// Hand the results of background commands that finished to what's waiting for them.
-    fn background_done(&mut self, ctx: &egui::Context) {
-        while let Some((id, r)) = self.session.take_background_done() {
-            self.handle_ui_requests();
-            let done = self.waiting.iter().position(|(c, _)| *c == id).map(|i| self.waiting.remove(i).1);
-            match (r, done) {
-                (Ok(v), Some(done)) => done(self, ctx, v),
-                (Ok(_), None) => {}
-                (Err(e), _) => self.failed(&id, &e),
-            }
-        }
+    /// Nothing arrives from a network any more.
+    fn background_done(&mut self, _ctx: &egui::Context) {
+        self.waiting.clear();
     }
 
     /// Dev Mode (the Inspect tab): the canvas measures on hover without Alt and edits nothing;
@@ -318,9 +306,6 @@ impl FigApp {
     /// lay out anything.
     pub fn background_tick(&mut self, ctx: &egui::Context) {
         crate::control::background(self, ctx);
-        // Answers from the network (the plugin directory) arrive on the installed transport;
-        // hand finished background work to its callers.
-        self.session.live_poll();
         self.background_done(ctx);
         // Files that arrived without a command (recovered) take the kept View toggles too.
         self.session.apply_view_prefs();

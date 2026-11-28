@@ -107,7 +107,6 @@ pub fn invoke(app: &mut FigApp, id: &str) {
             app.ui.home_view.section = crate::home::Section::Recents;
         }
         "file.saveVersion" => crate::versions::start_save(app),
-        "branch.create" => crate::versions::start_branch(app),
         "file.export" | "file.exportSvg" => app.ui.export_preview = true,
         "file.exportFramesPdf" => export_frames_pdf(app),
         "edit.copyAsCss" => {

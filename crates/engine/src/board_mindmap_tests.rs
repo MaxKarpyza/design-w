@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 use crate::Session;
 use crate::board::text_of;
 use crate::board_tests::{board, connector, drawn, id, near, node};
-use crate::collab_live_tests::Room;
 use crate::tools::{PointerEvent, PointerKind, ToolId};
 
 fn bx(s: &Session, id: NodeId) -> Rect {
@@ -279,43 +278,6 @@ fn a_deleted_node_leaves_its_children_in_place_and_takes_its_branches() {
     assert_eq!(s.undo_depth().0, undo);
     assert_eq!(branches(&s).len(), 4);
     assert!(s.doc().unwrap().contains(c1));
-}
-
-#[test]
-fn two_people_adding_at_once_end_with_one_layout() {
-    let mut s = board();
-    let (root, [c0, ..], _) = map(&mut s);
-    let h = bx(&s, c0).height();
-    let mut room = Room::new(s.doc().unwrap().clone(), 2, 7);
-    for i in 0..2 {
-        room.s(i).execute("board.mindMapAdd", &json!({"id": root})).unwrap();
-    }
-    room.settle();
-    room.check();
-    let doc = room.server.document();
-    let order = kids(doc, root);
-    assert_eq!(order.len(), 5);
-    let centres = |doc: &Document, order: &[NodeId]| order.iter().map(|n| doc.world_bounds(*n).unwrap().center().y).collect::<Vec<f64>>();
-    let cy = centres(doc, &order);
-    assert!(cy.windows(2).all(|w| w[1] > w[0] && same(w[1] - w[0], h + 48.0)), "{cy:?}");
-    assert!(same((cy[0] + cy[4]) / 2.0, doc.world_bounds(root).unwrap().center().y));
-    // One makes a child three lines tall while the other adds one.
-    let t = text_of(doc, order[1]).unwrap();
-    room.s(0).execute("node.set", &json!({"id": t, "props": {"characters": "one\ntwo\nthree"}})).unwrap();
-    room.s(1).execute("board.mindMapAdd", &json!({"id": root})).unwrap();
-    room.settle();
-    room.check();
-    let doc = room.server.document();
-    let order = kids(doc, root);
-    assert_eq!(order.len(), 6);
-    let (boxes, mut gap_ok) = (order.iter().map(|n| doc.world_bounds(*n).unwrap()).collect::<Vec<Rect>>(), true);
-    for w in boxes.windows(2) {
-        gap_ok &= same(w[1].y0 - w[0].y1, 48.0);
-    }
-    assert!(gap_ok, "48 between every pair: {boxes:?}");
-    assert!(boxes.iter().any(|b| same(b.height(), 3.0 * h)));
-    let (top, bottom) = (boxes[0].y0, boxes[5].y1);
-    assert!(same((top + bottom) / 2.0, doc.world_bounds(root).unwrap().center().y));
 }
 
 #[test]

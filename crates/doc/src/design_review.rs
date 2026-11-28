@@ -83,9 +83,8 @@ impl DesignReview {
         if self.grid.is_finite() && (GRID_MIN..=GRID_MAX).contains(&self.grid) { self.grid } else { 4.0 }
     }
 
-    /// The lists that hold more than this build keeps, as `(what, how many, the cap)`. Sharing a
-    /// file with any of these is refused (`collab.share`), an arriving edit is refused
-    /// (`figcraft_collab`), and a saved snapshot opens with what fits instead.
+    /// The lists that hold more than this build keeps, as `(what, how many, the cap)`. A saved
+    /// snapshot opens with what fits instead.
     pub fn over_limits(&self) -> Vec<(&'static str, usize, usize)> {
         [
             ("corner radii", self.radii.len(), MAX_RADII),

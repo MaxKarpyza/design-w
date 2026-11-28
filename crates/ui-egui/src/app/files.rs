@@ -50,8 +50,7 @@ impl FigApp {
     }
 
     pub fn save(&mut self) {
-        // A branch tab saves its main file.
-        let tab = figcraft_engine::branches::file_tab(&self.session);
+        let tab = self.session.active;
         // A path ending in .fig is never saved over silently: a .fig destination is an export copy.
         let native_path = self
             .session

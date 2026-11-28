@@ -232,42 +232,6 @@ fn fig_save_commands_accept_uppercase_extension() {
 }
 
 #[test]
-fn fig_copy_from_branch_exports_active_document_without_saving_main() {
-    let mut files = SaveFiles::new();
-    let native = files.path("main.figcraft");
-    let copy = files.path("branch.fig");
-    let mut s = Session::new();
-    rect(&mut s, "Main rectangle");
-    s.execute("file.save", &json!({"path": native.to_string_lossy()})).unwrap();
-    let saved = std::fs::read(&native).unwrap();
-    s.execute("branch.create", &json!({"name": "Explore"})).unwrap();
-    rect(&mut s, "Branch rectangle");
-    s.execute("file.saveVersion", &json!({"name": "Branch version"})).unwrap();
-    // Branch edits normally sync to main before commands; capture that state before exporting.
-    s.execute("branch.list", &json!({})).unwrap();
-    let branch = s.ds().unwrap().clone();
-    let main = s.docs[0].clone();
-    let recent = s.prefs.recent_files.clone();
-
-    let result = s.execute("file.saveAs", &json!({"path": copy.to_string_lossy()})).unwrap();
-    assert!(read_fig(&copy, &result).nodes().any(|n| n.name == "Branch rectangle"));
-    assert_save_state_unchanged(&s, &branch, &recent);
-    assert_eq!(s.docs[0].path, main.path);
-    assert_eq!(s.docs[0].is_dirty(), main.is_dirty());
-    assert!(Arc::ptr_eq(&s.docs[0].saved_doc, &main.saved_doc));
-    assert!(Arc::ptr_eq(&s.docs[0].doc, &main.doc));
-    assert_eq!(std::fs::read(&native).unwrap(), saved);
-
-    s.execute("file.save", &json!({})).unwrap();
-    let persisted = figcraft_format::load_bytes_with_versions(&std::fs::read(&native).unwrap()).unwrap();
-    assert!(!persisted.doc.nodes().any(|n| n.name == "Branch rectangle"));
-    assert!(persisted.branches[0].head.nodes().any(|n| n.name == "Branch rectangle"));
-    assert_eq!(persisted.branches[0].versions.last().unwrap().name, "Branch version");
-    assert!(!s.ds().unwrap().is_dirty());
-    assert!(!s.docs[0].is_dirty());
-}
-
-#[test]
 fn fig_copy_write_failure_keeps_save_state() {
     let mut files = SaveFiles::new();
     let blocked = files.path("blocked.fig");

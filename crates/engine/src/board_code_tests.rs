@@ -3,7 +3,7 @@
 
 use figcraft_color::{Color, Paint};
 use figcraft_doc::{
-    BoardItem, CODE_FONT, CODE_MAX_CHARS, CodeLanguage, CodeToken, EffectKind, FileKind, LayoutMode, LineHeight, ListStyle, NodeId, NodeKind, Sizing,
+    BoardItem, CODE_FONT, CODE_MAX_CHARS, CodeLanguage, CodeToken, EffectKind, LayoutMode, LineHeight, ListStyle, NodeId, NodeKind, Sizing,
     TextAlignH, TextAutoResize, TextCase, TextData, TextDecoration,
 };
 use figcraft_geom::Rect;
@@ -11,7 +11,6 @@ use serde_json::{Value, json};
 
 use crate::board::{is_code_text, text_of};
 use crate::board_tests::{board, id, node};
-use crate::collab_live_tests::Room;
 use crate::tools::{PointerEvent, PointerKind};
 use crate::{EngineError, Session};
 
@@ -540,42 +539,6 @@ let s = \"two\";"}),
     // The same word is a keyword in one language and a name in another.
     s.execute("board.setLanguage", &json!({"id": f, "language": "sql"})).unwrap();
     assert_eq!(fill_at(&s, "return"), None);
-}
-
-#[test]
-fn saved_files_live_sessions_and_a_second_pass() {
-    let mut s = board();
-    let (f, _) = block(&mut s, json!({"x": 100, "y": 200, "width": 400, "language": "rust", "text": "a\nb"}));
-    let doc = s.doc().unwrap();
-    let (back, _) = figcraft_format::from_json(&figcraft_format::to_json(doc).unwrap().to_string()).unwrap();
-    let n = back.node(f).unwrap();
-    assert_eq!(n.board, Some(BoardItem::CodeBlock { language: CodeLanguage::Rust }));
-    assert_eq!((n.width, n.height), (400.0, 128.0));
-
-    let mut s = board();
-    let (f, t) = block(&mut s, json!({"x": 0, "y": 0}));
-    let mut room = Room::new(s.doc().unwrap().clone(), 2, 7);
-    room.s(0).execute("text.set", &json!({"id": t, "characters": ten(6)})).unwrap();
-    room.s(1).execute("board.setLanguage", &json!({"id": f, "language": "go"})).unwrap();
-    room.settle();
-    room.check();
-    let server = room.server.document();
-    let n = server.node(f).unwrap();
-    assert_eq!(n.height, 176.0);
-    assert_eq!(n.board, Some(BoardItem::CodeBlock { language: CodeLanguage::Go }));
-
-    // A second pass over a settled document changes nothing.
-    let doc = s.doc().unwrap().clone();
-    let mut again = doc.clone();
-    again.mark_dirty(doc.ids().collect::<Vec<_>>());
-    crate::normalize(&mut again, &doc);
-    assert_eq!(again, doc);
-
-    // Not on design files.
-    let mut d = Session::new();
-    assert_eq!(d.doc().unwrap().kind, FileKind::Design);
-    assert!(matches!(d.execute("board.codeBlock", &json!({})), Err(EngineError::Disabled(..))));
-    assert!(matches!(d.execute("board.setLanguage", &json!({"language": "go"})), Err(EngineError::Disabled(..))));
 }
 
 #[test]

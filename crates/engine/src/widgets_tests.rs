@@ -347,23 +347,3 @@ fn plugins_cant_forge_widgets_or_call_widget_commands() {
     click(&mut s, w, "inc");
     assert_eq!((layer_count(&s), undo_len(&s)), (layers + 1, undo + 1));
 }
-
-#[test]
-fn widget_state_syncs_in_a_live_session() {
-    use crate::live_tests::{push, relay, serve_as, session as live};
-    let (mut s, script) = live();
-    install(&mut s, widget_manifest("org.test.tally", "read"), &tally(|_| String::new()));
-    s.execute("collab.host", &json!({})).unwrap();
-    let (mut server, me, welcome) = serve_as(s.doc().unwrap(), crate::live::Access::Edit);
-    push(&script, vec![welcome]);
-    s.live_poll();
-    let (w, _) = insert(&mut s);
-    click(&mut s, w, "inc");
-    s.live_sync();
-    let back = relay(&script, &mut server, me);
-    push(&script, back);
-    s.live_poll();
-    let theirs = server.document().node(w).unwrap();
-    assert_eq!(theirs.plugin_data.get("figcraft.widget.state").map(String::as_str), Some(r#"{"n":2}"#));
-    assert_eq!(theirs.children.len(), 3, "the redrawn layers reached the server");
-}

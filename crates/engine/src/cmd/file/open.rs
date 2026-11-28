@@ -79,9 +79,6 @@ pub(crate) fn open(s: &mut Session, p: &Value) -> Result<Value> {
                 "the open copy has unsaved changes: save them, or Revert to saved to drop them".into(),
             ));
         }
-        if s.live().doc_uid.is_some() {
-            return Err(EngineError::Disabled("file.open".into(), "leave the live session before reading the file again".into()));
-        }
         revert(s)?;
         return Ok(json!({"index": i, "reloaded": true}));
     }
@@ -120,7 +117,6 @@ pub(super) fn revert(s: &mut Session) -> Result<()> {
     let on_disk = crate::library::stat(&path).ok();
     let (loaded, _) = load_path(&path, None)?;
     let i = s.active;
-    let uid = s.ds()?.uid;
     if let Some(slot) = s.docs.get_mut(i) {
         *slot = DocState::new(loaded.doc, Some(path.clone()))
             .with_versions(loaded.versions)
@@ -128,8 +124,6 @@ pub(super) fn revert(s: &mut Session) -> Result<()> {
             .with_images_left_in_file(&path, loaded.images_past_budget);
         slot.on_disk = on_disk;
     }
-    // Edits on its branch tabs are reverted too.
-    crate::branches::close_tabs(s, uid, None);
     Ok(())
 }
 

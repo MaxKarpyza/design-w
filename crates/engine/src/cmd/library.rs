@@ -8,15 +8,12 @@ use std::sync::Arc;
 use figcraft_doc::{Document, ImportedComponent, ImportedRecord, LibraryLink, LibraryManifest, NodeId, PublishedLibrary, VariableId};
 use serde_json::{Value, json};
 
-use figcraft_collab::message::{AssetUsage, FileDetached, LibraryReply, LibraryReq, WeekActions};
-
 use super::CommandSpec;
 use crate::library::{
     Pending, Selection, absolute_path, accept_updates, asset_root, default_selection, find_link, import, import_styles, import_variables,
     is_remote_variable, pending, prune, publish, publishable, published_collections, published_variables,
 };
-use crate::library_server::{archive, is_server_link, read_archive, shown_path};
-use crate::live::{NetReply, NetRequest, PublishOptions};
+use crate::library_server::{is_server_link, shown_path};
 use crate::params::{boolean, get, id_of, num, req_string, string};
 use crate::{EngineError, Result, Session, bad, spec};
 
@@ -44,25 +41,11 @@ pub fn specs() -> Vec<CommandSpec> {
             list
         ),
         spec!(
-            "library.publishToServer",
-            "Publish library to server",
-            "{server? (an edit link of this file on a sharing server; omit while this file is in a live session on a server, or give the server's address with its key to keep the file there first), key?, description?, include?, exclude? (as library.publish)}  publishes the library as the next version of the one kept on the server under this file (per-asset versions as library.publish); files that enabled it with a link of the file see the update → {id, version, components, styles, collections, variables, file?, edit?, view? (links when the file was kept there now)}",
-            false,
-            publish_to_server
-        ),
-        spec!(
             "library.add",
             "Add library",
             "{path (.figcraft file published as a library, or a share link of a file on a server: a view link is enough)}",
             true,
             add
-        ),
-        spec!(
-            "library.usage",
-            "Library usage",
-            "{library? (an enabled team library: id, name or link; omit for this file's library on its server), days? (the period insertions and detachments are counted over: 1–365, default 30)}  → what files report: {id, name, instances, detached, detachesKnown (false: the server keeps no detaches), days, insertions, detachments, actionsKnown (false: the server keeps no weekly counts), weeks: [{week (its Monday, seconds since 1970 UTC), insertions, detachments}], files: [{name, updated, instances, detached}], components: [{id, name, instances, files, detached, insertions, detachments}]}; `detached` is every instance a file has detached, `insertions` and `detachments` those of the weeks in the period (an insertion is an instance placed, pasted or duplicated)",
-            false,
-            usage_cmd
         ),
         spec!(
             "library.swap",
@@ -84,13 +67,6 @@ pub fn specs() -> Vec<CommandSpec> {
             "{}  → the components, styles, variable collections and variables with a newer published version, and variables new to a library collection this file extends (listed without an `id`: no copy yet)",
             false,
             updates
-        ),
-        spec!(
-            "library.check",
-            "Check team libraries for updates",
-            "{library? (an enabled team library: id, name or link; all of this file's when omitted)}  asks their servers for the latest version in the background, and from then on checks them by themselves: opening a file doesn't contact the server of a team library you haven't added or checked → {checking}",
-            false,
-            check
         ),
         spec!(
             "library.acceptUpdates",
@@ -350,245 +326,6 @@ fn publish_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(out)
 }
 
-/// A library request's answer that isn't the one expected.
-fn unexpected(r: &LibraryReply) -> EngineError {
-    EngineError::Other(format!("the server answered {r:?}"))
-}
-
-fn publish_to_server(s: &mut Session, p: &Value) -> Result<Value> {
-    let cmd = "library.publishToServer";
-    let key = string(p, "key").map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
-    let server = string(p, "server").map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-    let (doc, uid) = s.ds().map(|ds| (ds.doc.clone(), ds.uid))?;
-    let mut kept = None;
-    let link = match server {
-        // The server's address with its key: the file is kept there first.
-        Some(server) if key.is_some() || (server.contains("key=") && !server.contains("token=")) => {
-            let opts = PublishOptions { server, key, name: doc.name.clone(), me: String::new(), doc: doc.clone(), share: false };
-            let file = match s.net(NetRequest::Upload(opts))?.0 {
-                NetReply::Upload(r) => r.map_err(|e| bad(cmd, e))?,
-                _ => return Err(EngineError::Other("the server answered something else".into())),
-            };
-            let edit = file.edit.clone();
-            kept = Some(file);
-            edit
-        }
-        Some(link) => link,
-        None => s.server_link().ok_or_else(|| {
-            bad(cmd, "give `server` (an edit link of this file on a server, or the server's address with its key), or publish this file to a server first (Share ▸ Publish to server…)")
-        })?,
-    };
-    // The server's version is the one to follow (others may have published since).
-    let current = match s.library_request(&link, LibraryReq::Fetch { have: None, usage: None })? {
-        LibraryReply::Library { archive, .. } => Some(read_archive(&archive).map_err(EngineError::Other)?),
-        LibraryReply::Empty => None,
-        other => return Err(unexpected(&other)),
-    };
-    let prev = current.as_ref().or(doc.published.as_deref());
-    let (sel, description) = publish_args(cmd, &doc, p, prev.map(|l| &l.manifest))?;
-    let lib = match (publish(&doc, prev, &sel, description, uid), &doc.published) {
-        (Ok(lib), _) => lib,
-        // This file's library as last published here, not on the server yet: as it is.
-        (Err(_), Some(own)) if current.is_none() && !sel.is_empty() => (**own).clone(),
-        (Err(e), _) => return Err(e),
-    };
-    let lib = match s.library_exchange(&link, LibraryReq::Publish { archive: archive(&lib)? })? {
-        // Run again in the background: what the server keeps is what went out then (a new copy
-        // differs at least in its time).
-        (LibraryReply::Published { .. }, Some(LibraryReq::Publish { archive })) => read_archive(&archive).map_err(EngineError::Other)?,
-        (LibraryReply::Published { .. }, _) => lib,
-        (other, _) => return Err(unexpected(&other)),
-    };
-    let mut out = published_json(&sel, &lib);
-    s.libraries.insert(&link, Ok(Arc::new(lib)));
-    if let Some(f) = kept {
-        out["file"] = json!(f.file);
-        out["edit"] = json!(f.edit);
-        out["view"] = json!(f.view);
-    }
-    Ok(out)
-}
-
-fn usage_cmd(s: &mut Session, p: &Value) -> Result<Value> {
-    let cmd = "library.usage";
-    let link = match string(p, "library") {
-        Some(key) => {
-            let l = find_link(s.doc()?, &key).ok_or_else(|| bad(cmd, format!("no enabled library `{key}`")))?;
-            if !is_server_link(&l.path) {
-                return Err(bad(cmd, format!("\"{}\" is a library file, not a team library: only a server knows which files use it", l.name)));
-            }
-            l.path.clone()
-        }
-        None => s.server_link().ok_or_else(|| bad(cmd, "name an enabled team library, or open this file from its server"))?,
-    };
-    let lib = s.load_library(&link)?;
-    let files = match s.library_request(&link, LibraryReq::Usage)? {
-        LibraryReply::Usage(f) => f,
-        other => return Err(unexpected(&other)),
-    };
-    let detached = detach_reports(s.library_request(&link, LibraryReq::Detached))?;
-    let assets = asset_reports(s.library_request(&link, LibraryReq::Assets))?;
-    let days = num(p, "days").filter(|d| d.is_finite()).map_or(30, |d| d.round().clamp(1.0, 365.0) as u64);
-    // Weeks overlapping the period; a server from before weekly counts refuses the request.
-    let since = crate::cmd::comment::now_secs().saturating_sub(days * 86_400);
-    let weeks = match s.library_request(&link, LibraryReq::Actions) {
-        Ok(LibraryReply::Actions(w)) => Some(w.into_iter().filter(|w| w.week.saturating_add(7 * 86_400) > since).collect::<Vec<_>>()),
-        Err(EngineError::Waiting) => return Err(EngineError::Waiting),
-        _ => None,
-    };
-    let asset_weeks = asset_week_rows(s, &link, since)?;
-    let asset_actions = asset_period(asset_weeks.as_deref().unwrap_or_default());
-    let m = &lib.manifest;
-    // Component → (instances, files using it, instances detached).
-    let mut per: std::collections::BTreeMap<NodeId, (u64, u64, u64)> = std::collections::BTreeMap::new();
-    let mut rows = Vec::new();
-    for f in &files {
-        let mut n = 0u64;
-        for (c, k) in &f.usage.components {
-            let e = per.entry(*c).or_default();
-            e.0 += u64::from(*k);
-            e.1 += 1;
-            n += u64::from(*k);
-        }
-        let gone = detached.iter().flatten().filter(|d| d.detached.file == f.usage.file).flat_map(|d| &d.detached.components);
-        rows.push(json!({"name": f.usage.file, "updated": f.updated, "instances": n, "detached": gone.map(|(_, k)| u64::from(*k)).sum::<u64>()}));
-    }
-    for (c, k) in detached.iter().flatten().flat_map(|d| &d.detached.components) {
-        per.entry(*c).or_default().2 += u64::from(*k);
-    }
-    let actions = period_actions(weeks.as_deref().unwrap_or_default());
-    for c in actions.per.keys() {
-        per.entry(*c).or_default();
-    }
-    let mut comps: Vec<(NodeId, (u64, u64, u64))> = per.into_iter().collect();
-    comps.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(b.1.2.cmp(&a.1.2)).then(a.0.cmp(&b.0)));
-    let components: Vec<Value> = comps
-        .iter()
-        .map(|(c, (n, f, d))| {
-            let (ins, det) = actions.per.get(c).copied().unwrap_or_default();
-            json!({"id": c, "name": m.component(*c).map(|a| a.name.clone()), "instances": n, "files": f, "detached": d, "insertions": ins, "detachments": det})
-        })
-        .collect();
-    Ok(json!({
-        "id": m.id,
-        "name": m.name,
-        "instances": comps.iter().map(|c| c.1.0).sum::<u64>(),
-        "detached": comps.iter().map(|c| c.1.2).sum::<u64>(),
-        "detachesKnown": detached.is_some(),
-        "days": days,
-        "insertions": actions.insertions,
-        "detachments": actions.detachments,
-        "actionsKnown": weeks.is_some(),
-        "weeks": actions.weeks,
-        "files": rows,
-        "components": components,
-        "assetsKnown": assets.is_some(),
-        "assetActionsKnown": asset_weeks.is_some(),
-        "styles": asset_rows(assets.iter().flatten().map(|a| &a.styles), &asset_actions, |id| {
-            m.style(id).map(|x| json!({"name": x.name, "type": x.kind}))
-        }),
-        "variables": asset_rows(assets.iter().flatten().map(|a| &a.variables), &asset_actions, |id| {
-            let v = m.variable(id)?;
-            Some(json!({"name": v.name, "collection": m.collection(&v.collection).map(|c| c.name.clone())}))
-        }),
-    }))
-}
-
-/// The styles' and variables' weeks overlapping a period from `since`; `None` from a server from
-/// before them.
-fn asset_week_rows(s: &mut Session, link: &str, since: u64) -> Result<Option<Vec<WeekActions<String>>>> {
-    match s.library_request(link, LibraryReq::AssetActions) {
-        Ok(LibraryReply::AssetActions(w)) => Ok(Some(w.into_iter().filter(|w| w.week.saturating_add(7 * 86_400) > since).collect())),
-        Err(EngineError::Waiting) => Err(EngineError::Waiting),
-        _ => Ok(None),
-    }
-}
-
-/// Each style's or variable's insertions and detachments in `weeks`.
-fn asset_period(weeks: &[WeekActions<String>]) -> std::collections::BTreeMap<&str, (u64, u64)> {
-    let mut per = std::collections::BTreeMap::<&str, (u64, u64)>::new();
-    for w in weeks {
-        let e = per.entry(&w.component).or_default();
-        e.0 += u64::from(w.insertions);
-        e.1 += u64::from(w.detachments);
-    }
-    per
-}
-
-/// The style or variable reports' totals, the most used first: each one's `id`, `layers`, `files`,
-/// `insertions` and `detachments` in the period, with what `describe` says of it (nothing for one
-/// no longer published). One only inserted or detached is listed too, when it's of this kind.
-fn asset_rows<'a>(
-    reports: impl Iterator<Item = &'a Vec<(String, u32)>>,
-    actions: &std::collections::BTreeMap<&str, (u64, u64)>,
-    describe: impl Fn(&str) -> Option<Value>,
-) -> Vec<Value> {
-    let mut per = std::collections::BTreeMap::<&str, (u64, u64)>::new();
-    for (id, n) in reports.flatten() {
-        let e = per.entry(id).or_default();
-        e.0 += u64::from(*n);
-        e.1 += 1;
-    }
-    for id in actions.keys().filter(|id| describe(id).is_some()) {
-        per.entry(id).or_default();
-    }
-    let mut rows: Vec<_> = per.into_iter().collect();
-    rows.sort_by_key(|r| std::cmp::Reverse(r.1.0));
-    let row = |(id, (layers, files)): (&str, (u64, u64))| {
-        let mut r = describe(id).unwrap_or_else(|| json!({}));
-        let (insertions, detachments) = actions.get(id).copied().unwrap_or_default();
-        (r["id"], r["layers"], r["files"]) = (json!(id), json!(layers), json!(files));
-        (r["insertions"], r["detachments"]) = (json!(insertions), json!(detachments));
-        r
-    };
-    rows.into_iter().map(row).collect()
-}
-
-/// The style and variable reports, `None` from a server from before them.
-fn asset_reports(reply: Result<LibraryReply>) -> Result<Option<Vec<AssetUsage>>> {
-    match reply {
-        Ok(LibraryReply::Assets(a)) => Ok(Some(a)),
-        Err(EngineError::Waiting) => Err(EngineError::Waiting),
-        _ => Ok(None),
-    }
-}
-
-/// A period's insertions and detachments: per component, in all, and week by week (ascending).
-struct PeriodActions {
-    per: std::collections::BTreeMap<NodeId, (u64, u64)>,
-    insertions: u64,
-    detachments: u64,
-    weeks: Vec<Value>,
-}
-
-fn period_actions(rows: &[WeekActions]) -> PeriodActions {
-    let mut per: std::collections::BTreeMap<NodeId, (u64, u64)> = std::collections::BTreeMap::new();
-    let mut weeks: std::collections::BTreeMap<u64, (u64, u64)> = std::collections::BTreeMap::new();
-    for r in rows {
-        let (ins, det) = (u64::from(r.insertions), u64::from(r.detachments));
-        for e in [per.entry(r.component).or_default(), weeks.entry(r.week).or_default()] {
-            e.0 += ins;
-            e.1 += det;
-        }
-    }
-    PeriodActions {
-        insertions: per.values().map(|v| v.0).sum(),
-        detachments: per.values().map(|v| v.1).sum(),
-        weeks: weeks.into_iter().map(|(week, (i, d))| json!({"week": week, "insertions": i, "detachments": d})).collect(),
-        per,
-    }
-}
-
-/// The detach reports a server keeps; `None` from a server from before they were kept (it refuses
-/// the request). Waiting for the answer is still waiting.
-fn detach_reports(reply: Result<LibraryReply>) -> Result<Option<Vec<FileDetached>>> {
-    match reply {
-        Ok(LibraryReply::Detached(d)) => Ok(Some(d)),
-        Err(EngineError::Waiting) => Err(EngineError::Waiting),
-        _ => Ok(None),
-    }
-}
-
 fn swap_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "library.swap";
     let from = req_string(cmd, p, "from")?;
@@ -662,12 +399,21 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
 fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "library.add";
     let raw = req_string(cmd, p, "path")?;
-    let path = if is_server_link(&raw) { raw.trim().to_string() } else { absolute_path(raw.trim()) };
-    let lib = s.load_library(&path)?;
-    if is_server_link(&path) {
-        // Added by you: its server may be checked for updates from now on (#1097).
-        s.allow_library(&path);
-    }
+    let (path, lib) = if is_server_link(raw.trim()) {
+        // A team library link can be added when its library was already fetched into this session
+        // (tests, or a document opened alongside); nothing reaches the network here.
+        let path = raw.trim().to_string();
+        let lib = s
+            .libraries
+            .cached(&path)
+            .and_then(|r| r.ok().cloned())
+            .ok_or_else(|| EngineError::Disabled(cmd.into(), crate::library_server::NOT_FETCHED.into()))?;
+        (path, lib)
+    } else {
+        let path = absolute_path(raw.trim());
+        let lib = s.load_library(&path)?;
+        (path, lib)
+    };
     let m = &lib.manifest;
     let doc = s.doc()?;
     if doc.published.as_ref().is_some_and(|me| me.manifest.id == m.id) {
@@ -697,32 +443,6 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     out["version"] = json!(m.version);
     out["path"] = json!(path);
     Ok(out)
-}
-
-/// `library.check`: the user lets this file's team libraries (or one) be checked; they are asked now.
-fn check(s: &mut Session, p: &Value) -> Result<Value> {
-    let cmd = "library.check";
-    let doc = s.doc()?;
-    let links: Vec<String> = match string(p, "library") {
-        Some(key) => {
-            let l = find_link(doc, &key).ok_or_else(|| bad(cmd, format!("no enabled library `{key}` (library.list shows them)")))?;
-            if !is_server_link(&l.path) {
-                return Err(bad(cmd, format!("`{key}` is a library file, not a team library on a server")));
-            }
-            vec![l.path.clone()]
-        }
-        None => doc.libraries.enabled.iter().filter(|l| is_server_link(&l.path)).map(|l| l.path.clone()).collect(),
-    };
-    // Confined to automation roots, nothing is checked (#1095): say so, and don't remember the
-    // libraries as yours either.
-    if let (false, Some(why)) = (links.is_empty(), crate::file_access::network_refused()) {
-        return Err(EngineError::Disabled(cmd.to_string(), why));
-    }
-    for l in &links {
-        s.allow_library(l);
-    }
-    s.refresh_server_libraries();
-    Ok(json!({"checking": links.len()}))
 }
 
 fn remove(s: &mut Session, p: &Value) -> Result<Value> {
@@ -845,21 +565,4 @@ fn apply_style(s: &mut Session, p: &Value) -> Result<Value> {
         .ok_or_else(|| EngineError::Other("the style didn't import".into()))?;
     super::styles::apply(s, &with(p, &["ids", "id", "target"], json!({"style": local})))?;
     Ok(json!({"style": local}))
-}
-
-#[cfg(test)]
-mod detach_report_tests {
-    use super::*;
-    use figcraft_collab::message::Detached;
-
-    /// A server that keeps detaches answers with them; one from before them refuses the request,
-    /// which leaves the analytics without detaches instead of failing; waiting stays waiting.
-    #[test]
-    fn detaches_are_unknown_on_an_older_server() {
-        let d = vec![FileDetached { detached: Detached { file: "Checkout".into(), components: vec![(NodeId(7), 2)] }, updated: 1 }];
-        assert_eq!(detach_reports(Ok(LibraryReply::Detached(d.clone()))).unwrap(), Some(d));
-        let old = Err(EngineError::Other("the server's message couldn't be read".into()));
-        assert_eq!(detach_reports(old).unwrap(), None);
-        assert!(matches!(detach_reports(Err(EngineError::Waiting)), Err(EngineError::Waiting)));
-    }
 }

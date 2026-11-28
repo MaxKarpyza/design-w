@@ -444,3 +444,12 @@ tool-call → реальное изменение документа через 
 - Удалено ~5.5 тыс. строк; `cargo xtask ci` зелёный.
 - Остатки для следующих шагов: `engine/src/sharing` и команды `collab.*`, `crates/collab`,
   `crates/collab-net`, `crates/plugin`, панель плагинов, control-канал и `invite_compat` в app.
+
+### 2026-11-28 — R18, шаг 3a: движковая коллаборация и крейты удалены
+
+- Удалены `crates/collab`, `crates/collab-net`, весь `engine/src/sharing`; `AgentPresence` вынесен
+  в локальный модуль. Удалены команды `collab.*`, `branch.*`, `online.*`, `team.*`, инвайты,
+  `library.publishToServer/usage/check`, `plugin.directory.*`, live-состояние сессии и prefs.
+- UI: удалены обзор веток, серверный Browse плагинов, server-библиотеки; приглашения и live в app
+  удалены. Локальные версии, комментарии, локальные библиотеки и установленные плагины оставлены.
+- Удалено ~36.7 тыс. строк (200 путей). `cargo xtask ci` и профильные тесты зелёные.

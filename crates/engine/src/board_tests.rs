@@ -8,7 +8,6 @@ use figcraft_geom::Point;
 use serde_json::{Value, json};
 
 use crate::board::{STICKY_TEXT_SIZE, route};
-use crate::collab_live_tests::Room;
 use crate::tools::{PointerEvent, PointerKind, ToolId};
 use crate::{EngineError, Session};
 
@@ -423,30 +422,6 @@ fn the_sticky_and_connector_tools() {
     let c = s.doc().unwrap().nodes().find(|n| matches!(n.board, Some(BoardItem::Connector(_)))).map(|n| n.id).unwrap();
     let k = connector(&s, c);
     assert_eq!((k.from.node(), k.to.node()), (Some(a), Some(b)));
-}
-
-#[test]
-fn boards_sync_in_live_sessions() {
-    let mut s = board();
-    let a = id(&s.execute("board.sticky", &json!({"x": 0, "y": 0, "text": "A"})).unwrap(), "id");
-    let mut room = Room::new(s.doc().unwrap().clone(), 2, 7);
-    assert_eq!(room.s(1).doc().unwrap().kind, FileKind::Board, "joiners get a board");
-    let b = id(&room.s(1).execute("board.sticky", &json!({"x": 400, "y": 0, "text": "B"})).unwrap(), "id");
-    room.settle();
-    let c = id(&room.s(0).execute("board.connector", &json!({"from": a, "to": b})).unwrap(), "id");
-    room.s(1).execute("board.stamp", &json!({"x": 50, "y": 50, "stamp": "star"})).unwrap();
-    room.settle();
-    room.check();
-    // Person 1 moves the sticky person 0 connected: both see the connector follow it.
-    room.s(1).execute("transform.move", &json!({"ids": [b], "dx": 0, "dy": 250})).unwrap();
-    room.s(0).execute("board.setColor", &json!({"ids": [a], "color": "violet"})).unwrap();
-    room.settle();
-    room.check();
-    let doc = room.server.document();
-    let NodeKind::Vector { network } = &doc.node(c).unwrap().kind else { panic!("not a vector") };
-    let end = doc.world_transform(c) * network.vertices.last().unwrap().point();
-    assert_eq!(end, Point::new(396.0, 350.0), "to END_GAP before the moved sticky's facing side");
-    assert_eq!(doc.node(a).unwrap().fills[0].solid_color(), board_color("violet"));
 }
 
 #[test]

@@ -1,6 +1,6 @@
-//! Command-line parsing: files, the control port and invite links.
+//! Command-line parsing: files and the control port.
 
-use crate::args::{Args, file_url_path, is_invite, parse};
+use crate::args::{Args, file_url_path, parse};
 
 fn args(a: &[&str]) -> Vec<String> {
     a.iter().map(ToString::to_string).collect()
@@ -45,19 +45,6 @@ fn unknown_flags_are_refused_never_ignored() {
     let a = parse(&args(&["--control", "1", "--", "--odd.figcraft", "--automation-write-root=x"]));
     assert_eq!(a.files, args(&["--odd.figcraft", "--automation-write-root=x"]));
     assert!(a.unknown.is_empty() && a.write_roots.is_empty());
-}
-
-#[test]
-fn invite_links_join_instead_of_opening() {
-    let link = "design-s://join?host=192.168.1.20:47900&file=abc&token=AbCdEfGhIjKlMnOpQrStUv";
-    let a = parse(&args(&[link]));
-    assert_eq!(a.join.as_deref(), Some(link));
-    assert!(a.files.is_empty(), "a link is never opened as a file");
-    // How browsers and shells pass it: any case, a slash after `join`, alongside files.
-    let a = parse(&args(&["design.figcraft", "DESIGN-S://join/?host=h:1&file=f&token=t"]));
-    assert_eq!(a.files, args(&["design.figcraft"]));
-    assert_eq!(a.join.as_deref(), Some("DESIGN-S://join/?host=h:1&file=f&token=t"));
-    assert!(is_invite("design-s:join") && !is_invite("design-s.svg") && !is_invite("fig") && !is_invite("ü€design-s:"));
 }
 
 #[test]

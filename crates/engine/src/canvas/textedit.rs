@@ -109,7 +109,6 @@ pub fn begin(s: &mut Session, id: NodeId, caret: Option<usize>, created: bool) -
     ds.text_edit = Some(TextEdit { id, caret, anchor, created, editing_session: next_editing_session(), preedit: None });
     ds.selection = vec![id];
     ds.revision += 1;
-    s.live_text_notice(id);
     Ok(())
 }
 
