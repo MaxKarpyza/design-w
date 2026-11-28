@@ -24,6 +24,7 @@
 
 pub mod context;
 pub mod files;
+pub mod hash;
 pub mod history;
 pub mod journal;
 pub mod net;
@@ -39,7 +40,7 @@ pub use files::{FileError, FileRoots, FileTools};
 pub use history::{HistoryRecord, HistoryStore, document_fingerprint};
 pub use journal::{JournalEntry, RunJournal};
 pub use project::{ProjectContext, ProjectError, Section};
-pub use provider::{ChatRequest, ContentPart, Image, Message, Provider, ProviderError, Role, StreamEvent, ToolCall};
+pub use provider::{ChatRequest, Image, Message, Provider, ProviderError, Role, StreamEvent, ToolCall};
 pub use run::{AgentLoop, RunConfig, RunOutcome, StopToken};
 pub use settings::AgentSettings;
 pub use skills::{LoadedSkills, SkillEntry, SkillLibrary};

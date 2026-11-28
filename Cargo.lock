@@ -2552,12 +2552,11 @@ dependencies = [
 name = "figcraft-agent"
 version = "0.18.1"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "figcraft-doc",
  "figcraft-engine",
  "figcraft-format",
- "figcraft-geom",
- "log",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

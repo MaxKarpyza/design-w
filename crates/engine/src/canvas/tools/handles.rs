@@ -1,4 +1,4 @@
-use super::{Affine, BTreeMap, Cursor, Document, Handle, NodeId, NodeKind, Point, ShapeHandle, ShapeHint, roots};
+use super::{Affine, Cursor, Document, Handle, NodeId, NodeKind, Point, ShapeHandle, ShapeHint, roots};
 
 /// The frame whose name label (see [`ToolState::labels`]) is under `p` on `page`: the topmost
 /// one drawn, if it can be selected (still there, on the page, visible and unlocked).
@@ -441,9 +441,6 @@ pub(crate) fn scale_factor(handle: Handle, q: Point, w0: f64, h0: f64, from_cent
 pub(super) fn shape_hint(doc: &Document, id: NodeId, handle: ShapeHandle, zoom: f64) -> Option<ShapeHint> {
     Some(ShapeHint { handle, value: crate::shape_handles::value(doc, id, handle)?, at: crate::shape_handles::handle_at(doc, id, handle, zoom)? })
 }
-
-#[allow(dead_code)]
-fn unused(_: BTreeMap<u8, u8>) {}
 
 /// An end point of a selected open vector within `tol` of page point `p`: (layer, point).
 pub(super) fn selected_end_at(doc: &Document, sel: &[NodeId], p: Point, tol: f64) -> Option<(NodeId, usize)> {

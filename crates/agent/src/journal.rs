@@ -98,14 +98,9 @@ impl RunJournal {
     }
 }
 
-/// A stable fingerprint of the byte-stable prefix (FNV-1a, 64 bit).
+/// A stable fingerprint of the byte-stable prefix.
 pub fn fingerprint(prefix: &str) -> String {
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
-    for byte in prefix.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    format!("{hash:016x}")
+    crate::hash::fnv1a64_hex(prefix.as_bytes())
 }
 
 #[cfg(test)]

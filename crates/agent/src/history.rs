@@ -98,7 +98,7 @@ impl HistoryStore {
     /// cannot escape the folder or collide with a file name.
     pub fn file_for(&self, document: &Path) -> PathBuf {
         let key = canonical_or_original(document);
-        self.dir.join(format!("{:016x}.jsonl", fnv(key.to_string_lossy().as_bytes())))
+        self.dir.join(format!("{}.jsonl", crate::hash::fnv1a64_hex(key.to_string_lossy().as_bytes())))
     }
 
     /// Appends one turn, writing the header line on the first append.
@@ -247,23 +247,11 @@ fn canonical_or_original(path: &Path) -> PathBuf {
 pub fn document_fingerprint(doc: &figcraft_doc::Document) -> String {
     let mut ids: Vec<u64> = doc.ids().map(|id| id.0).collect();
     ids.sort_unstable();
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    let mut bytes = Vec::with_capacity(ids.len() * 8);
     for id in ids {
-        for byte in id.to_le_bytes() {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
+        bytes.extend_from_slice(&id.to_le_bytes());
     }
-    format!("{hash:016x}")
-}
-
-fn fnv(bytes: &[u8]) -> u64 {
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    hash
+    crate::hash::fnv1a64_hex(&bytes)
 }
 
 #[cfg(test)]

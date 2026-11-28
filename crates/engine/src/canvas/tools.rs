@@ -2,8 +2,6 @@
 //! coordinates; tools turn gestures into document edits through interactions (one undo step per
 //! gesture) and publish overlay hints (marquee, guides, size label, cursor) for the canvas.
 
-use std::collections::BTreeMap;
-
 use figcraft_color::{ImageScaleMode, PaintKind};
 use figcraft_doc::geometry::select_target;
 use figcraft_doc::{Document, LayoutMode, Node, NodeId, NodeKind, Sizing, StrokeAlign, StrokeCap, TextAutoResize, TextData, TextPath, VectorNetwork};

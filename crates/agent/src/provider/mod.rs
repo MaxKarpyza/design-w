@@ -65,13 +65,6 @@ pub struct ToolCall {
     pub arguments: String,
 }
 
-/// One part of a user message.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ContentPart {
-    Text(String),
-    Image(Image),
-}
-
 /// A message in the append-only transcript.
 #[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]

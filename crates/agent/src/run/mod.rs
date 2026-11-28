@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use crate::context::{Budget, Calibration, Compactor, DesignState, Transcript, deterministic_summary, estimate_messages, truncate_with_tail};
+use crate::context::{Budget, Calibration, Compactor, Transcript, deterministic_summary, estimate_messages, truncate_with_tail};
 use crate::journal::{JournalEntry, RunJournal, fingerprint};
 use crate::provider::{ChatRequest, EventSink, Message, Provider, ProviderError, StreamEvent, ToolCall, ToolCallAssembler};
 use crate::tools::{ToolEnvelope, ToolGroup, ToolHost, ToolRegistry};
@@ -483,14 +483,10 @@ impl EventSink for Collector {
     }
 }
 
-/// The volatile state the loop injects, for hosts that cannot provide it themselves.
-pub fn render_design_state(state: &DesignState, budget_chars: usize) -> Option<String> {
-    state.render(budget_chars)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::context::DesignState;
     use crate::provider::ChatRequest;
     use crate::tools::{ToolEnvelope, default_registry};
     use serde_json::json;
