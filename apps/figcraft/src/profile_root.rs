@@ -11,7 +11,7 @@ const NIGHTLY_FLATPAK_ID: &str = "s.design.bazarow.nightly";
 /// The Linux wrapper's record of an XDG base it overrode (`FIGCRAFT_STABLE_XDG_CONFIG_HOME`, ...).
 const STABLE_XDG_KEY_PREFIX: &str = "FIGCRAFT_STABLE_";
 /// What a portable copy holds beside its marker.
-const PORTABLE_EXES: [&str; 3] = ["figcraft.exe", "figcraft", "FigCraft.app"];
+const PORTABLE_EXES: [&str; 3] = ["figcraft.exe", "figcraft", "DESIGN-S.app"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Platform {
@@ -107,14 +107,14 @@ fn forbidden_roots(platform: Platform, env: &impl Fn(&str) -> Option<OsString>, 
         Platform::Windows => {
             let mut roots = ["APPDATA", "LOCALAPPDATA"]
                 .into_iter()
-                .map(|key| required_base(env, key).map(|p| p.join("FigCraft")))
+                .map(|key| required_base(env, key).map(|p| p.join("DESIGN-S")))
                 .collect::<Result<Vec<_>, _>>()?;
             // The MSI's per-user folder (figcraft.wxs installs under ArtCraft). A custom install
             // folder is not known here; the executable's own folder is fenced below.
-            roots.push(required_base(env, "LOCALAPPDATA")?.join("Programs").join("ArtCraft").join("FigCraft"));
+            roots.push(required_base(env, "LOCALAPPDATA")?.join("Programs").join("ArtCraft").join("DESIGN-S"));
             for key in ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"] {
                 if let Some(base) = env(key).filter(|v| !v.is_empty()) {
-                    roots.push(absolute(PathBuf::from(base), key)?.join("ArtCraft").join("FigCraft"));
+                    roots.push(absolute(PathBuf::from(base), key)?.join("ArtCraft").join("DESIGN-S"));
                 }
             }
             roots
@@ -135,7 +135,7 @@ fn forbidden_roots(platform: Platform, env: &impl Fn(&str) -> Option<OsString>, 
                     bases.push(absolute(PathBuf::from(value), &stable_key)?);
                 }
                 for base in bases {
-                    roots.push(base.join("FigCraft"));
+                    roots.push(base.join("DESIGN-S"));
                     roots.push(base.join("figcraft"));
                 }
             }
@@ -148,13 +148,13 @@ fn forbidden_roots(platform: Platform, env: &impl Fn(&str) -> Option<OsString>, 
             let home = required_base(env, "HOME")?;
             let library = home.join("Library");
             vec![
-                library.join("Application Support/FigCraft"),
-                library.join("Caches/FigCraft"),
-                library.join("Preferences/FigCraft"),
+                library.join("Application Support/DESIGN-S"),
+                library.join("Caches/DESIGN-S"),
+                library.join("Preferences/DESIGN-S"),
                 library.join("Preferences/s.design.bazarow.plist"),
                 library.join("Saved Application State/s.design.bazarow.savedState"),
-                home.join("Applications/FigCraft.app"),
-                PathBuf::from("/Applications/FigCraft.app"),
+                home.join("Applications/DESIGN-S.app"),
+                PathBuf::from("/Applications/DESIGN-S.app"),
             ]
         }
     };
@@ -257,7 +257,7 @@ fn validate_for(
     }
     let chosen = canonical_future(root)?;
     if is_portable_layout(root) || is_portable_layout(&chosen) {
-        return Err("the nightly root must not use a portable FigCraft installation or its config folder".into());
+        return Err("the nightly root must not use a portable DESIGN-S installation or its config folder".into());
     }
     let exe = absolute(exe.ok_or("cannot establish the installation boundary")?.to_path_buf(), "the executable")?;
     let forbidden = forbidden_roots(platform, &env, &exe)?;
@@ -392,7 +392,7 @@ mod tests {
     #[test]
     fn recovery_aliases_cannot_redirect_to_stable_missing_or_profile_root_data() {
         let fixture = Fixture::new();
-        let stable = fixture.home().join(".config/FigCraft/Recovery");
+        let stable = fixture.home().join(".config/DESIGN-S/Recovery");
         std::fs::create_dir_all(&stable).unwrap();
         std::fs::write(stable.join("stable-autosave"), b"stable recovery bytes").unwrap();
         for (index, target) in [stable.clone(), fixture.root.join("missing recovery target")].into_iter().enumerate() {
@@ -438,9 +438,9 @@ mod tests {
         // Each platform fences the folder its own stable build resolves (`services::platform_dir`):
         // `%APPDATA%` on Windows, `~/.config` on Linux and Application Support on macOS.
         let stable_folders = [
-            (Platform::Windows, fixture.root.join("roaming/FigCraft")),
-            (Platform::Linux, fixture.home().join(".config/FigCraft")),
-            (Platform::Mac, fixture.home().join("Library/Application Support/FigCraft")),
+            (Platform::Windows, fixture.root.join("roaming/DESIGN-S")),
+            (Platform::Linux, fixture.home().join(".config/DESIGN-S")),
+            (Platform::Mac, fixture.home().join("Library/Application Support/DESIGN-S")),
         ];
         for (platform, stable) in stable_folders {
             std::fs::create_dir_all(&stable).unwrap();
@@ -482,7 +482,7 @@ mod tests {
             fixture.env.insert(key.into(), fixture.root.join(key).into_os_string());
         }
         for key in ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"] {
-            for name in ["FigCraft", "figcraft"] {
+            for name in ["DESIGN-S", "figcraft"] {
                 let stable = PathBuf::from(fixture.get(key).unwrap()).join(name);
                 std::fs::create_dir_all(&stable).unwrap();
                 std::fs::write(stable.join("stable-sentinel"), b"stable bytes").unwrap();
@@ -501,14 +501,14 @@ mod tests {
     #[test]
     fn mac_fences_only_app_library_subtrees_and_the_entire_bundle() {
         let mut fixture = Fixture::new();
-        fixture.exe = fixture.root.join("install/FigCraft Nightly.app/Contents/MacOS/FigCraft");
+        fixture.exe = fixture.root.join("install/DESIGN-S Nightly.app/Contents/MacOS/DESIGN-S");
         std::fs::create_dir_all(fixture.exe.parent().unwrap()).unwrap();
         std::fs::write(&fixture.exe, b"fixture executable, never run").unwrap();
         let library = fixture.home().join("Library");
         for suffix in [
-            "Application Support/FigCraft",
-            "Caches/FigCraft",
-            "Preferences/FigCraft",
+            "Application Support/DESIGN-S",
+            "Caches/DESIGN-S",
+            "Preferences/DESIGN-S",
             "Preferences/s.design.bazarow.plist",
             "Saved Application State/s.design.bazarow.savedState",
         ] {
@@ -527,7 +527,7 @@ mod tests {
     fn windows_roaming_local_and_install_fences_remain_active() {
         let fixture = Fixture::new();
         for key in ["APPDATA", "LOCALAPPDATA"] {
-            let stable = PathBuf::from(fixture.get(key).unwrap()).join("FigCraft");
+            let stable = PathBuf::from(fixture.get(key).unwrap()).join("DESIGN-S");
             assert!(fixture.check(Platform::Windows, &stable.join("nightly")).unwrap_err().contains("overlap"));
             assert!(!stable.exists());
         }
@@ -539,17 +539,17 @@ mod tests {
     fn windows_default_msi_install_folders_are_fenced() {
         let mut fixture = Fixture::new();
         let local = PathBuf::from(fixture.get("LOCALAPPDATA").unwrap());
-        let per_user = local.join("Programs").join("ArtCraft").join("FigCraft");
+        let per_user = local.join("Programs").join("ArtCraft").join("DESIGN-S");
         assert!(fixture.check(Platform::Windows, &per_user.join("nightly")).unwrap_err().contains("overlap"));
         for key in ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"] {
             let base = fixture.root.join(format!("machine {key}"));
             fixture.env.insert(key.into(), base.clone().into_os_string());
-            let machine = base.join("ArtCraft").join("FigCraft");
+            let machine = base.join("ArtCraft").join("DESIGN-S");
             assert!(fixture.check(Platform::Windows, &machine.join("nightly")).unwrap_err().contains("overlap"));
             assert!(!machine.exists());
         }
         let sibling = local.join("Programs").join("ArtCraft").join("ArtCraftLauncher").join("nightly").join("figcraft");
-        assert!(fixture.check(Platform::Windows, &sibling).is_ok(), "the Launcher's own Programs sibling is not FigCraft's install");
+        assert!(fixture.check(Platform::Windows, &sibling).is_ok(), "the Launcher's own Programs sibling is not DESIGN-S's install");
     }
 
     #[test]
@@ -574,7 +574,7 @@ mod tests {
             fixture.env.insert(key.into(), base.join("figcraft-nightly").into_os_string());
             fixture.env.insert(format!("{STABLE_XDG_KEY_PREFIX}{key}"), base.clone().into_os_string());
         }
-        let stable = config_base.join("FigCraft");
+        let stable = config_base.join("DESIGN-S");
         std::fs::create_dir_all(&stable).unwrap();
         std::fs::write(stable.join("state.json"), b"stable settings").unwrap();
         let profile = data_base.join("figcraft-nightly/profile");
@@ -613,7 +613,7 @@ mod tests {
     #[test]
     fn any_profile_entry_alias_must_stay_inside_the_profile() {
         let fixture = Fixture::new();
-        let stable = fixture.home().join(".config/FigCraft/Plugins");
+        let stable = fixture.home().join(".config/DESIGN-S/Plugins");
         std::fs::create_dir_all(&stable).unwrap();
         std::fs::write(stable.join("stable-plugin"), b"stable plugin bytes").unwrap();
         for name in ["Plugins", "logs", "state.json"] {
@@ -684,7 +684,7 @@ mod tests {
         );
         assert!(result.unwrap_err().contains("not writable"));
         assert_eq!(calls.get(), 1);
-        assert!(!fixture.home().join(".config/FigCraft").exists());
+        assert!(!fixture.home().join(".config/DESIGN-S").exists());
     }
 
     #[cfg(unix)]
@@ -692,7 +692,7 @@ mod tests {
     fn symlink_and_dangling_aliases_cannot_create_or_modify_stable_data() {
         use std::os::unix::fs::symlink;
         let fixture = Fixture::new();
-        let stable = fixture.home().join(".config/FigCraft");
+        let stable = fixture.home().join(".config/DESIGN-S");
         std::fs::create_dir_all(&stable).unwrap();
         std::fs::write(stable.join("sentinel"), b"untouched").unwrap();
         let alias = fixture.home().join("alias");

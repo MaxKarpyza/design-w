@@ -324,11 +324,11 @@ where
     match dispatch(cli, &mut io) {
         Ok(code) => code,
         Err(e @ CliError::Usage(_)) => {
-            errln!(io, "error: {}\n\nFor more information, try '--help'.", files::plain(&e.to_string()));
+            errln!(io, "error: {}\n\nFor more information, try '--help'.", files::plain(&e.to_string()).replace("FigCraft", "DESIGN-S"));
             2
         }
         Err(e @ CliError::Failed(_)) => {
-            errln!(io, "error: {}", files::plain(&e.to_string()));
+            errln!(io, "error: {}", files::plain(&e.to_string()).replace("FigCraft", "DESIGN-S"));
             1
         }
     }

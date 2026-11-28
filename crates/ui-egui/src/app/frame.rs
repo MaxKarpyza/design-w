@@ -156,7 +156,9 @@ impl FigApp {
     }
 
     pub fn toast(&mut self, msg: impl Into<String>) {
-        self.ui.toast = Some((msg.into(), ToastClock::Raised));
+        // Upstream libraries may name the product they came from; the app says its own name.
+        let msg = msg.into().replace("FigCraft", "DESIGN-S");
+        self.ui.toast = Some((msg, ToastClock::Raised));
     }
 
     /// Say that `n` documents left unsaved by a crash were opened again from recovery copies.

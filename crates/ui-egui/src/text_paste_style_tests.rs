@@ -74,7 +74,7 @@ fn text_copied_elsewhere_pastes_in_the_style_at_the_caret() {
     u.frame(vec![Event::Paste("From a browser".into())]);
     let t = text(&u, target);
     assert_eq!(t.characters, "TargetFrom a browser");
-    assert!(t.runs.is_empty(), "nothing FigCraft copied: plain text");
+    assert!(t.runs.is_empty(), "nothing DESIGN-S copied: plain text");
 }
 
 fn painted(s: &mut Session, id: NodeId, hex: &str) {

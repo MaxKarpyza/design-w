@@ -467,9 +467,9 @@ fn main() -> eframe::Result {
     let nightly_notice = Arc::new(std::sync::atomic::AtomicBool::new(false));
     if previous_unclean || health_warning {
         let message = if previous_unclean {
-            "The previous FigCraft Nightly session did not finish normally. You can report a problem from About. No diagnostics have been sent."
+            "The previous DESIGN-S Nightly session did not finish normally. You can report a problem from About. No diagnostics have been sent."
         } else {
-            "FigCraft Nightly could not record its session health in its private profile. You can still edit, but detecting an abnormal exit is unavailable."
+            "DESIGN-S Nightly could not record its session health in its private profile. You can still edit, but detecting an abnormal exit is unavailable."
         };
         with_app(|fig| fig.toast(message));
     }

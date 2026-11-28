@@ -152,7 +152,7 @@ fn command_error(id: &str, message: &str) -> ToolEnvelope {
         "not_allowed" => "the document or preview refuses this command right now; report it instead of forcing it",
         _ => "read the document state and adjust the call instead of retrying unchanged",
     };
-    ToolEnvelope::err(code, format!("{id}: {message}")).with_hint(hint)
+    ToolEnvelope::err(code, format!("{id}: {message}").replace("FigCraft", "DESIGN-S")).with_hint(hint)
 }
 
 fn id_of(value: &Value) -> Option<NodeId> {

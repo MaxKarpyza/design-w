@@ -142,14 +142,19 @@ fn import_with_image_limit(bytes: &[u8], name: &str, image_limit: u64) -> Result
 }
 
 fn corrupt(msg: impl Into<String>) -> FormatError {
-    FormatError::Corrupt(format!(".fig file: {}", msg.into()))
+    FormatError::Corrupt(branded(format!(".fig file: {}", msg.into())))
+}
+
+/// The `.fig` library names the upstream product in its messages; this app's name is its own.
+fn branded(text: String) -> String {
+    text.replace("FigCraft", "DESIGN-S")
 }
 
 /// A `.fig` read or write failure as the app reports it (`Corrupt` already says `.fig file:`).
 pub(crate) fn fig_err(e: craft_fig::Error) -> FormatError {
     match e {
-        craft_fig::Error::Corrupt(_) => FormatError::Corrupt(e.to_string()),
-        craft_fig::Error::TooLarge | craft_fig::Error::Io(_) => FormatError::Io(e.to_string()),
+        craft_fig::Error::Corrupt(_) => FormatError::Corrupt(branded(e.to_string())),
+        craft_fig::Error::TooLarge | craft_fig::Error::Io(_) => FormatError::Io(branded(e.to_string())),
     }
 }
 

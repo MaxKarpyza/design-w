@@ -5,13 +5,15 @@
 //! below this crate knows about egui, so the frontend can be replaced.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-/// FigCraft as craft-update knows it, with its 128 px icon and accent colour: the update
-/// prompt shows both, and an AppImage's menu entry gets the icon.
+/// DESIGN-S as craft-update knows it: updates are looked for in our own repository, never in
+/// FigCraft's, and the prompt shows our icon and accent.
 #[cfg(not(target_arch = "wasm32"))]
 pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/s.design.bazarow.png")),
     accent: Some([0x02, 0xda, 0x96]),
-    ..craft_update::suite::FIGCRAFT
+    developer: "Bazarow",
+    bundle_id_override: Some("s.design.bazarow"),
+    ..craft_update::app::App::new("design-s", "DESIGN-S", "Interface design and prototyping", "mibazarow/design-s")
 };
 
 pub mod a11y;
