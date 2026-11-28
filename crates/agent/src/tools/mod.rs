@@ -270,16 +270,30 @@ pub fn default_catalog() -> Vec<ToolSpec> {
             description: "One node by id, with its properties.",
             group: Core,
             read_only: true,
-            parameters: object(json!({"id": id("Node id.")})),
+            parameters: object(json!({
+                "id": id("Node id."),
+                "depth": integer("How many levels of children to include, default 1."),
+                "fields": {"type": "array", "items": {"type": "string"}, "description": "Exact node keys to include."}
+            })),
         },
         ToolSpec {
             name: "create_node",
-            description: "Create a node (frame, text, rectangle, ellipse, …).",
+            description: "Create a node (frame, text, rectangle, ellipse, …). Coordinates and size go at the top level; everything else can go in props.",
             group: Core,
             read_only: false,
-            parameters: object(
-                json!({"type": string("Node type."), "parent": id("Parent node id; the page when omitted."), "props": {"type": "object", "description": "Initial properties."}}),
-            ),
+            parameters: object(json!({
+                "type": string("Node type: frame, text, rectangle, ellipse, line, vector, image, component, instance, group…"),
+                "x": {"type": "number", "description": "Left edge in page coordinates."},
+                "y": {"type": "number", "description": "Top edge in page coordinates."},
+                "width": {"type": "number", "description": "Width."},
+                "height": {"type": "number", "description": "Height."},
+                "parent": id("Parent node id; the page when omitted."),
+                "index": integer("Position among the parent's children."),
+                "name": string("Layer name."),
+                "text": string("Characters, for a text layer."),
+                "select": {"type": "boolean", "description": "Select the new layer (default true)."},
+                "props": {"type": "object", "description": "Other properties: fills, strokes, corner radius, font, alignment, …"}
+            })),
         },
         ToolSpec {
             name: "set_properties",
@@ -369,7 +383,7 @@ pub fn default_catalog() -> Vec<ToolSpec> {
         // document
         ToolSpec {
             name: "export",
-            description: "Write a PNG, JPG, SVG, PDF, WebP, XML or .fig copy of the page, selection or a frame to a file. Exports write outside the document, so confirm: true is required after asking the user (R14).",
+            description: "Write a PNG, JPG, SVG, PDF, WebP, XML or .fig copy of the page, selection or a frame to a file. Without a path the file is written next to the document under its name. Exports write outside the document, so confirm: true is required after asking the user (R14).",
             group: Document,
             read_only: false,
             parameters: object(json!({

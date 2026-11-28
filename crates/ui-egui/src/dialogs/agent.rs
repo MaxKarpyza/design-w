@@ -79,7 +79,7 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
         state.loaded = true;
     }
     let mut open = true;
-    super::window("Agent (test)", ctx).open(&mut open).show(ctx, |ui| {
+    super::window(tr("Agent provider"), ctx).open(&mut open).show(ctx, |ui| {
         ui.set_width(480.0);
         ui.label(RichText::new("Provider (OpenAI-compatible)").strong());
         ui.horizontal(|ui| {

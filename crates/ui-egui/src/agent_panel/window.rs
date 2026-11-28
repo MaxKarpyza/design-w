@@ -172,6 +172,9 @@ pub(super) fn window_content(app: &mut FigApp, ui: &mut egui::Ui) -> WindowActio
     }
     ui.scope(|ui| {
         a11y::container(ui, egui::accesskit::Role::Region, tr("Conversation"));
+        if rt.lines.is_empty() {
+            ui.label(RichText::new(tr("Ask for a design task. Edits go through the same commands as the menus and can be undone.")).small().weak());
+        }
         egui::ScrollArea::vertical().stick_to_bottom(true).max_height(ui.available_height().max(80.0)).show(ui, |ui| {
             for line in &rt.lines {
                 let shown: String = line.text.chars().take(4_000).collect();

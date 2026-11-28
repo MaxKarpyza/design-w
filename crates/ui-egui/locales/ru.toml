@@ -1832,6 +1832,8 @@ name = "Русский"
 "input" = "вход"
 "output" = "выход"
 "Optional: shows the turn's cost and enables the budget stop." = "Необязательно: показывает стоимость хода и включает остановку по бюджету."
+"Agent provider" = "Провайдер агента"
+"Ask for a design task. Edits go through the same commands as the menus and can be undone." = "Попросите дизайн-задачу. Правки идут через те же команды, что и в меню, и их можно отменить."
 
 [commands]
 "align.bottom" = "Выровнять по нижнему краю"
