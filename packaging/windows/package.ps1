@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Build, sign and package DESIGN-S for Windows.
+  Build, sign and package DESIGN-W for Windows.
 
 .DESCRIPTION
   Produces, in $env:DIST (default: dist/release):
@@ -66,7 +66,7 @@ if (-not $Nightly) {
 $HasCli = Test-Path (Join-Path $Root 'apps\design-w-cli\Cargo.toml')
 $Bins = @('design-w'); if ($HasCli) { $Bins += 'design-w-cli' }
 
-Write-Output "DESIGN-S $Version for Windows $Arch ($Target): $($Bins -join ', ')"
+Write-Output "DESIGN-W $Version for Windows $Arch ($Target): $($Bins -join ', ')"
 
 if ($Nightly) {
   & (Join-Path $PSScriptRoot 'nightly.ps1') -Arch $Arch -Version $Version -Target $Target -TargetDir $TargetDir -Dist $Dist -SkipBuild:$SkipBuild -BuildOnly:$BuildOnly
@@ -107,7 +107,7 @@ foreach ($check in $checks) {
   if ($h.Subsystem -ne $check[1]) { throw "$($check[0]) has PE subsystem $($h.Subsystem), expected $($check[1])" }
   Write-Output "ok $($check[0]): $Arch, PE subsystem $($h.Subsystem)"
 }
-if ((Get-Item -LiteralPath (Join-Path $Bin 'design-w.exe')).VersionInfo.ProductName -eq 'DESIGN-S Nightly') {
+if ((Get-Item -LiteralPath (Join-Path $Bin 'design-w.exe')).VersionInfo.ProductName -eq 'DESIGN-W Nightly') {
   throw 'a nightly executable cannot be packaged as stable'
 }
 $Stage = Join-Path $TargetDir "windows-package\$Arch"
@@ -135,7 +135,7 @@ if ($env:CRAFT_FONTS_DIR) {
 # ---- end font notices for the MSI --------------------------------------------------------------
 
 # ---- MSI ---------------------------------------------------------------------------------------
-# The setup wizard's art, drawn here from the app icon so the MSI shows DESIGN-S rather than
+# The setup wizard's art, drawn here from the app icon so the MSI shows DESIGN-W rather than
 # WiX's stock bitmaps: a 493x58 banner across the top of the inner pages (the page title is drawn
 # over its left side, so that stays white) and a 493x312 backdrop for the Welcome and Finish pages
 # (their text sits on the right; the left 164 px are ours). Both must be 24-bit BMPs.
@@ -210,8 +210,8 @@ if ($env:CRAFT_FONTS_DIR) {
   }
 }
 # A `portable` file next to design-w.exe keeps its settings and recovery copies in
-# config\ beside it instead of %APPDATA%\DESIGN-S (#1320). The first start copies the
-# preferences an installed DESIGN-S kept there, if any.
+# config\ beside it instead of %APPDATA%\DESIGN-W (#1320). The first start copies the
+# preferences an installed DESIGN-W kept there, if any.
 New-Item -ItemType File -Force -Path (Join-Path $Portable 'portable') | Out-Null
 $Zip = Join-Path $Dist "design-w-$Version-windows-$Arch-portable.zip"
 Remove-Item -Force $Zip -ErrorAction SilentlyContinue

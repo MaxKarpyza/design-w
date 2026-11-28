@@ -3,12 +3,12 @@
   <?ifndef HasCraftFontLicences ?>
   <?define HasCraftFontLicences=0 ?>
   <?endif?>
-  <Package Name="DESIGN-S" Manufacturer="Bazarow" Version="$(var.Version)" UpgradeCode="DFDDE99B-0934-4DA0-89B9-A10C64F4E75B" Scope="perUserOrMachine" Compressed="yes" Language="1033">
-    <SummaryInformation Description="DESIGN-S interface design and prototyping tool" Manufacturer="Bazarow" />
+  <Package Name="DESIGN-W" Manufacturer="MaxKarpyza" Version="$(var.Version)" UpgradeCode="1EBB5DD4-7B57-4E54-A43A-489A8880B8B7" Scope="perUserOrMachine" Compressed="yes" Language="1033">
+    <SummaryInformation Description="DESIGN-W interface design and prototyping tool" Manufacturer="MaxKarpyza" />
     <?include $(sys.SOURCEFILEDIR)install-policy.wxi?>
     <!-- Same-version upgrades let successive pre-releases of one X.Y.Z replace each other
          (MSI versions are numeric, so 1.2.3-rc.1 and 1.2.3-rc.2 are both 1.2.3). -->
-    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of DESIGN-S is already installed." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of DESIGN-W is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <!-- MSI caches this icon using its Id as the filename. Advertised shortcuts to an
@@ -21,14 +21,14 @@
 
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="CraftSuiteFolder" Name="ArtCraft">
-        <Directory Id="INSTALLFOLDER" Name="DESIGN-S" />
+        <Directory Id="INSTALLFOLDER" Name="DESIGN-W" />
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
 
     <!-- An upgrade installs where the user put the previous version (written by DesignWApp). -->
 
-    <Feature Id="Main" Title="DESIGN-S" Level="1">
+    <Feature Id="Main" Title="DESIGN-W" Level="1">
       <?if $(var.HasCraftFontLicences) = 1 ?>
       <ComponentGroupRef Id="CraftFontLicences" />
       <?endif?>
@@ -52,8 +52,8 @@
     <Property Id="DesignWVersion" Value="$(var.DisplayVersion)" />
 
     <!-- Finish page: say where to find the app, and offer to start it (ticked by default). -->
-    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="DESIGN-S $(var.DisplayVersion) is installed. You can start it any time from the Start menu." />
-    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch DESIGN-S" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="DESIGN-W $(var.DisplayVersion) is installed. You can start it any time from the Start menu." />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch DESIGN-W" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
     <Property Id="WixShellExecTarget" Value="[#DesignWExe]" />
     <!-- Runs in the wizard's own (unelevated) process, so the app starts as the user, not as admin. -->
@@ -70,12 +70,12 @@
       <Component Id="DesignWApp" Guid="238228C3-4C1D-4B33-8C5D-C31B65BC2DA4">
         <File Id="DesignWNotice" Source="$(var.BinDir)\NOTICE" KeyPath="no" />
         <File Id="DesignWExe" Source="$(var.BinDir)\design-w.exe" KeyPath="yes">
-          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="DESIGN-S" Description="DESIGN-S interface design and prototyping" WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="DesignWIcon.exe" IconIndex="0" />
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="DESIGN-W" Description="DESIGN-W interface design and prototyping" WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="DesignWIcon.exe" IconIndex="0" />
         </File>
 
         <!-- .designw: the app's own format, which it opens by default. .figcraft is the
              pre-rename extension: legacy documents still open (and save) as native files. -->
-        <ProgId Id="DesignW.Document" Description="DESIGN-S Document" Icon="DesignWExe" IconIndex="0">
+        <ProgId Id="DesignW.Document" Description="DESIGN-W Document" Icon="DesignWExe" IconIndex="0">
           <Extension Id="designw" ContentType="application/x-designw">
             <Verb Id="open" Command="Open" TargetFile="DesignWExe" Argument="&quot;%1&quot;" />
           </Extension>
@@ -96,7 +96,7 @@
         <RegistryValue Root="HKMU" Key="Software\Classes\.sketch\OpenWithProgids" Name="DesignW.Sketch" Value="" Type="string" />
 
         <!-- "Open with" app list and the Run dialog (Win+R "design-w"). -->
-        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\design-w.exe" Name="FriendlyAppName" Value="DESIGN-S" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\design-w.exe" Name="FriendlyAppName" Value="DESIGN-W" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\design-w.exe\shell\open\command" Value="&quot;[#DesignWExe]&quot; &quot;%1&quot;" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\design-w.exe\SupportedTypes" Name=".designw" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\design-w.exe\SupportedTypes" Name=".figcraft" Value="" Type="string" />
@@ -106,7 +106,7 @@
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\design-w.exe\SupportedTypes" Name=".jpeg" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\design-w.exe\SupportedTypes" Name=".sketch" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\design-w.exe" Value="[#DesignWExe]" Type="string" />
-        <RegistryValue Root="HKMU" Key="Software\DESIGN-S" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\DESIGN-W" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
       </Component>
 
 <?if $(var.HasCli) = 1 ?>

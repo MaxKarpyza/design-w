@@ -1,7 +1,7 @@
 {
   "id": "design-w",
-  "name": "DESIGN-S",
-  "upgradeCode": "DFDDE99B-0934-4DA0-89B9-A10C64F4E75B",
+  "name": "DESIGN-W",
+  "upgradeCode": "1EBB5DD4-7B57-4E54-A43A-489A8880B8B7",
   "sources": [
     "design-w.wxs"
   ],
@@ -65,7 +65,7 @@
       "-1",
       "Software\\Classes\\Applications\\design-w.exe",
       "FriendlyAppName",
-      "DESIGN-S"
+      "DESIGN-W"
     ],
     [
       "-1",
@@ -123,7 +123,7 @@
     ],
     [
       "-1",
-      "Software\\DESIGN-S",
+      "Software\\DESIGN-W",
       "InstallDir",
       "[INSTALLFOLDER]"
     ]
