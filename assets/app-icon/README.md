@@ -1,39 +1,35 @@
 # DESIGN-W app icon
 
-The product icon: a white engraved **S** on a deep green field, with a coral dot at its left.
-Supplied by the owner as `design-w-1024.png` (1024×1024).
+The product icon: a white gradient **W** on a deep green field, with a coral dot at the end
+of the last stroke. The palette is inherited from the owner's earlier DESIGN-S icon; the
+letter changes with the product. Master source: `design-w.svg` (512-unit viewBox).
 
 ## Palette
 
 | Colour | Hex | Used for |
 |---|---|---|
-| Field | `#1a6b00` (sampled) | full-bleed background |
-| Paper | `#ffffff` | the letter |
-| Accent | `#f2606a` (sampled) | the dot |
-
-The source is RGB (no alpha); the renders add an alpha channel so the macOS grid has a
-transparent margin.
+| Field | `#1a6b00` | full-bleed background |
+| Letter | `#ffffff` → `#dfe9d8` | the W, vertical gradient stroke |
+| Accent | `#f2606a` | the dot |
 
 ## Geometry
 
-Full-bleed 1024-unit square, no rounded corners of its own: the macOS renders pad it onto
-Apple's 824/1024 grid; Windows and Linux use the tile edge to edge.
+Full-bleed 512-unit square, no rounded corners of its own: the Windows tile uses the edge.
+The W is a round-capped polyline through (106,148), (196,372), (256,220), (316,372), (406,148)
+with a 54-unit stroke; the dot is a 28-unit-radius circle at (406,148).
 
 ## Files
 
-- `design-w-1024.png`: the owner's source, unchanged.
-- `design-w-<size>.png` (16–1024): macOS-grid renders (824/1024, transparent margin).
-- `design-w.icns`: macOS bundle icon.
-- `design-w.ico`: Windows icon, 16–256 px, embedded in the `.exe` by `apps/design-w/build.rs`.
+- `design-w.svg`: the master.
+- `design-w-<size>.png` (16–1024): renders of the master.
+- `design-w.ico`: Windows icon, 16–256 px (PNG-compressed entries), embedded in the `.exe`
+  by `apps/design-w/build.rs` and used by the MSI.
 
-The inherited FigCraft chameleon (`figcraft.svg`, `figcraft-*.png`, `figcraft.ico` and the
-nightly frames) was removed together with the rename to DESIGN-W; its licence record stays in
-`LICENSE.txt` and `ATTRIBUTION.md`.
+The inherited FigCraft chameleon and the owner's engraved-S PNG source were removed with the
+DESIGN-W rename; their licence records stay in `LICENSE.txt` and `ATTRIBUTION.md`.
 
 ## Regenerate
 
-From `design-w-1024.png`, the macOS frames are
-`magick design-w-1024.png -alpha set -background none -gravity center -resize 824x824 -extent 1024x1024`,
-then each size is a `magick -resize` of that; `design-w.icns` comes from `iconutil` over an
-iconset built from those PNGs, and `design-w.ico` from
-`magick -define icon:auto-resize=256,128,64,48,32,16`.
+Rasterize the master with `resvg` (`cargo install resvg --locked`):
+`resvg design-w.svg design-w-<size>.png --width <size> --height <size>` for each size,
+then build `design-w.ico` from the PNG entries 16–256 (PNG-compressed ICO directory).
