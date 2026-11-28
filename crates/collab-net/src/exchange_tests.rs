@@ -333,7 +333,7 @@ fn background_requests_ask_about_hosting_and_sharing() {
     let create = Admin::CreateLink { file: FILE.into(), access: Access::View, label: String::new() };
     let (reply, _) = background(req(Some(create)), &[hosting(), admin(AdminReply::Link(new_link("v2", Access::View, TOKEN)))]);
     assert!(
-        matches!(reply, NetReply::Hosting(Ok((_, Some(AdminReply::Link(l))))) if l.token.starts_with("figcraft://join?") && l.token.contains(TOKEN))
+        matches!(reply, NetReply::Hosting(Ok((_, Some(AdminReply::Link(l))))) if l.token.starts_with("design-s://join?") && l.token.contains(TOKEN))
     );
     // Stopping a share revokes its links, with the key when the address carries it.
     let stop =
@@ -359,7 +359,7 @@ fn directory(r: PluginReply) -> ServerMsg {
 }
 
 fn link() -> String {
-    format!("figcraft://join?host=127.0.0.1:47910&file={FILE}&token={TOKEN}")
+    format!("design-s://join?host=127.0.0.1:47910&file={FILE}&token={TOKEN}")
 }
 
 /// The browser opens a team library, asks, and takes the answer; failures come back as answers.

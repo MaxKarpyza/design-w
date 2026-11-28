@@ -104,7 +104,7 @@ fn dev_mode_pastes_only_a_comments_link() {
     app.ui.right_tab = crate::RightTab::Inspect;
     crate::menus::paste(&mut app, None, None);
     assert_eq!(layers(&app), 0, "text doesn't paste into the design in Dev Mode");
-    app.services = Box::new(TextClip(format!("figcraft://comment/{c}")));
+    app.services = Box::new(TextClip(format!("design-s://comment/{c}")));
     crate::menus::paste(&mut app, None, None);
     assert_eq!(app.ui.comments.open, Some(c), "the link opens its thread");
 }

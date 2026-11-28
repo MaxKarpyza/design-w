@@ -109,7 +109,7 @@ pub struct SessionInfo {
     /// The shared file's name and pages (the host's).
     pub file_name: String,
     pub pages: Vec<PageInfo>,
-    /// The invite link (`figcraft://join?host=…&file=…&token=…`) and the same as a plain
+    /// The invite link (`design-s://join?host=…&file=…&token=…`) and the same as a plain
     /// WebSocket URL. Both carry the session's secret token: share them only with people you
     /// invite.
     pub link: String,
@@ -260,7 +260,7 @@ pub fn join_target(server: &str, typed: &str) -> std::result::Result<String, Str
     match code::parse(typed)? {
         Code::Local(local) => Ok(local.link()),
         Code::Online(_) if server.trim().is_empty() => Err(format!("that is an online join code, and {ONLINE_OFF}")),
-        Code::Online(code) => Ok(format!("figcraft://join?server={}&code={code}", server.trim())),
+        Code::Online(code) => Ok(format!("design-s://join?server={}&code={code}", server.trim())),
     }
 }
 

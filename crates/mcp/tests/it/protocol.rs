@@ -28,7 +28,7 @@ fn initialize_negotiates_versions() {
                 && ins.contains("screenshot")
                 && ins.contains("comment.list")
                 && ins.contains("wait_for_changes")
-                && ins.contains("figcraft://comments")
+                && ins.contains("design-s://comments")
         );
         assert!(!s.is_initialized());
         assert!(s.handle_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
@@ -182,33 +182,33 @@ fn resources_and_templates() {
     let mut c = Client::new();
     let list = c.rpc("resources/list", json!({}));
     let uris: Vec<&str> = list["result"]["resources"].as_array().unwrap().iter().map(|r| r["uri"].as_str().unwrap()).collect();
-    assert!(uris.contains(&"figcraft://document") && uris.contains(&"figcraft://comments"));
+    assert!(uris.contains(&"design-s://document") && uris.contains(&"design-s://comments"));
     let t = c.rpc("resources/templates/list", json!({}));
     let tpl: Vec<&str> = t["result"]["resourceTemplates"].as_array().unwrap().iter().map(|r| r["uriTemplate"].as_str().unwrap()).collect();
-    assert_eq!(tpl, ["figcraft://node/{id}", "figcraft://command/{id}"]);
+    assert_eq!(tpl, ["design-s://node/{id}", "design-s://command/{id}"]);
 
     let id = c.create(json!({"type": "frame", "name": "Hero", "width": 200, "height": 100}));
-    let r = c.rpc("resources/read", json!({"uri": "figcraft://document"}));
+    let r = c.rpc("resources/read", json!({"uri": "design-s://document"}));
     let doc: Value = serde_json::from_str(r["result"]["contents"][0]["text"].as_str().unwrap()).unwrap();
     assert!(doc["pages"].is_array());
-    let r = c.rpc("resources/read", json!({"uri": format!("figcraft://node/{id}")}));
+    let r = c.rpc("resources/read", json!({"uri": format!("design-s://node/{id}")}));
     let n: Value = serde_json::from_str(r["result"]["contents"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(n["name"], "Hero");
-    let r = c.rpc("resources/read", json!({"uri": "figcraft://command/layout.add"}));
+    let r = c.rpc("resources/read", json!({"uri": "design-s://command/layout.add"}));
     assert!(r["result"]["contents"][0]["text"].as_str().unwrap().contains("Add auto layout"));
     // Open comments are a resource; resolving one removes it.
     c.run("comment.add", json!({"x": 20, "y": 30, "text": "Fix the padding", "anchor": id}));
-    let r = c.rpc("resources/read", json!({"uri": "figcraft://comments"}));
+    let r = c.rpc("resources/read", json!({"uri": "design-s://comments"}));
     let comments: Value = serde_json::from_str(r["result"]["contents"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(comments["comments"].as_array().unwrap().len(), 1);
     assert_eq!(comments["comments"][0]["text"], "Fix the padding");
     assert_eq!(comments["comments"][0]["anchor"], id);
     let cid = comments["comments"][0]["id"].clone();
     c.run("comment.resolve", json!({"id": cid}));
-    let r = c.rpc("resources/read", json!({"uri": "figcraft://comments"}));
+    let r = c.rpc("resources/read", json!({"uri": "design-s://comments"}));
     let comments: Value = serde_json::from_str(r["result"]["contents"][0]["text"].as_str().unwrap()).unwrap();
     assert!(comments["comments"].as_array().unwrap().is_empty());
-    for bad in ["figcraft://node/123456", "figcraft://node/xyz", "figcraft://command/nope", "http://example.com"] {
+    for bad in ["design-s://node/123456", "design-s://node/xyz", "design-s://command/nope", "http://example.com"] {
         assert_eq!(c.rpc("resources/read", json!({"uri": bad}))["error"]["code"], -32002, "{bad}");
     }
     assert_eq!(c.rpc("resources/read", json!({}))["error"]["code"], -32602);
@@ -367,7 +367,7 @@ fn json_results_are_sent_without_indentation() {
         let text = r["content"][0]["text"].as_str().expect("a text block");
         assert_eq!(text, compact(text), "{tool} sends its JSON without indentation");
     }
-    let r = c.rpc("resources/read", json!({"uri": "figcraft://document"}));
+    let r = c.rpc("resources/read", json!({"uri": "design-s://document"}));
     let text = r["result"]["contents"][0]["text"].as_str().expect("a text resource");
     assert_eq!(text, compact(text), "resources send their JSON without indentation");
 }

@@ -1,0 +1,640 @@
+//! The engine-backed tool host (R19).
+//!
+//! Every agent action reaches the document through `Session::execute_as`, so the agent dispatches
+//! exactly the ids the menus, shortcuts, palette and CLI dispatch. Nothing here touches the
+//! document directly: a tool call either runs a registered command or reads through the engine's
+//! public inspection API.
+
+use serde_json::{Map, Value, json};
+
+use figcraft_engine::doc::NodeId;
+use figcraft_engine::inspect::{self, InspectOptions};
+use figcraft_engine::{Session, find_command, params};
+
+use crate::context::DesignState;
+use crate::files::FileTools;
+use crate::skills::{LoadedSkills, SkillError, SkillLibrary};
+use crate::tools::{ToolEnvelope, ToolHost};
+
+/// The agent's name, as it appears in presence and comment authorship.
+pub const AGENT_NAME: &str = "DESIGN-S";
+
+/// Renders layers to PNG for `screenshot`. The app supplies this (it owns the renderer); a
+/// headless host leaves it out and the tool says so instead of pretending.
+pub type Renderer = Box<dyn FnMut(&[NodeId], f64) -> Result<Vec<u8>, String>>;
+
+/// A [`ToolHost`] over an open [`Session`].
+pub struct SessionHost {
+    session: Session,
+    renderer: Option<Renderer>,
+    skills: SkillLibrary,
+    loaded: LoadedSkills,
+    files: FileTools,
+    /// One-line notes for the panel: which skills were taken, what was refused (R29.3).
+    notes: Vec<String>,
+}
+
+impl SessionHost {
+    pub fn new(session: Session) -> Self {
+        let mut files = FileTools::default();
+        if let Ok(ds) = session.ds()
+            && let Some(path) = &ds.path
+            && let Some(parent) = std::path::Path::new(path).parent()
+        {
+            files.roots.add_document_folder(parent);
+        }
+        Self { session, renderer: None, skills: SkillLibrary::embedded(), loaded: LoadedSkills::new(), files, notes: Vec::new() }
+    }
+
+    /// Adds a folder the user allowed (R27.3).
+    pub fn add_file_root(&mut self, folder: impl Into<std::path::PathBuf>) {
+        self.files.roots.add_user_folder(folder);
+    }
+
+    pub fn file_tools(&mut self) -> &mut FileTools {
+        &mut self.files
+    }
+
+    pub fn skills(&self) -> &SkillLibrary {
+        &self.skills
+    }
+
+    pub fn loaded_skills(&self) -> Vec<String> {
+        self.loaded.names()
+    }
+
+    /// Takes the notes accumulated since the last call, for the panel's transcript.
+    pub fn take_notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notes)
+    }
+
+    pub fn with_renderer(mut self, renderer: Renderer) -> Self {
+        self.renderer = Some(renderer);
+        self
+    }
+
+    pub fn session(&self) -> &Session {
+        &self.session
+    }
+
+    pub fn session_mut(&mut self) -> &mut Session {
+        &mut self.session
+    }
+
+    pub fn into_session(self) -> Session {
+        self.session
+    }
+
+    fn run(&mut self, id: &str, params: &Value) -> ToolEnvelope {
+        match self.session.execute_as(Some(AGENT_NAME), id, params) {
+            Ok(value) => ToolEnvelope::ok(value),
+            Err(error) => command_error(id, &error.to_string()),
+        }
+    }
+}
+
+/// Maps an engine error to the envelope's code, keeping the engine's text.
+fn command_error(id: &str, message: &str) -> ToolEnvelope {
+    let lower = message.to_lowercase();
+    let code = if lower.contains("unknown command") {
+        "unknown_command"
+    } else if lower.contains("not found") || lower.contains("no such") {
+        "not_found"
+    } else if lower.contains("unknown") || lower.contains("invalid") || lower.contains("must be") {
+        "invalid_params"
+    } else if lower.contains("disabled") || lower.contains("read-only") {
+        "not_allowed"
+    } else {
+        "command_failed"
+    };
+    let hint = match code {
+        "unknown_command" => "call describe_command to see the id and its parameters, or list_commands to find one",
+        "not_found" => "re-read the document with design_context or inspect_document; the node may have been deleted",
+        "invalid_params" => "check the parameter names and types with describe_command",
+        "not_allowed" => "the document or preview refuses this command right now; report it instead of forcing it",
+        _ => "read the document state and adjust the call instead of retrying unchanged",
+    };
+    ToolEnvelope::err(code, format!("{id}: {message}")).with_hint(hint)
+}
+
+fn id_of(value: &Value) -> Option<NodeId> {
+    params::id_of(value)
+}
+
+fn ids_of(value: Option<&Value>) -> Option<Vec<NodeId>> {
+    let array = value?.as_array()?;
+    Some(array.iter().filter_map(id_of).collect())
+}
+
+fn normalize_props(props: &mut Map<String, Value>) {
+    for key in ["fill", "stroke", "background"] {
+        if let Some(value) = props.get_mut(key) {
+            params::normalize_paint(value);
+        }
+    }
+}
+
+fn missing(what: &str) -> ToolEnvelope {
+    ToolEnvelope::err("invalid_params", format!("`{what}` is required"))
+        .with_hint("read the tool's schema; describe_command documents engine parameters")
+}
+
+fn not_available(what: &str) -> ToolEnvelope {
+    ToolEnvelope::err("not_available", format!("{what} is not wired in this build"))
+        .with_hint("say so in your answer instead of claiming the work was done")
+}
+
+impl ToolHost for SessionHost {
+    fn call(&mut self, name: &str, args: &Value) -> ToolEnvelope {
+        match name {
+            "design_context" => self.run("inspect.designContext", args),
+            "inspect_document" => self.inspect_document(args),
+            "get_node" => self.get_node(args),
+            "create_node" => self.create_node(args),
+            "set_properties" => self.set_properties(args),
+            "delete_nodes" => self.delete_nodes(args),
+            "batch" => self.batch(args),
+            "run_command" => self.run_command(args),
+            "describe_command" => self.describe_command(args),
+            "select" => self.select(args),
+            "undo" => self.run("edit.undo", &json!({})),
+            "redo" => self.run("edit.redo", &json!({})),
+            "screenshot" => self.screenshot(args),
+            "design_audit" | "design_fix" => not_available("the design audit"),
+            "skill_search" => self.skill_search(args),
+            "skill_read" => self.skill_read(args),
+            "file_read" => self.files.read(args),
+            "file_write" => {
+                let confirm = args.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+                self.files.write(args, confirm)
+            }
+            "file_list" => self.files.list(args),
+            "list_commands" => self.list_commands(args),
+            "open_file" | "save_file" | "export" | "export_assets" | "component_mappings" | "sync_mappings" | "pointer" | "key"
+            | "type_text" | "inspect_ui" | "wait_for_changes" | "clipboard_read" | "clipboard_write" | "webfetch" | "websearch" | "asset_download" | "browser" => not_available(name),
+            other => ToolEnvelope::err("unknown_tool", format!("no tool named {other}"))
+                .with_hint("the core tools are design_context, inspect_document, get_node, create_node, set_properties, delete_nodes, batch, run_command, describe_command, select, undo, redo, screenshot"),
+        }
+    }
+
+    fn design_state(&mut self) -> Option<DesignState> {
+        let ds = self.session.ds().ok()?;
+        let selection = ds.selection.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        let frames: Vec<String> = ds
+            .doc
+            .page_of(ds.page)
+            .and_then(|page| ds.doc.node(page))
+            .map(|page| {
+                page.children
+                    .iter()
+                    .filter_map(|id| ds.doc.node(*id))
+                    .filter(|n| matches!(n.kind, figcraft_engine::doc::NodeKind::Frame))
+                    .map(|n| n.name.clone())
+                    .take(12)
+                    .collect()
+            })
+            .unwrap_or_default();
+        Some(DesignState {
+            file: ds.path.clone().or_else(|| Some(ds.doc.name.clone())),
+            page: ds.doc.page_of(ds.page).and_then(|p| ds.doc.node(p)).map(|p| p.name.clone()),
+            frames,
+            selection,
+            zoom: Some(format!("{:.0}%", ds.view.zoom * 100.0)),
+            viewport: Some(format!("{:.0}×{:.0}", ds.view.vw, ds.view.vh)),
+            ..DesignState::default()
+        })
+    }
+}
+
+impl SessionHost {
+    fn inspect_document(&mut self, args: &Value) -> ToolEnvelope {
+        let depth = args.get("depth").and_then(Value::as_u64).unwrap_or(4).min(64) as usize;
+        let all_pages = args.get("allPages").and_then(Value::as_bool).unwrap_or(false);
+        let options = match InspectOptions::parse(args) {
+            Ok(options) => options,
+            Err(message) => return ToolEnvelope::err("invalid_params", message).with_hint("`fields` and `outline` are mutually exclusive"),
+        };
+        ToolEnvelope::ok(inspect::document_with_options(&self.session, depth, all_pages, &options))
+    }
+
+    fn get_node(&mut self, args: &Value) -> ToolEnvelope {
+        let Some(id) = args.get("id").and_then(id_of) else {
+            return missing("id");
+        };
+        let depth = args.get("depth").and_then(Value::as_u64).unwrap_or(1).min(64) as usize;
+        let options = match InspectOptions::parse(args) {
+            Ok(options) => options,
+            Err(message) => return ToolEnvelope::err("invalid_params", message),
+        };
+        let Ok(doc) = self.session.doc() else {
+            return ToolEnvelope::err("no_document", "no document is open").with_hint("open a file first");
+        };
+        let value = inspect::node_json_with_options(doc, id, depth, &options);
+        if value.is_null() {
+            return ToolEnvelope::err("not_found", format!("no layer {id}"))
+                .with_hint("re-read the tree with inspect_document; the layer may have been deleted or the id may belong to another page");
+        }
+        ToolEnvelope::ok(value)
+    }
+
+    fn create_node(&mut self, args: &Value) -> ToolEnvelope {
+        if args.get("type").and_then(Value::as_str).is_none() {
+            return missing("type");
+        }
+        let mut map = Map::new();
+        for key in ["type", "x", "y", "width", "height", "parent", "index", "name", "text", "path", "points", "closed", "select"] {
+            if let Some(value) = args.get(key).filter(|v| !v.is_null()) {
+                map.insert(key.to_string(), value.clone());
+            }
+        }
+        if let Some(Value::Object(props)) = map.get_mut("props") {
+            normalize_props(props);
+        }
+        let envelope = self.run("node.create", &Value::Object(map));
+        if !envelope.ok {
+            return envelope;
+        }
+        let id = envelope.data.get("id").cloned();
+        let node =
+            id.as_ref().and_then(id_of).and_then(|id| self.session.doc().ok().map(|doc| inspect::node_json(doc, id, 0))).unwrap_or(Value::Null);
+        let mut data = json!({"node": node});
+        if let Some(warnings) = envelope.data.get("warnings") {
+            data["warnings"] = warnings.clone();
+        }
+        ToolEnvelope::ok(data).with_hint("take a screenshot to check the result before reporting it")
+    }
+
+    fn set_properties(&mut self, args: &Value) -> ToolEnvelope {
+        let Some(Value::Object(props)) = args.get("props").filter(|p| p.as_object().is_some_and(|o| !o.is_empty())) else {
+            return ToolEnvelope::err("invalid_params", "`props` must be a non-empty object").with_hint("send {\"props\": {\"name\": \"…\"}}");
+        };
+        let mut props = props.clone();
+        normalize_props(&mut props);
+        let mut request = json!({"props": props});
+        if let Some(ids) = ids_of(args.get("ids")) {
+            if ids.is_empty() {
+                return ToolEnvelope::err("invalid_params", "`ids` is empty")
+                    .with_hint("omit `ids` to use the selection, or name at least one layer");
+            }
+            request["ids"] = json!(ids);
+        }
+        let envelope = self.run("node.set", &request);
+        if !envelope.ok {
+            return envelope;
+        }
+        let ids = ids_of(args.get("ids")).unwrap_or_else(|| self.session.selection());
+        let nodes: Vec<Value> = ids.iter().take(20).filter_map(|id| self.session.doc().ok().map(|doc| inspect::node_json(doc, *id, 0))).collect();
+        let mut data = json!({"nodes": nodes});
+        if let Some(warnings) = envelope.data.get("warnings") {
+            data["warnings"] = warnings.clone();
+        }
+        ToolEnvelope::ok(data)
+    }
+
+    fn delete_nodes(&mut self, args: &Value) -> ToolEnvelope {
+        let Some(ids) = ids_of(args.get("ids")) else {
+            return missing("ids");
+        };
+        if ids.is_empty() {
+            return ToolEnvelope::err("invalid_params", "`ids` is empty")
+                .with_hint("name the layers to delete; there is no confirmation, Undo covers it");
+        }
+        let select = self.run("select.set", &json!({"ids": ids}));
+        if !select.ok {
+            return select;
+        }
+        self.run("edit.delete", &json!({}))
+    }
+
+    fn batch(&mut self, args: &Value) -> ToolEnvelope {
+        let Some(Value::Array(commands)) = args.get("commands") else {
+            return ToolEnvelope::err("invalid_params", "`commands` must be an array of {command, params}")
+                .with_hint("send {\"commands\": [{\"command\": \"node.set\", \"params\": {…}}]}");
+        };
+        if commands.is_empty() {
+            return ToolEnvelope::err("invalid_params", "`commands` is empty");
+        }
+        let mut steps = Vec::with_capacity(commands.len());
+        for (index, step) in commands.iter().enumerate() {
+            let Some(id) = step.get("command").and_then(Value::as_str) else {
+                return ToolEnvelope::err("invalid_params", format!("step {index}: `command` must be a string"));
+            };
+            let params = match step.get("params") {
+                None | Some(Value::Null) => json!({}),
+                Some(value @ Value::Object(_)) => value.clone(),
+                Some(_) => return ToolEnvelope::err("invalid_params", format!("step {index} ({id}): `params` must be an object")),
+            };
+            let mut entry = json!({"command": id, "params": params});
+            if let (Some(label), Some(object)) = (step.get("as"), entry.as_object_mut()) {
+                object.insert("as".to_string(), label.clone());
+            }
+            steps.push(entry);
+        }
+        let label = args.get("label").and_then(Value::as_str).unwrap_or("Batch");
+        let mut request = json!({"label": label, "commands": steps});
+        if let Some(mode) = args.get("onError") {
+            request["onError"] = mode.clone();
+        }
+        self.run("command.batch", &request)
+    }
+
+    fn run_command(&mut self, args: &Value) -> ToolEnvelope {
+        let Some(id) = args.get("id").and_then(Value::as_str) else {
+            return missing("id");
+        };
+        let params = args.get("params").cloned().filter(|p| p.is_object()).unwrap_or_else(|| json!({}));
+        self.run(id, &params)
+    }
+
+    fn describe_command(&mut self, args: &Value) -> ToolEnvelope {
+        let Some(id) = args.get("id").and_then(Value::as_str) else {
+            return missing("id");
+        };
+        let Some(spec) = find_command(id) else {
+            return ToolEnvelope::err("unknown_command", format!("no command {id}"))
+                .with_hint("list_commands lists the catalog, optionally filtered by a word");
+        };
+        ToolEnvelope::ok(json!({
+            "id": spec.id,
+            "label": spec.label,
+            "menu": spec.menu(),
+            "shortcut": spec.shortcut(),
+            "undoable": spec.history,
+            "params": spec.params,
+        }))
+    }
+
+    fn list_commands(&mut self, args: &Value) -> ToolEnvelope {
+        let filter = args.get("filter").and_then(Value::as_str).unwrap_or("").to_lowercase();
+        let list: Vec<Value> = figcraft_engine::all_commands()
+            .iter()
+            .filter(|spec| {
+                filter.is_empty()
+                    || spec.id.to_lowercase().contains(&filter)
+                    || spec.label.to_lowercase().contains(&filter)
+                    || spec.params.to_lowercase().contains(&filter)
+            })
+            .map(|spec| json!({"id": spec.id, "label": spec.label, "menu": spec.menu(), "undoable": spec.history}))
+            .collect();
+        if list.is_empty() {
+            return ToolEnvelope::ok(json!([])).with_hint(format!("no command matches `{filter}`; try a shorter word"));
+        }
+        ToolEnvelope::ok(json!(list))
+    }
+
+    fn skill_search(&mut self, args: &Value) -> ToolEnvelope {
+        let Some(query) = args.get("query").and_then(Value::as_str).filter(|q| !q.trim().is_empty()) else {
+            return missing("query");
+        };
+        let hits = self.skills.search(query);
+        if hits.is_empty() {
+            return ToolEnvelope::ok(json!([])).with_hint("no skill matches; say so instead of inventing rules");
+        }
+        let list: Vec<Value> = hits
+            .iter()
+            .take(10)
+            .map(|e| json!({"id": e.id, "name": e.name, "group": e.group, "manual_only": e.manual_only, "description": e.description}))
+            .collect();
+        ToolEnvelope::ok(json!(list)).with_hint("call skill_read with a name before doing the work it covers")
+    }
+
+    fn skill_read(&mut self, args: &Value) -> ToolEnvelope {
+        let Some(name) = args.get("name").and_then(Value::as_str) else {
+            return missing("name");
+        };
+        let explicit = args.get("explicit").and_then(Value::as_bool).unwrap_or(false);
+        match self.skills.body(name, explicit) {
+            Ok(body) => {
+                let chars = body.chars().count();
+                let evicted = self.loaded.load(name, chars);
+                for old in &evicted {
+                    self.notes.push(format!("unloaded `{old}`"));
+                }
+                self.notes.push(format!("took `{name}`"));
+                ToolEnvelope::ok(json!({"name": name, "chars": chars, "body": body}))
+            }
+            Err(SkillError::ManualOnly(name)) => ToolEnvelope::err("manual_only", format!("{name} is manual-only"))
+                .with_hint("tell the user this skill exists and needs their explicit request; do not load it yourself"),
+            Err(error) => {
+                ToolEnvelope::err("skill_unavailable", error.to_string()).with_hint("use skill_search to find a skill by what the task is about")
+            }
+        }
+    }
+
+    fn select(&mut self, args: &Value) -> ToolEnvelope {
+        let Some(ids) = ids_of(args.get("ids")) else {
+            return missing("ids");
+        };
+        let result = if ids.is_empty() { self.run("select.none", &json!({})) } else { self.run("select.set", &json!({"ids": ids})) };
+        if !result.ok {
+            return result;
+        }
+        ToolEnvelope::ok(json!({"selection": self.session.selection()}))
+    }
+
+    fn screenshot(&mut self, args: &Value) -> ToolEnvelope {
+        let ids = ids_of(args.get("ids")).unwrap_or_default();
+        let scale = args.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
+        if scale <= 0.0 {
+            return ToolEnvelope::err("invalid_params", "`scale` must be positive");
+        }
+        let Some(renderer) = self.renderer.as_mut() else {
+            return not_available("screenshot");
+        };
+        match renderer(&ids, scale) {
+            Ok(bytes) => ToolEnvelope::ok(json!({
+                "image": crate::provider::Image { media_type: "image/png".to_string(), data: base64(&bytes) },
+                "bytes": bytes.len(),
+                "scale": scale,
+            })),
+            Err(message) => {
+                ToolEnvelope::err("render_failed", message).with_hint("the frame may be empty or off-canvas; select a frame and try again")
+            }
+        }
+    }
+}
+
+fn base64(bytes: &[u8]) -> String {
+    if bytes.is_empty() {
+        return String::new();
+    }
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = chunk.get(1).map_or(0, |b| u32::from(*b));
+        let b2 = chunk.get(2).map_or(0, |b| u32::from(*b));
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[(n >> 18) as usize & 63] as char);
+        out.push(TABLE[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { TABLE[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_matches_the_standard_alphabet() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn an_empty_session_reports_an_error_not_a_panic() {
+        let mut host = SessionHost::new(Session::empty());
+        let envelope = host.call("design_context", &json!({}));
+        assert!(!envelope.ok);
+        assert!(envelope.error.is_some());
+        assert!(envelope.to_text().contains("Hint:"));
+    }
+
+    #[test]
+    fn describe_command_names_an_unknown_id() {
+        let mut host = SessionHost::new(Session::empty());
+        let envelope = host.call("describe_command", &json!({"id": "nope.nothing"}));
+        assert!(!envelope.ok);
+        assert!(envelope.to_text().contains("unknown_command"));
+    }
+
+    #[test]
+    fn describe_command_returns_the_catalog_entry() {
+        let mut host = SessionHost::new(Session::empty());
+        let envelope = host.call("describe_command", &json!({"id": "node.create"}));
+        assert!(envelope.ok);
+        assert_eq!(envelope.data["id"], "node.create");
+        assert!(envelope.data["label"].as_str().is_some_and(|s| !s.is_empty()));
+    }
+
+    #[test]
+    fn an_unknown_tool_is_refused_with_a_hint() {
+        let mut host = SessionHost::new(Session::empty());
+        let envelope = host.call("make_coffee", &json!({}));
+        assert!(!envelope.ok);
+        assert!(envelope.to_text().contains("unknown_tool"));
+    }
+
+    #[test]
+    fn screenshot_without_a_renderer_says_so() {
+        let mut host = SessionHost::new(Session::empty());
+        let envelope = host.call("screenshot", &json!({}));
+        assert!(!envelope.ok);
+        assert!(envelope.to_text().contains("not_available"));
+    }
+
+    #[test]
+    fn missing_arguments_are_named() {
+        let mut host = SessionHost::new(Session::empty());
+        let envelope = host.call("create_node", &json!({}));
+        assert!(!envelope.ok);
+        assert!(envelope.to_text().contains("`type` is required"));
+    }
+
+    fn host_with_document() -> SessionHost {
+        SessionHost::new(Session::new())
+    }
+
+    #[test]
+    fn create_read_edit_and_undo_go_through_the_command_registry() {
+        let mut host = host_with_document();
+        let created = host.call("create_node", &json!({"type": "rectangle", "x": 10, "y": 20, "width": 100, "height": 50, "name": "Card"}));
+        assert!(created.ok, "{}", created.to_text());
+        let id = created.data["node"]["id"].clone();
+        assert!(!id.is_null(), "{}", created.to_text());
+
+        let read = host.call("get_node", &json!({"id": id.clone()}));
+        assert!(read.ok, "{}", read.to_text());
+        assert_eq!(read.data["name"], "Card");
+
+        let edited = host.call("set_properties", &json!({"ids": [id.clone()], "props": {"name": "Hero"}}));
+        assert!(edited.ok, "{}", edited.to_text());
+        let read = host.call("get_node", &json!({"id": id.clone()}));
+        assert_eq!(read.data["name"], "Hero");
+
+        let undone = host.call("undo", &json!({}));
+        assert!(undone.ok, "{}", undone.to_text());
+        let read = host.call("get_node", &json!({"id": id.clone()}));
+        assert_eq!(read.data["name"], "Card", "undo must restore the previous name");
+    }
+
+    #[test]
+    fn a_batch_is_one_history_step() {
+        let mut host = host_with_document();
+        let created = host.call("create_node", &json!({"type": "frame", "x": 0, "y": 0, "width": 200, "height": 200, "name": "Page 1"}));
+        assert!(created.ok, "{}", created.to_text());
+        let frame = created.data["node"]["id"].clone();
+        let batch = json!({"label": "Two cards", "commands": [
+            {"command": "node.create", "params": {"type": "rectangle", "x": 0, "y": 0, "width": 10, "height": 10, "parent": frame.clone()}},
+            {"command": "node.create", "params": {"type": "rectangle", "x": 20, "y": 0, "width": 10, "height": 10, "parent": frame.clone()}},
+        ]});
+        let done = host.call("batch", &batch);
+        assert!(done.ok, "{}", done.to_text());
+        let after = host.call("get_node", &json!({"id": frame, "depth": 1}));
+        let children = after.data["children"].as_array().map(Vec::len).unwrap_or(0);
+        assert_eq!(children, 2);
+        let undone = host.call("undo", &json!({}));
+        assert!(undone.ok, "{}", undone.to_text());
+        let after = host.call("get_node", &json!({"id": frame, "depth": 1}));
+        assert_eq!(after.data["children"].as_array().map(Vec::len).unwrap_or(0), 0, "one undo must remove both cards");
+    }
+
+    #[test]
+    fn a_deleted_node_is_a_not_found_on_the_next_read() {
+        let mut host = host_with_document();
+        let created = host.call("create_node", &json!({"type": "ellipse", "x": 0, "y": 0, "width": 20, "height": 20}));
+        assert!(created.ok);
+        let id = created.data["node"]["id"].clone();
+        let deleted = host.call("delete_nodes", &json!({"ids": [id.clone()]}));
+        assert!(deleted.ok, "{}", deleted.to_text());
+        let read = host.call("get_node", &json!({"id": id}));
+        assert!(!read.ok);
+        assert!(read.to_text().contains("not_found"), "{}", read.to_text());
+    }
+
+    #[test]
+    fn design_context_reports_the_open_file_and_page() {
+        let mut host = host_with_document();
+        let state = host.design_state().expect("a document is open");
+        assert!(state.file.as_deref().is_some_and(|f| !f.is_empty()));
+        assert!(state.page.is_some());
+        assert!(state.render(2_000).is_some());
+    }
+
+    #[test]
+    fn skill_search_then_read_returns_a_body_and_notes_it() {
+        let mut host = SessionHost::new(Session::new());
+        let found = host.call("skill_search", &json!({"query": "typography"}));
+        assert!(found.ok, "{}", found.to_text());
+        let name = found.data[0]["name"].as_str().expect("a hit").to_string();
+        let read = host.call("skill_read", &json!({"name": name}));
+        assert!(read.ok, "{}", read.to_text());
+        assert!(read.data["chars"].as_u64().is_some_and(|c| c > 0));
+        assert!(host.loaded_skills().contains(&name));
+        assert!(host.take_notes().iter().any(|n| n.contains(&name)));
+    }
+
+    #[test]
+    fn a_manual_only_skill_needs_an_explicit_ask() {
+        let mut host = SessionHost::new(Session::new());
+        let manual = host.skills().entries().iter().find(|e| e.manual_only).expect("one").id.clone();
+        let refused = host.call("skill_read", &json!({"name": manual}));
+        assert!(!refused.ok);
+        assert!(refused.to_text().contains("manual_only"));
+        let allowed = host.call("skill_read", &json!({"name": manual, "explicit": true}));
+        assert!(allowed.ok, "{}", allowed.to_text());
+    }
+
+    #[test]
+    fn an_unknown_skill_is_an_error_with_a_search_hint() {
+        let mut host = SessionHost::new(Session::new());
+        let envelope = host.call("skill_read", &json!({"name": "no/such"}));
+        assert!(!envelope.ok);
+        assert!(envelope.to_text().contains("skill_search"));
+    }
+}

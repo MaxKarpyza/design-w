@@ -66,7 +66,7 @@ pub struct Prefs {
     /// The desktop app starts on the Home screen instead of reopening the files open when it last
     /// quit.
     pub start_on_home: bool,
-    /// `figcraft://` invite links open this app (`collab.registerLinks`); `None`: on for installed
+    /// `design-s://` invite links open this app (`collab.registerLinks`); `None`: on for installed
     /// builds, off for development builds.
     pub invite_links: Option<bool>,
     /// Installed plugins (Plugins menu), in menu order.

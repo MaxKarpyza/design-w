@@ -1,7 +1,8 @@
 # figcraft-cli
 
-FigCraft without a window: inspect, export, convert and render documents, run command scripts, list
-commands, serve MCP, publish plugins and code connect mappings, and measure performance. Build it with
+DESIGN-S without a window: inspect, export, convert and render documents, run command scripts, run
+the agent on a document, list commands, publish plugins and code connect mappings, and measure
+performance. Build it with
 `cargo build --release -p figcraft-cli` (binary `target/release/figcraft-cli`).
 
 Follows [RFC-0018](https://github.com/storytold/craft-contrib/blob/main/rfcs/0018-cli-conventions.md),
@@ -40,6 +41,20 @@ Still as before, and a known gap against the RFC:
 - Arguments that name files are read as text, so a file name that isn't valid Unicode is a usage
   error (exit 2) rather than reaching the command.
 - There are no ast-grep checks in CI yet.
+
+## Agent
+
+`figcraft-cli agent FILE "PROMPT" --base-url URL --model NAME` runs one agent turn on the document
+and saves it. The model comes from an OpenAI-compatible endpoint; the key is read from
+`FIGCRAFT_AGENT_KEY` only, never from the command line, and it is masked in every log line. The
+agent edits through the same commands the app dispatches (`node.create`, `node.set`,
+`command.batch`, …), so a script and the agent cannot drift apart.
+
+`--window` sets the context budget in tokens (default 128000), `--max-steps` caps model requests per
+turn (default 40), `-o/--out` writes the result somewhere other than the input, and `--journal`
+prints one line per model request to stderr: prompt tokens against the estimate, completion tokens
+and the prefix-cache result. Without a key the command exits with a usage error before touching the
+file.
 
 ## Generating shell completions and man pages
 

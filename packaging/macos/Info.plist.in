@@ -7,13 +7,13 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>FigCraft</string>
+  <string>DESIGN-S</string>
   <key>CFBundleName</key>
-  <string>FigCraft</string>
+  <string>DESIGN-S</string>
   <key>CFBundleExecutable</key>
   <string>FigCraft</string>
   <key>CFBundleIdentifier</key>
-  <string>ai.storyteller.figcraft</string>
+  <string>s.design.bazarow</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundlePackageType</key>
@@ -50,9 +50,9 @@
   <array>
     <dict>
       <key>UTTypeIdentifier</key>
-      <string>ai.storyteller.figcraft.document</string>
+      <string>s.design.bazarow.document</string>
       <key>UTTypeDescription</key>
-      <string>FigCraft Document</string>
+      <string>DESIGN-S Document</string>
       <key>UTTypeConformsTo</key>
       <array>
         <string>public.data</string>
@@ -92,12 +92,12 @@
     </dict>
   </array>
 
-  <!-- figcraft://join?... live session invite links open FigCraft. -->
+  <!-- design-s://join?... live session invite links open FigCraft. -->
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
       <key>CFBundleURLName</key>
-      <string>ai.storyteller.figcraft.invite</string>
+      <string>s.design.bazarow.invite</string>
       <key>CFBundleTypeRole</key>
       <string>Editor</string>
       <key>CFBundleURLSchemes</key>
@@ -109,7 +109,7 @@
   <array>
     <dict>
       <key>CFBundleTypeName</key>
-      <string>FigCraft Document</string>
+      <string>DESIGN-S Document</string>
       <key>CFBundleTypeRole</key>
       <string>Editor</string>
       <key>LSHandlerRank</key>
@@ -117,7 +117,7 @@
       <key>CFBundleTypeIconFile</key>
       <string>FigCraft</string>
       <key>LSItemContentTypes</key>
-      <array><string>ai.storyteller.figcraft.document</string></array>
+      <array><string>s.design.bazarow.document</string></array>
     </dict>
     <!-- Offered under "Open With", never forced as the default. -->
     <dict>

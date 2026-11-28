@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 /// `portable` file beside the executable keeps the settings in `config/` beside it.
 const PORTABLE_MARKER: &str = "portable";
 /// The Nightly's own Flatpak id: its sandbox is its own, so it is not the stable app's instance.
-const NIGHTLY_FLATPAK_ID: &str = "ai.storyteller.figcraft.nightly";
+const NIGHTLY_FLATPAK_ID: &str = "s.design.bazarow.nightly";
 /// The Linux wrapper's record of an XDG base it overrode (`FIGCRAFT_STABLE_XDG_CONFIG_HOME`, ...).
 const STABLE_XDG_KEY_PREFIX: &str = "FIGCRAFT_STABLE_";
 /// What a portable copy holds beside its marker.
@@ -141,7 +141,7 @@ fn forbidden_roots(platform: Platform, env: &impl Fn(&str) -> Option<OsString>, 
             }
             roots.extend(["/usr/bin/figcraft", "/usr/local/bin/figcraft", "/opt/figcraft"].map(PathBuf::from));
             // The stable Flatpak keeps its data in its own per-app folder.
-            roots.push(required_base(env, "HOME")?.join(".var/app/ai.storyteller.figcraft"));
+            roots.push(required_base(env, "HOME")?.join(".var/app/s.design.bazarow"));
             roots
         }
         Platform::Mac => {
@@ -151,8 +151,8 @@ fn forbidden_roots(platform: Platform, env: &impl Fn(&str) -> Option<OsString>, 
                 library.join("Application Support/FigCraft"),
                 library.join("Caches/FigCraft"),
                 library.join("Preferences/FigCraft"),
-                library.join("Preferences/ai.storyteller.figcraft.plist"),
-                library.join("Saved Application State/ai.storyteller.figcraft.savedState"),
+                library.join("Preferences/s.design.bazarow.plist"),
+                library.join("Saved Application State/s.design.bazarow.savedState"),
                 home.join("Applications/FigCraft.app"),
                 PathBuf::from("/Applications/FigCraft.app"),
             ]
@@ -247,7 +247,7 @@ fn validate_for(
     if platform != Platform::Windows {
         // A native tar/app-bundle launch must not inherit another app's Flatpak runtime namespace,
         // which could point this profile at the stable app's socket. The Nightly's own Flatpak
-        // bundle (ai.storyteller.figcraft.nightly) is a separate sandbox and is allowed.
+        // bundle (s.design.bazarow.nightly) is a separate sandbox and is allowed.
         let flatpak = env("FLATPAK_ID").filter(|v| !v.is_empty());
         if let Some(id) = flatpak
             && id != NIGHTLY_FLATPAK_ID
@@ -509,8 +509,8 @@ mod tests {
             "Application Support/FigCraft",
             "Caches/FigCraft",
             "Preferences/FigCraft",
-            "Preferences/ai.storyteller.figcraft.plist",
-            "Saved Application State/ai.storyteller.figcraft.savedState",
+            "Preferences/s.design.bazarow.plist",
+            "Saved Application State/s.design.bazarow.savedState",
         ] {
             let stable = library.join(suffix);
             assert!(fixture.check(Platform::Mac, &stable.join("nightly")).unwrap_err().contains("overlap"));
@@ -601,7 +601,7 @@ mod tests {
     #[test]
     fn linux_fences_the_stable_flatpak_data_folder() {
         let fixture = Fixture::new();
-        let flatpak = fixture.home().join(".var/app/ai.storyteller.figcraft");
+        let flatpak = fixture.home().join(".var/app/s.design.bazarow");
         for candidate in [flatpak.clone(), flatpak.join("data/nightly")] {
             assert!(fixture.check(Platform::Linux, &candidate).unwrap_err().contains("overlap"));
         }
@@ -652,7 +652,7 @@ mod tests {
         fixture.env.insert("FIGCRAFT_CONFIG_DIR".into(), fixture.home().join("custom-stable").into_os_string());
         assert!(fixture.check(Platform::Linux, &candidate).unwrap_err().contains("FIGCRAFT_CONFIG_DIR"));
         fixture.env.remove("FIGCRAFT_CONFIG_DIR");
-        fixture.env.insert("FLATPAK_ID".into(), "ai.storyteller.figcraft".into());
+        fixture.env.insert("FLATPAK_ID".into(), "s.design.bazarow".into());
         assert!(fixture.check(Platform::Linux, &candidate).unwrap_err().contains("Flatpak"));
         // The Nightly's own Flatpak bundle is a separate sandbox: its profile is allowed.
         fixture.env.insert("FLATPAK_ID".into(), NIGHTLY_FLATPAK_ID.into());

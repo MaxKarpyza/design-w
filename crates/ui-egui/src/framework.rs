@@ -34,7 +34,7 @@ use crate::FigApp;
 pub use craft_ui::shell::embed::before_ui;
 
 /// The id every OS window of the app carries, as the main window's builder sets it.
-const APP_ID: &str = "ai.storyteller.figcraft";
+const APP_ID: &str = "s.design.bazarow";
 
 /// The scripts of the interface languages, for the font stack.
 static SCRIPTS: I18nScripts = I18nScripts;
@@ -77,7 +77,7 @@ pub fn headless_context() -> egui::Context {
 pub(crate) fn host() -> Arc<Host> {
     let builder = Host::builder(AppInfo { id: "figcraft", name: "FigCraft", version: env!("CARGO_PKG_VERSION") });
     #[cfg(not(target_arch = "wasm32"))]
-    let builder = builder.icon_png(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.figcraft.png"));
+    let builder = builder.icon_png(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/s.design.bazarow.png"));
     Arc::new(builder.build())
 }
 

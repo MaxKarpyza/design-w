@@ -1,6 +1,6 @@
 //! FigCraft desktop app.
 //!
-//! Usage: `figcraft [--control <port>] [files…] [figcraft://join?…]` (an invite link joins that
+//! Usage: `figcraft [--control <port>] [files…] [design-s://join?…]` (an invite link joins that
 //! live session; the app registers itself as the opener of such links: `collab.registerLinks`).
 //!
 //! `--control <port>` (or `FIGCRAFT_CONTROL_PORT`) starts a localhost JSON-lines control server:
@@ -176,11 +176,11 @@ impl eframe::App for App {
 }
 
 /// The Windows taskbar identity of the Nightly: distinct from stable's, so both can be open.
-const NIGHTLY_WINDOW_ID: &str = "ai.storyteller.figcraft.nightly-v1";
+const NIGHTLY_WINDOW_ID: &str = "s.design.bazarow.nightly-v1";
 
 /// The window and Wayland/X11 app id: the Nightly's own, so its window is not the stable app's.
 fn window_app_id() -> &'static str {
-    if launch_profile::current().is_nightly() { NIGHTLY_WINDOW_ID } else { "ai.storyteller.figcraft" }
+    if launch_profile::current().is_nightly() { NIGHTLY_WINDOW_ID } else { "s.design.bazarow" }
 }
 
 /// Whether a desktop session can show a dialog (a headless run has no one to ask).
@@ -306,7 +306,7 @@ fn main() -> eframe::Result {
     let args = args::parse(&args);
     if let Some(flag) = args.unknown.first() {
         eprintln!(
-            "FigCraft: unknown option {flag}\nUsage: figcraft [--control PORT] [--automation-read-root DIR]... [--automation-write-root DIR]... [FILE | figcraft://join?...]..."
+            "FigCraft: unknown option {flag}\nUsage: figcraft [--control PORT] [--automation-read-root DIR]... [--automation-write-root DIR]... [FILE | design-s://join?...]..."
         );
         std::process::exit(2);
     }

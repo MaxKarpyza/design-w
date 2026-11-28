@@ -407,3 +407,20 @@ fn an_unconfined_write_follows_a_symbolic_link() {
     assert!(written.starts_with(b"\x89PNG"), "the target holds the render, not the placeholder");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// The agent refuses to run without a key, and never takes one from the command line.
+#[test]
+fn agent_needs_the_key_from_the_environment() {
+    let d = tmp("agent-key");
+    let input = d.join("doc.figcraft");
+    let doc = figcraft_doc::Document::new("Agent");
+    std::fs::write(&input, figcraft_format::save_bytes(&doc, None).unwrap()).unwrap();
+    let out = bin()
+        .args(["agent", input.to_str().unwrap(), "make a card", "--base-url", "http://127.0.0.1:1/v1", "--model", "m"])
+        .env_remove("FIGCRAFT_AGENT_KEY")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "a missing key is a usage error");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("FIGCRAFT_AGENT_KEY"), "{stderr}");
+}

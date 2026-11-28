@@ -55,7 +55,7 @@ Design review: design.audit {scope} reports spacing, radii, type, colour, contra
 with severities; design.fix repairs the fixable ones as one undo step; design.rules lists the rules and \
 presets; design.configure {preset, grid, radii, brand, disabled} sets the file's design system, and \
 design.assert {failOn, minScore} is a read-only CI gate. \
-Resources: figcraft://document, figcraft://node/{id}, figcraft://command/{id}, figcraft://comments. \
+Resources: design-s://document, design-s://node/{id}, design-s://command/{id}, design-s://comments. \
 prompts/list has workflows, including fix_comments and design_review.";
 
 /// An MCP server bound to one backend.

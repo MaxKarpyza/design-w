@@ -285,7 +285,7 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
                 }
                 crate::widgets::label(
                     ui,
-                    tr("figcraft:// links from a browser, chat or email open this app and join the session."),
+                    tr("design-s:// links from a browser, chat or email open this app and join the session."),
                     t.text_secondary,
                 );
             }

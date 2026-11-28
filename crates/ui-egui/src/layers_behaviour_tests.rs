@@ -742,8 +742,8 @@ fn the_page_menu_copies_link_to_page_and_not_on_dividers() {
     }
 
     // Checks:
-    // 1. Link format is `figcraft://node/<p2_id>`
-    assert_eq!(*copied.lock().unwrap(), vec![format!("figcraft://node/{}", p2.0)]);
+    // 1. Link format is `design-s://node/<p2_id>`
+    assert_eq!(*copied.lock().unwrap(), vec![format!("design-s://node/{}", p2.0)]);
     // 2. Toast "Link copied" is shown
     assert_eq!(u.app.ui.toast.as_ref().map(|t| t.0.as_str()), Some("Link copied"));
     // 3. Document opening page and viewer's current page are unaffected

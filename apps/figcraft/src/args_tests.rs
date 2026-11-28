@@ -49,7 +49,7 @@ fn unknown_flags_are_refused_never_ignored() {
 
 #[test]
 fn invite_links_join_instead_of_opening() {
-    let link = "figcraft://join?host=192.168.1.20:47900&file=abc&token=AbCdEfGhIjKlMnOpQrStUv";
+    let link = "design-s://join?host=192.168.1.20:47900&file=abc&token=AbCdEfGhIjKlMnOpQrStUv";
     let a = parse(&args(&[link]));
     assert_eq!(a.join.as_deref(), Some(link));
     assert!(a.files.is_empty(), "a link is never opened as a file");

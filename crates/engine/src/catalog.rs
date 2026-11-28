@@ -338,7 +338,7 @@ pub const HEADLESS: &[(&str, &str, &str, &str)] = &[
     ("edit.copyAsPng", "partial", "os", "`file.export` writes the PNG to a file; the clipboard is the OS's"),
     ("edit.copyAsCss", "partial", "os", "`inspect.code` with `language: css` returns the same CSS; the clipboard is the OS's"),
     ("edit.copyAsText", "no", "os", "puts the selected layers' text on the OS clipboard"),
-    ("edit.copyLink", "no", "os", "puts a `figcraft://` link on the OS clipboard"),
+    ("edit.copyLink", "no", "os", "puts a `design-s://` link on the OS clipboard"),
 ];
 
 /// One counted catalog item's RFC-0052 value.

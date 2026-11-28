@@ -20,6 +20,7 @@ const TABLE: &[(&str, u8)] = &[
     ("pdf", 4),
     ("vectordrawable", 4),
     ("engine", 5),
+    ("agent", 6),
     ("ui-egui", 6),
     ("mcp", 6),
     // Live sessions over the network (WebSockets): above the engine, beside the UI.
@@ -72,5 +73,11 @@ pub fn check(root: &std::path::Path) -> bool {
 fn same_layer_ok(from: &str, to: &str) -> bool {
     // Within L0: color uses geom types; within L2: text/layout/pathops/collab are independent;
     // within L6 the MCP server joins live sessions through collab-net.
-    matches!((from, to), ("figcraft-color", "figcraft-geom") | ("figcraft-render", "figcraft-format") | ("figcraft-mcp", "figcraft-collab-net"))
+    matches!(
+        (from, to),
+        ("figcraft-color", "figcraft-geom")
+            | ("figcraft-render", "figcraft-format")
+            | ("figcraft-ui-egui", "figcraft-agent")
+            | ("figcraft-mcp", "figcraft-collab-net")
+    )
 }

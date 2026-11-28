@@ -12,12 +12,12 @@
 # installed per-user from Flathub. Unless --no-test, the bundle is then installed per-user and
 # `figcraft-cli --version` (or `figcraft --version` without the CLI) is run inside the sandbox
 # as a smoke test.
-# Manifest: packaging/linux/flatpak/ai.storyteller.figcraft.bundle.yml.
+# Manifest: packaging/linux/flatpak/s.design.bazarow.bundle.yml.
 set -euo pipefail
 # shellcheck source=../env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
 HERE="$ROOT/packaging/linux"
-APP_ID=ai.storyteller.figcraft
+APP_ID=s.design.bazarow
 FLATPAK_ID="$APP_ID"
 # The remote indexes both app IDs on the stable ref branch; IDs isolate installations.
 FLATPAK_BRANCH=stable

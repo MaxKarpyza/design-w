@@ -1,0 +1,22 @@
+[package]
+name = "figcraft-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "DESIGN-S agent: provider client, run loop, tool registry and context assembly"
+
+[lints]
+workspace = true
+
+[dependencies]
+figcraft-engine = { workspace = true }
+figcraft-doc = { workspace = true }
+figcraft-geom = { workspace = true }
+figcraft-format = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+log = { workspace = true }
+ureq = { workspace = true }
+chrono = { workspace = true }
+toml = { workspace = true }

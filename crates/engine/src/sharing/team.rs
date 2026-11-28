@@ -2,7 +2,7 @@
 //! everyone who reaches the server may open, when its operator turned the list on (`team_files`).
 //! `collab.files {refresh: true}` asks for it beside your own files, and Home ▸ Online shows it.
 //!
-//! A file of the list opens by its team list link, `figcraft://join?server=…&file=…&team=1`: the
+//! A file of the list opens by its team list link, `design-s://join?server=…&file=…&team=1`: the
 //! server hands out the file's team link while the file is shared, so the link carries no secret
 //! and can go anywhere people who reach the server read (a ticket, a chat). With the address the
 //! server gives for its browser build, the same file opens in a browser: `<web>#join=<link>`.
@@ -48,7 +48,7 @@ pub struct Team {
 
 /// The link that opens `file` of the team list on `server` (no secret in it).
 pub fn team_link(server: &str, file: &str) -> String {
-    format!("figcraft://join?server={}&file={file}&team=1", plain_server(server))
+    format!("design-s://join?server={}&file={file}&team=1", plain_server(server))
 }
 
 /// The same file in the server's browser build at `web`: the link rides in the address's fragment,

@@ -1435,14 +1435,14 @@ those `mentions` report it, combined with the other filters: `{"mentions": "Clau
 "unread"}` is the unread threads that tag Claude. `@Ada Lovelace` mentions "Ada Lovelace", not
 "Ada", when the file knows Ada Lovelace; a name nobody in the file has can still be several words
 (`"Zoe Smith"` finds `@Zoe Smith`). Links are
-`figcraft://comment/<id>`: `comment.link {id}` returns one, `comment.open {id | link, view?}` goes
+`design-s://comment/<id>`: `comment.link {id}` returns one, `comment.open {id | link, view?}` goes
 to its page, zooms to its frame (`fit`, the default; `center` keeps the zoom; `keep` doesn't move)
 and opens it in the app, and `comment.next {id?, dir?, …list params}` (`mentions` too) steps to the
 next or previous thread of a list the same way. Both return the thread as `comment.list` lists it,
 with each message's `mentions`. `comment.zoom {ids}` zooms in on a group of pins. Comment ids made in
 a live session are large numbers (their creator's id space): pass them back as given.
 
-An agent can read every open thread as one resource (`figcraft://comments`) or call
+An agent can read every open thread as one resource (`design-s://comments`) or call
 `comment.list`; `comment.prompt {ids?, page? (default "all"), filter? (default open), sort?,
 query?, includeResolved?}` returns `{count, truncated, text, comments}`, where `text` is a Markdown
 task brief with the document, each thread's page, frame, anchor, point, messages, replies and link,
@@ -1623,7 +1623,7 @@ only: a host stops hosting it, a guest leaves it.
   machine, the default), `"lan"` (the local network) or an interface address; the port is 47900,
   or any free one when it's taken, as it is for a second hosted document (`port` picks one, 0
   any). Returns the session as
-  `collab.peers` does, with `link` (`figcraft://join?host=…&file=…&token=…`) and `url`
+  `collab.peers` does, with `link` (`design-s://join?host=…&file=…&token=…`) and `url`
   (`ws://…/?file=…&token=…`): both carry the session's secret, so share them only with people you
   invite. `collab.stop {}` ends the active document's session.
 - `collab.join {code}` or `collab.join {link}` (a join code of either kind: spaces, dashes and
@@ -1768,9 +1768,9 @@ only: a host stops hosting it, a guest leaves it.
   session's message. While the connection is reconnecting, editing goes on; the edits go out when
   it is back (the same client, catching up with what it missed).
 - `collab.registerLinks {on?}` → `{on, registered}` makes the desktop app the opener of
-  `figcraft://` invite links, or stops (no `on`: switch). Only where the app registers them itself
+  `design-s://` invite links, or stops (no `on`: switch). Only where the app registers them itself
   (Windows, per user); elsewhere it reports the command unavailable. It also sets the
-  Preferences checkbox. Starting the app with an invite link (`figcraft "figcraft://join?…"`)
+  Preferences checkbox. Starting the app with an invite link (`figcraft "design-s://join?…"`)
   joins that session.
 
 ### Plugins
@@ -2254,11 +2254,11 @@ A name a tool or command doesn't take (`run_command {args}` for `params`, a step
 
 | URI | Content |
 |---|---|
-| `figcraft://document` | The active document (like `inspect_document` at depth 8). |
-| `figcraft://commands` | The command catalog. |
-| `figcraft://comments` | Every open comment thread on every page, as JSON. |
-| `figcraft://node/{id}` (template) | One layer with children to depth 2. |
-| `figcraft://command/{id}` (template) | One command's docs, e.g. `figcraft://command/layout.add`. |
+| `design-s://document` | The active document (like `inspect_document` at depth 8). |
+| `design-s://commands` | The command catalog. |
+| `design-s://comments` | Every open comment thread on every page, as JSON. |
+| `design-s://node/{id}` (template) | One layer with children to depth 2. |
+| `design-s://command/{id}` (template) | One command's docs, e.g. `design-s://command/layout.add`. |
 
 ## Prompts
 

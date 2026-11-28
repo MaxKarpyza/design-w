@@ -31,7 +31,7 @@ mod perf;
 use std::ffi::OsString;
 use std::io::Write;
 
-use args::{Cli, Command, ConnectCommand, PluginCommand, RootArgs};
+use args::{AgentArgs, Cli, Command, ConnectCommand, PluginCommand, RootArgs};
 use serde_json::{Value, json};
 
 /// The automation roots a file subcommand was given, if any. Omitting both leaves the run
@@ -94,6 +94,7 @@ fn dispatch(cli: Cli, io: &mut Io) -> CliResult<i32> {
         Command::Convert(a) => confined(&a.roots, || files::convert(&a.input, &a.output, io)),
         Command::Render(a) => confined(&a.roots, || files::render(&a.file, &a.out, a.scale.scale, a.page.as_deref(), io)),
         Command::Run(a) => confined(&a.roots, || files::run_script(&a.script, a.input.as_deref(), a.out.as_deref(), io)),
+        Command::Agent(a) => confined(&a.roots, || agent(&a, io)),
         Command::Commands(a) => {
             commands(a.json, a.filter.as_deref(), io);
             Ok(0)
@@ -131,6 +132,58 @@ fn commands(as_json: bool, filter: Option<&str>, io: &mut Io) {
         let undo = if c.history { "*" } else { "" };
         outln!(io, "{}{undo}  {}{sc}\n    {}", c.id, c.label, c.params);
     }
+}
+
+/// Run one agent turn on a document, then save it.
+fn agent(a: &AgentArgs, io: &mut Io) -> CliResult<i32> {
+    use figcraft_agent::provider::{OpenAiProvider, Secret};
+    use figcraft_agent::run::{AgentLoop, RunConfig, RunOutcome};
+    use figcraft_agent::tools::{SessionHost, default_registry};
+
+    let key = std::env::var("FIGCRAFT_AGENT_KEY").unwrap_or_default();
+    if key.trim().is_empty() {
+        return Err(CliError::Usage("FIGCRAFT_AGENT_KEY is not set; the key is never taken from the command line".into()));
+    }
+    let doc = files::load(&a.file, io)?;
+    let mut host = SessionHost::new(figcraft_engine::Session::with_document(doc));
+    let provider = OpenAiProvider::new(a.base_url.clone(), Secret::new(key));
+    let mut config = RunConfig { model: a.model.clone(), max_steps: a.max_steps, ..RunConfig::default() };
+    config.max_result_chars = 30_000;
+    let system = figcraft_agent::run::system_with_skills(host.skills(), &a.prompt);
+    let budget = figcraft_agent::context::Budget::for_window(a.window);
+    let mut agent = AgentLoop::new(&provider, &mut host, default_registry(), system, budget, config);
+    agent.transcript_mut().push(figcraft_agent::provider::Message::user(&a.prompt));
+    let outcome = agent.run();
+    let transcript = agent.transcript().messages();
+    for message in &transcript {
+        if message.role == figcraft_agent::provider::Role::Assistant && !message.text.trim().is_empty() {
+            outln!(io, "{}", message.text);
+        }
+    }
+    if a.journal {
+        for entry in agent.journal().entries() {
+            errln!(
+                io,
+                "step {}: prompt {} (est {}) completion {} cache {}",
+                entry.step,
+                entry.actual_prompt_tokens.map_or("?".into(), |n| n.to_string()),
+                entry.estimated_prompt_tokens,
+                entry.completion_tokens.map_or("?".into(), |n| n.to_string()),
+                entry.cache_hit.map_or("-".into(), |hit| if hit { "hit" } else { "miss" }.to_string())
+            );
+        }
+    }
+    match outcome {
+        RunOutcome::Done { .. } => {}
+        other => errln!(io, "the turn ended early: {other:?}"),
+    }
+    let out = a.out.clone().unwrap_or_else(|| a.file.clone());
+    let session = host.into_session();
+    let page = session.page().map_err(|e| CliError::Failed(e.to_string()))?;
+    let doc = session.doc().map_err(|e| CliError::Failed(e.to_string()))?;
+    files::write_doc(doc, page, &out, io)?;
+    errln!(io, "saved {out}");
+    Ok(0)
 }
 
 /// Publish the plugin folder `folder` to the plugin directory at `server` (the key from the address

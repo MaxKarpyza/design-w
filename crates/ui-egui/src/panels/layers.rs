@@ -346,7 +346,7 @@ fn pages(app: &mut FigApp, ui: &mut Ui) {
                 }
                 // Copy link to page (#2379); a divider can't be linked.
                 if !divider && ui.button(tr("Copy link to page")).clicked() {
-                    app.clipboard_set_text(&format!("figcraft://node/{}", id.0));
+                    app.clipboard_set_text(&format!("design-s://node/{}", id.0));
                     app.toast(tr("Link copied"));
                     ui.close();
                 }

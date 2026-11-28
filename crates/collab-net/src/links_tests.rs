@@ -1,4 +1,4 @@
-//! The `figcraft://` registration against a fake registry (tests never write the real one).
+//! The `design-s://` registration against a fake registry (tests never write the real one).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

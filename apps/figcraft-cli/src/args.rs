@@ -22,7 +22,7 @@ use figcraft_doc::{PrintSettings, VdCompat};
     version,
     propagate_version = true,
     arg_required_else_help = true,
-    after_help = "Exit status:\n  0  success\n  1  a command failed\n  2  usage error\n\nA process ended by a signal exits 128 + the signal number (130 for Ctrl-C), as in the shell.\n\nSee docs/cli.md and docs/mcp.md."
+    after_help = "Exit status:\n  0  success\n  1  a command failed\n  2  usage error\n\nA process ended by a signal exits 128 + the signal number (130 for Ctrl-C), as in the shell.\n\nSee docs/cli.md."
 )]
 pub struct Cli {
     /// Lay text out with the fonts built into FigCraft only, for renders that match on every
@@ -41,6 +41,7 @@ pub enum Command {
     Convert(ConvertArgs),
     Render(RenderArgs),
     Run(RunArgs),
+    Agent(AgentArgs),
     Commands(CommandsArgs),
     Mcp(McpArgs),
     /// Publish plugins to a server's plugin directory
@@ -196,6 +197,41 @@ pub struct RunArgs {
     /// Allow --out to be the --in file, replacing it
     #[arg(long, requires_all = ["input", "out"])]
     pub in_place: bool,
+    #[command(flatten)]
+    pub roots: RootArgs,
+}
+
+/// Run the DESIGN-S agent on a document, headless
+///
+/// The model comes from an OpenAI-compatible endpoint: `--base-url`, `--model` and the key in
+/// `FIGCRAFT_AGENT_KEY` (never on the command line). The agent edits the open document through the
+/// same commands the app uses, then saves it.
+#[derive(Args)]
+pub struct AgentArgs {
+    /// The document to edit
+    #[arg(value_name = "FILE")]
+    pub file: String,
+    /// What to do, in words
+    #[arg(value_name = "PROMPT")]
+    pub prompt: String,
+    /// The endpoint root, e.g. https://api.openai.com/v1 (FIGCRAFT_AGENT_BASE_URL)
+    #[arg(long, value_name = "URL", env = "FIGCRAFT_AGENT_BASE_URL")]
+    pub base_url: String,
+    /// The model name (FIGCRAFT_AGENT_MODEL)
+    #[arg(long, value_name = "MODEL", env = "FIGCRAFT_AGENT_MODEL")]
+    pub model: String,
+    /// The context window in tokens (FIGCRAFT_AGENT_WINDOW)
+    #[arg(long, value_name = "TOKENS", env = "FIGCRAFT_AGENT_WINDOW", default_value_t = 128_000)]
+    pub window: u64,
+    /// Save the result here instead of over the input
+    #[arg(short = 'o', long = "out", value_name = "FILE")]
+    pub out: Option<String>,
+    /// The most model requests one turn may take
+    #[arg(long, value_name = "N", default_value_t = 40)]
+    pub max_steps: usize,
+    /// Print the run journal (token counts and cost) to stderr
+    #[arg(long)]
+    pub journal: bool,
     #[command(flatten)]
     pub roots: RootArgs,
 }

@@ -23,8 +23,8 @@ pub const DEFAULT_AGENT: &str = "AI agent";
 /// Most characters of an agent's own name in its comments.
 const MAX_AGENT_NAME: usize = 64;
 
-/// Links to a thread: `figcraft://comment/<id>`.
-const LINK_PREFIX: &str = "figcraft://comment/";
+/// Links to a thread: `design-s://comment/<id>`.
+const LINK_PREFIX: &str = "design-s://comment/";
 
 /// Most threads one `comment.prompt` brief carries, the most bytes it takes, and the most
 /// characters of one message (comments can be long).
@@ -1020,10 +1020,10 @@ mod tests {
     #[test]
     fn parse_link_rejects_sign() {
         assert_eq!(super::parse_link("+5"), None);
-        assert_eq!(super::parse_link("figcraft://comment/+5"), None);
+        assert_eq!(super::parse_link("design-s://comment/+5"), None);
         assert_eq!(super::parse_link(""), None);
         assert_eq!(super::parse_link("5"), Some(5));
-        assert_eq!(super::parse_link("figcraft://comment/5/"), Some(5));
+        assert_eq!(super::parse_link("design-s://comment/5/"), Some(5));
     }
 
     #[test]

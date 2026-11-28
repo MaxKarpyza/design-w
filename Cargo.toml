@@ -1,8 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*", "xtask"]
-# The plugin SDK and examples build for wasm32 in a workspace of their own (`cargo xtask plugins`).
-exclude = ["plugins"]
 # default-members = ["crates/*", "apps/figcraft", "apps/figcraft-cli", "xtask"]
 
 [workspace.package]
@@ -32,6 +30,7 @@ figcraft-format = { path = "crates/format" }
 figcraft-tools = { path = "crates/tools" }
 figcraft-collab = { path = "crates/collab" }
 figcraft-engine = { path = "crates/engine" }
+figcraft-agent = { path = "crates/agent" }
 figcraft-ui-egui = { path = "crates/ui-egui" }
 figcraft-mcp = { path = "crates/mcp" }
 figcraft-collab-net = { path = "crates/collab-net" }
@@ -138,6 +137,11 @@ rfd = "0.17"
 arboard = { version = "3.6", default-features = false }
 webbrowser = "1"
 
+# The agent's HTTP client: blocking, no async runtime, SSE read incrementally (R19).
+ureq = { version = "3.5", default-features = false, features = ["rustls", "gzip", "json"] }
+# The vendored skill index (R29) is TOML, as the generator writes it.
+toml = "1.1"
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
@@ -171,28 +175,6 @@ debug = false
 [profile.release]
 lto = "thin"
 codegen-units = 4
-
-# The browser build only (apps/figcraft-web/index.html: data-cargo-profile). Optimised for size:
-# packaging/web/package.sh fails a .wasm over 24 MiB (Cloudflare's per-file cap is 25 MiB).
-# wasm32-unknown-unknown always aborts on panic, so panic = "abort" changes nothing there.
-[profile.web-release]
-inherits = "release"
-# "z", not "s": 1.9 MB smaller (24.0 MiB -> 22.2 MiB after wasm-opt, 0.11.1), back under the gate.
-opt-level = "z"
-lto = "fat"
-codegen-units = 1
-debug = false
-strip = true
-panic = "abort"
-
-# The rasteriser's loops run for every pixel of the canvas on the page's one thread: built for
-# speed. (The rest stays "z": the whole build at speed is megabytes over the gate.)
-[profile.web-release.package.tiny-skia]
-opt-level = 3
-[profile.web-release.package.tiny-skia-path]
-opt-level = 3
-[profile.web-release.package.figcraft-render]
-opt-level = 3
 
 # Keep the complete egui family and native event bridge on reviewed fork commits.
 [patch.crates-io]

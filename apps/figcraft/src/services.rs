@@ -27,9 +27,9 @@ pub struct Desktop {
     last_folder: Arc<Mutex<Option<PathBuf>>>,
 }
 
-/// The settings folder's name in the platform folder, as it always was (the suite keeps existing
-/// folder names), and craft-settings' app id: `FIGCRAFT_CONFIG_DIR` names another folder.
-const APP_ID: &str = "FigCraft";
+/// The settings folder's name in the platform folder (R30: `Application Support/DESIGN-S`), and
+/// craft-settings' app id: `FIGCRAFT_CONFIG_DIR` names another folder.
+const APP_ID: &str = "DESIGN-S";
 
 /// Where the preferences, recovery copies and installed plugins live ([`settings_dir`]), or the
 /// Nightly's private profile.
@@ -60,7 +60,7 @@ fn platform_dir() -> Option<PathBuf> {
 /// The settings folder by the suite's rules (craft-settings), from what `probe` sees:
 /// `FIGCRAFT_CONFIG_DIR` (set but empty: none, nothing read or written); a `portable` file next
 /// to the executable (next to the `.app` on macOS), which puts them in `config/` beside it; else
-/// `FigCraft` in the platform folder, where they always were. A portable folder without
+/// `DESIGN-S` in the platform folder. A portable folder without
 /// preferences yet starts with a copy of the platform folder's, so an existing copy that becomes
 /// portable keeps its settings; the original stays for an installed app. No platform folder: none.
 pub(crate) fn settings_dir(probe: &craft_settings::Probe) -> Option<PathBuf> {
@@ -591,9 +591,9 @@ impl Services for Desktop {
 pub fn window_icon() -> Option<egui::IconData> {
     // macOS wants Apple's padded grid; the other platforms the rounded tile edge to edge.
     #[cfg(target_os = "macos")]
-    let bytes = include_bytes!("../../../assets/app-icon/figcraft-256.png");
+    let bytes = include_bytes!("../../../assets/app-icon/design-s-256.png");
     #[cfg(not(target_os = "macos"))]
-    let bytes = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/ai.storyteller.figcraft.png");
+    let bytes = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/s.design.bazarow.png");
     let img = image::load_from_memory(bytes).ok()?.to_rgba8();
     let (w, h) = img.dimensions();
     Some(egui::IconData { rgba: img.into_raw(), width: w, height: h })
