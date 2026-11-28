@@ -8,6 +8,7 @@
 mod audit;
 mod clipboard;
 mod document;
+mod files;
 mod screenshot;
 mod skills;
 
@@ -141,6 +142,16 @@ impl SessionHost {
         self.session
     }
 
+    /// The open document's folder joins the file tools' roots after an open or a save-as.
+    pub(super) fn note_document_folder(&mut self) {
+        if let Ok(ds) = self.session.ds()
+            && let Some(path) = &ds.path
+            && let Some(parent) = std::path::Path::new(path).parent()
+        {
+            self.services.files.roots.add_document_folder(parent);
+        }
+    }
+
     pub(super) fn run(&mut self, id: &str, params: &Value) -> ToolEnvelope {
         match self.session.execute_as(Some(AGENT_NAME), id, params) {
             Ok(value) => ToolEnvelope::ok(value),
@@ -229,8 +240,10 @@ impl ToolHost for SessionHost {
             "clipboard_read" => self.clipboard_read(),
             "clipboard_write" => self.clipboard_write(args),
             "list_commands" => self.list_commands(args),
-            "open_file" | "save_file" | "export" | "export_assets" | "component_mappings" | "sync_mappings" | "pointer" | "key"
-            | "type_text" | "inspect_ui" | "wait_for_changes" => not_available(name),
+            "open_file" => self.open_file(args),
+            "save_file" => self.save_file(args),
+            "export" => self.export(args),
+            "export_assets" => self.export_assets(args),
             other => ToolEnvelope::err("unknown_tool", format!("no tool named {other}"))
                 .with_hint("the core tools are design_context, inspect_document, get_node, create_node, set_properties, delete_nodes, batch, run_command, describe_command, select, undo, redo, screenshot"),
         }

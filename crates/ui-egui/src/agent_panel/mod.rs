@@ -17,16 +17,17 @@ use figcraft_agent::attachments::Attachments;
 use figcraft_agent::context::{Budget, DesignState};
 use figcraft_agent::history::{HistoryRecord, HistoryStore, document_fingerprint};
 use figcraft_agent::provider::{EventSink, Message, OpenAiProvider, Profile, Provider, ProviderError, Role, StreamEvent};
-use figcraft_agent::run::{AgentLoop, RunConfig, RunOutcome, StopToken, system_with_skills};
+use figcraft_agent::run::{AgentLoop, RunConfig, RunOutcome, StopToken, system_with_skills, vision_note};
 use figcraft_agent::settings::AgentSettings;
 use figcraft_agent::skills::SkillLibrary;
 use figcraft_agent::tools::{HostServices, SessionHost, ToolEnvelope, ToolHost, default_registry};
 
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 use crate::{FigApp, Session};
 
 mod attachments;
 mod history_offer;
+mod system_clipboard;
 mod window;
 
 use attachments::{ATTACH_EXTENSIONS, apply_attachment_path, attach_clipboard};
@@ -52,7 +53,7 @@ enum UiEvent {
     ToolCall { name: String, args: Value },
     ToolResult { name: String, ok: bool, text: String },
     CostApproval { cost: f64 },
-    Done { outcome: RunOutcome, added: Vec<Message>, cost: f64, steps: usize },
+    Done { outcome: RunOutcome, added: Vec<Message>, cost: f64, steps: usize, tokens: u64 },
 }
 
 /// What the panel keeps between frames.
@@ -83,6 +84,14 @@ pub struct AgentRuntime {
     history_checked: Option<(PathBuf, u64, String)>,
     /// A dismissed offer: the path and fingerprint it was dismissed for.
     history_dismissed: Option<(PathBuf, String)>,
+    /// What the last turn cost and how large its last request was, for the header.
+    last_cost: f64,
+    last_tokens: u64,
+    last_steps: usize,
+    /// Everything spent in this session, when the profile has prices.
+    spent_usd: f64,
+    /// The active profile sends images to the model.
+    vision: bool,
 }
 
 impl Default for AgentRuntime {
@@ -97,7 +106,7 @@ impl Default for AgentRuntime {
             after_tool: false,
             provider_label: String::new(),
             provider_loaded: false,
-            services: HostServices::default(),
+            services: HostServices { clipboard: Some(Box::new(system_clipboard::SystemClipboard)), ..HostServices::default() },
             tool_rx: None,
             event_rx: None,
             stop: None,
@@ -111,6 +120,11 @@ impl Default for AgentRuntime {
             history_offer: None,
             history_checked: None,
             history_dismissed: None,
+            last_cost: 0.0,
+            last_tokens: 0,
+            last_steps: 0,
+            spent_usd: 0.0,
+            vision: false,
         }
     }
 }
@@ -262,13 +276,18 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context) {
 
 fn load_provider(app: &mut FigApp) {
     let mut label = String::new();
+    let mut vision = false;
     if let Some(dir) = app.services.config_dir()
         && let Some(profile) = AgentSettings::load_active(&dir)
     {
-        label = format!("{} · {}", profile.default_model, profile.base_url);
+        let window = profile.window();
+        let context = if window >= 1000 { format!("{}k", window / 1000) } else { window.to_string() };
+        label = format!("{} · {} ctx · {}", profile.default_model, context, profile.base_url);
+        vision = profile.supports_vision;
     }
     let rt = &mut app.agent;
     rt.provider_label = label;
+    rt.vision = vision;
     rt.provider_loaded = true;
 }
 
@@ -337,7 +356,7 @@ fn on_event(app: &mut FigApp, event: UiEvent) {
             app.agent.awaiting_cost = Some(cost);
             app.agent.status = format!("This turn reached ${cost:.2}. Approve to continue.");
         }
-        UiEvent::Done { outcome, added, cost, steps } => {
+        UiEvent::Done { outcome, added, cost, steps, tokens } => {
             let rt = &mut app.agent;
             rt.running = false;
             rt.stop = None;
@@ -346,7 +365,11 @@ fn on_event(app: &mut FigApp, event: UiEvent) {
             rt.turn_undo = Some((steps, app.session.ds().ok().map(|ds| ds.revision).unwrap_or(0)));
             rt.tool_rx = None;
             rt.event_rx = None;
-            rt.status = format!("{outcome:?}");
+            rt.last_cost = cost;
+            rt.last_tokens = tokens;
+            rt.last_steps = steps;
+            rt.spent_usd += cost;
+            rt.status = outcome_text(&outcome, steps, tokens, cost);
             // The turn is over: the bytes go, the history keeps the names, types and text (R27.1).
             rt.attachments.clear();
             rt.attachment_message.clear();
@@ -362,6 +385,25 @@ fn on_event(app: &mut FigApp, event: UiEvent) {
             let prompt = rt.last_prompt.clone();
             save_history(app, &prompt, &added, &outcome, cost);
         }
+    }
+}
+
+/// A one-line close for a turn: what happened and what it cost.
+fn outcome_text(outcome: &RunOutcome, steps: usize, tokens: u64, cost: f64) -> String {
+    let steps = steps.to_string();
+    let tokens = tokens.to_string();
+    let cost = format!("{cost:.4}");
+    match outcome {
+        RunOutcome::Done { .. } if cost != "0.0000" => {
+            trf("Done · {steps} steps · {tokens} tokens · ${cost}", &[("steps", &steps), ("tokens", &tokens), ("cost", &cost)])
+        }
+        RunOutcome::Done { .. } => trf("Done · {steps} steps · {tokens} tokens", &[("steps", &steps), ("tokens", &tokens)]),
+        RunOutcome::Stopped { .. } => trf("Stopped after {steps} steps", &[("steps", &steps)]),
+        RunOutcome::Failed { error, .. } => trf("Failed: {error}", &[("error", error)]),
+        RunOutcome::StepFuse { .. } => trf("Stopped at the {steps}-step limit", &[("steps", &steps)]),
+        RunOutcome::TimeFuse { .. } => tr("Stopped at the time limit").to_string(),
+        RunOutcome::Stalled { .. } => tr("Stopped: the model was silent too long").to_string(),
+        RunOutcome::CostApproval { cost_usd, .. } => trf("Paused at ${cost} for approval", &[("cost", &format!("{cost_usd:.2}"))]),
     }
 }
 
@@ -441,6 +483,8 @@ fn start_run(app: &mut FigApp) {
         let mut host = UiToolHost { tool_tx, event_tx: worker_events.clone(), state: worker_state, steps: 0 };
         let library = SkillLibrary::embedded();
         let mut system = system_with_skills(&library, &worker_prompt);
+        system.push_str("\n\n");
+        system.push_str(vision_note(worker_profile.supports_vision));
         if let Some(path) = &path
             && let Some(file) = figcraft_agent::project::ProjectContext::discover(std::path::Path::new(path))
             && let Ok(context) = figcraft_agent::project::ProjectContext::from_file(&file)
@@ -453,6 +497,9 @@ fn start_run(app: &mut FigApp) {
             temperature: worker_profile.temperature,
             max_steps: 40,
             cost_warning_usd: 1.0,
+            vision: worker_profile.supports_vision,
+            input_usd_per_mtok: worker_profile.input_usd_per_mtok,
+            output_usd_per_mtok: worker_profile.output_usd_per_mtok,
             ..RunConfig::default()
         };
         let budget = Budget::for_window(worker_profile.window());
@@ -476,9 +523,10 @@ fn start_run(app: &mut FigApp) {
         };
         let added = agent.transcript().messages_from(prior_len);
         let cost = agent.journal().total_cost();
+        let tokens = agent.journal().entries().iter().rev().find_map(|entry| entry.actual_prompt_tokens).unwrap_or(0);
         drop(agent);
         let steps = host.steps;
-        let _ = worker_events.send(UiEvent::Done { outcome, added, cost, steps });
+        let _ = worker_events.send(UiEvent::Done { outcome, added, cost, steps, tokens });
     });
 
     let rt = &mut app.agent;
@@ -487,6 +535,7 @@ fn start_run(app: &mut FigApp) {
     rt.after_tool = false;
     rt.status = "Working…".into();
     rt.lines.clear();
+    rt.prompt.clear();
     let shown_prompt = if prompt.is_empty() { tr("Attachments").to_string() } else { prompt.clone() };
     rt.lines.push(Line { role: "user".into(), text: shown_prompt });
     rt.last_prompt = prompt;

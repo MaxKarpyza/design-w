@@ -1,12 +1,10 @@
-//! The in-app agent test surface: a provider profile and one turn (R13, R22 stage).
+//! Provider settings for the agent: an OpenAI-compatible profile (R13).
 //!
-//! The desktop app does not have the full agent panel yet. This window is the first usable
-//! surface: it saves an OpenAI-compatible profile to `agent.json` and runs one turn on the open
-//! document through the same tool host the CLI uses. A turn blocks the window while it runs and
-//! has no Stop yet; that is the next step, not a hidden limitation.
+//! The window edits the active profile and saves it to `agent.json`; the agent panel owns the
+//! conversation, Stop and cost display.
 
 use egui::{Context, RichText};
-use figcraft_agent::provider::{Profile, Profiles, Secret};
+use figcraft_agent::provider::{Profile, Secret};
 use figcraft_agent::settings::AgentSettings;
 
 use crate::FigApp;
@@ -21,6 +19,8 @@ struct State {
     key: String,
     window: u64,
     vision: bool,
+    input_price: String,
+    output_price: String,
     status: String,
     models: Vec<(String, Option<u64>)>,
     context_note: String,
@@ -36,6 +36,8 @@ impl Default for State {
             key: String::new(),
             window: 200_000,
             vision: false,
+            input_price: String::new(),
+            output_price: String::new(),
             status: String::new(),
             models: Vec::new(),
             context_note: String::new(),
@@ -70,6 +72,8 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
             state.key = profile.api_key.expose().to_string();
             state.window = profile.window();
             state.vision = profile.supports_vision;
+            state.input_price = profile.input_usd_per_mtok.map(|price| price.to_string()).unwrap_or_default();
+            state.output_price = profile.output_usd_per_mtok.map(|price| price.to_string()).unwrap_or_default();
             state.context_note = format!("Saved context window: {}", state.window);
         }
         state.loaded = true;
@@ -122,6 +126,12 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
             ui.checkbox(&mut state.vision, tr("Model accepts images"));
             ui.label(RichText::new(tr("Images are sent to the model only when this is on.")).small().weak());
         });
+        ui.horizontal(|ui| {
+            ui.label(tr("US$ per million tokens"));
+            ui.add(egui::TextEdit::singleline(&mut state.input_price).desired_width(70.0).hint_text(tr("input")));
+            ui.add(egui::TextEdit::singleline(&mut state.output_price).desired_width(70.0).hint_text(tr("output")));
+            ui.label(RichText::new(tr("Optional: shows the turn's cost and enables the budget stop.")).small().weak());
+        });
         if ui.button("Save provider").clicked() {
             save(app, &mut state);
         }
@@ -167,6 +177,18 @@ fn apply_context(state: &mut State, window: Option<u64>) {
     }
 }
 
+/// An optional non-negative price; empty means the profile has none.
+fn parse_price(text: &str) -> Result<Option<f64>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    match text.parse::<f64>() {
+        Ok(price) if price.is_finite() && price >= 0.0 => Ok(Some(price)),
+        _ => Err(format!("The price `{text}` is not a non-negative number.")),
+    }
+}
+
 fn save(app: &mut FigApp, state: &mut State) {
     let Some(dir) = app.services.config_dir() else {
         state.status = "No settings folder is available".into();
@@ -178,18 +200,31 @@ fn save(app: &mut FigApp, state: &mut State) {
     if state.window > 0 {
         profile.context_window = state.window;
     }
+    profile.input_usd_per_mtok = match parse_price(&state.input_price) {
+        Ok(price) => price,
+        Err(message) => {
+            state.status = message;
+            return;
+        }
+    };
+    profile.output_usd_per_mtok = match parse_price(&state.output_price) {
+        Ok(price) => price,
+        Err(message) => {
+            state.status = message;
+            return;
+        }
+    };
     if let Err(error) = profile.validate() {
         state.status = error.to_string();
         return;
     }
-    let mut profiles = Profiles::new();
-    if let Err(error) = profiles.add(profile) {
+    let path = AgentSettings::path_in(&dir);
+    let mut settings = AgentSettings::load_from(&path);
+    if let Err(error) = settings.profiles.replace_active(profile) {
         state.status = error.to_string();
         return;
     }
-    let mut settings = AgentSettings::new();
-    settings.profiles = profiles;
-    state.status = match settings.save_to(&AgentSettings::path_in(&dir)) {
+    state.status = match settings.save_to(&path) {
         Ok(()) => {
             app.agent.provider_changed();
             "Provider saved".into()

@@ -165,9 +165,11 @@ fn agent(a: &AgentArgs, io: &mut Io) -> CliResult<i32> {
         host.file_tools().roots.add_document_folder(folder);
     }
     let provider = OpenAiProvider::new(a.base_url.clone(), Secret::new(key));
-    let mut config = RunConfig { model: a.model.clone(), max_steps: a.max_steps, ..RunConfig::default() };
+    let mut config = RunConfig { model: a.model.clone(), max_steps: a.max_steps, vision: a.vision, ..RunConfig::default() };
     config.max_result_chars = 30_000;
     let mut system = figcraft_agent::run::system_with_skills(host.skills(), &a.prompt);
+    system.push_str("\n\n");
+    system.push_str(figcraft_agent::run::vision_note(a.vision));
     // R28.4: the project context file is injected, and a missing one is not pretended to exist.
     if let Some(path) = figcraft_agent::project::ProjectContext::discover(&document_path)
         && let Ok(context) = figcraft_agent::project::ProjectContext::from_file(&path)

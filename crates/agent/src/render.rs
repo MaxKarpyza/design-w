@@ -14,7 +14,9 @@ pub fn render_png(session: &Session, ids: &[NodeId], scale: f64) -> Result<Vec<u
     let bounds = bounds
         .ok_or_else(|| if ids.is_empty() { "the page is empty: nothing to render".to_string() } else { "the selection has no bounds".to_string() })?;
     let side = bounds.width().max(bounds.height()).max(1e-6);
-    let scale = scale.clamp(0.01, 16_384.0 / side);
+    // A vision model downsizes anything past about 2k pixels, so rendering larger only costs
+    // request bytes and time.
+    let scale = scale.clamp(0.01, 2_048.0 / side);
     let view = figcraft_render::View {
         origin: (bounds.x0, bounds.y0),
         scale,

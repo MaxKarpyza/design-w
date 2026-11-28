@@ -75,7 +75,7 @@ pub fn command_index() -> String {
 pub fn tool_index() -> String {
     let specs = default_catalog();
     let mut out = String::from("TOOL GROUPS (off until enable_tools names the group; enabling adds their schemas)\n");
-    for group in [ToolGroup::Document, ToolGroup::Styles, ToolGroup::Ui, ToolGroup::Clipboard, ToolGroup::Files] {
+    for group in [ToolGroup::Document, ToolGroup::Clipboard, ToolGroup::Files] {
         let names: Vec<&str> = specs.iter().filter(|s| s.group == group).map(|s| s.name).collect();
         out.push_str(&format!("{}: {}\n", group.as_str(), names.join(", ")));
     }
@@ -101,7 +101,8 @@ HOW YOU WORK
 - Inside the document you may create, edit and delete freely: Undo covers it. Never ask for confirmation for an edit inside the document.
 - Before an edit that depends on a node, re-read that node. A node that vanished is a not_found: re-read the structure instead of guessing.
 - Several related edits belong in one batch step.
-- When the work is done, take a screenshot and check it before saying it is finished. Look for overlapping text, clipped elements and bad spacing.
+- When the work is done, verify the result before saying it is finished. If the model accepts images, take a screenshot and look at it: overlapping text, clipped elements, bad spacing. If it does not, run design_audit and read the layers with inspect_document; never claim you saw a picture you could not see.
+- File tools live in the document group. open_file opens a tab; save_file, export and export_assets write outside the document and need the user's confirmation (confirm: true). An export without a path is written next to the document under its own name.
 - design_audit names structural problems (zero-size layers, empty text, layers outside their frame, duplicate names, orphaned instances, generated names, tiny text). design_fix repairs only the unambiguous ones in one undo step; report the rest instead of guessing.
 - If the user changes a layer you are heading for, acknowledge it in one line and rebuild the step.
 
@@ -142,6 +143,15 @@ pub fn system_with_skills(library: &crate::skills::SkillLibrary, request: &str) 
         return system_prompt();
     }
     format!("{}\n\nSKILL INDEX (core; ★ marks a likely match for this request)\n{index}", system_prompt())
+}
+
+/// Tells the model whether this run's profile sends it images. Byte-stable for a run.
+pub fn vision_note(vision: bool) -> &'static str {
+    if vision {
+        "VISION: this model accepts images. A screenshot result is attached as a picture on the next request; look at it before reporting the work as done."
+    } else {
+        "VISION: this model does not accept images. A screenshot returns only metadata; verify the document with design_audit and inspect_document, and say you could not see it."
+    }
 }
 
 #[cfg(test)]

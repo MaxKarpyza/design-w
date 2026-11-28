@@ -6,7 +6,7 @@
 
 mod prompt;
 
-pub use prompt::{system_prompt, system_with_skills};
+pub use prompt::{system_prompt, system_with_skills, vision_note};
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::context::{Budget, Calibration, Compactor, Transcript, deterministic_summary, estimate_messages, truncate_with_tail};
 use crate::journal::{JournalEntry, RunJournal, fingerprint};
-use crate::provider::{ChatRequest, EventSink, Message, Provider, ProviderError, StreamEvent, ToolCall, ToolCallAssembler};
+use crate::provider::{ChatRequest, EventSink, Image, Message, Provider, ProviderError, StreamEvent, ToolCall, ToolCallAssembler};
 use crate::tools::{ToolEnvelope, ToolGroup, ToolHost, ToolRegistry};
 
 /// A cooperative stop flag. Shared with the UI thread; checked between commands and between
@@ -74,6 +74,12 @@ pub struct RunConfig {
     pub cost_warning_usd: f64,
     pub loop_repeat_limit: usize,
     pub max_result_chars: usize,
+    /// The profile's model accepts images: screenshot results travel as image parts (R15).
+    pub vision: bool,
+    /// Price per million input tokens, when the user set one; cost stays 0 otherwise.
+    pub input_usd_per_mtok: Option<f64>,
+    /// Price per million output tokens, when the user set one.
+    pub output_usd_per_mtok: Option<f64>,
 }
 
 impl Default for RunConfig {
@@ -88,6 +94,9 @@ impl Default for RunConfig {
             cost_warning_usd: 1.0,
             loop_repeat_limit: 3,
             max_result_chars: 30_000,
+            vision: false,
+            input_usd_per_mtok: None,
+            output_usd_per_mtok: None,
         }
     }
 }
@@ -161,6 +170,9 @@ pub struct AgentLoop<'a> {
     mutated: bool,
     verified: bool,
     verify_nudges: usize,
+    /// The last screenshot, sent with the next request as an image part. Cleared by an edit, so
+    /// the model never looks at a picture of an older document.
+    latest_image: Option<Image>,
 }
 
 impl<'a> AgentLoop<'a> {
@@ -191,6 +203,7 @@ impl<'a> AgentLoop<'a> {
             mutated: false,
             verified: false,
             verify_nudges: 0,
+            latest_image: None,
         }
     }
 
@@ -272,6 +285,10 @@ impl<'a> AgentLoop<'a> {
             let mut entry = entry;
             if let Some((prompt, completion)) = collector.usage {
                 entry = entry.with_usage(prompt, completion);
+                if let (Some(input), Some(output)) = (self.config.input_usd_per_mtok, self.config.output_usd_per_mtok) {
+                    let cost = (f64::from(prompt) * input + f64::from(completion) * output) / 1_000_000.0;
+                    entry = entry.with_cost(cost);
+                }
                 self.calibration.record(estimated, u64::from(prompt));
             }
             self.journal.push(entry);
@@ -289,9 +306,12 @@ impl<'a> AgentLoop<'a> {
                 // R15: after an edit, look at the result before saying the work is done.
                 if self.mutated && !self.verified && self.verify_nudges < 2 {
                     self.verify_nudges += 1;
-                    self.transcript.push(Message::user(
-                        "[System note] You changed the document. Take a screenshot and check the result for overlapping text, clipped elements and bad spacing before you finish. If screenshot is unavailable, say so in your answer.",
-                    ));
+                    let note = if self.config.vision {
+                        "[System note] You changed the document. Take a screenshot and check the result for overlapping text, clipped elements and bad spacing before you finish. If screenshot is unavailable, say so in your answer."
+                    } else {
+                        "[System note] You changed the document. Run design_audit and inspect_document to check the result for overlapping text, clipped elements and bad spacing before you finish. This model does not accept images, so a screenshot cannot show you the picture."
+                    };
+                    self.transcript.push(Message::user(note));
                     continue;
                 }
                 return RunOutcome::Done { steps };
@@ -303,16 +323,30 @@ impl<'a> AgentLoop<'a> {
                     }
                     return RunOutcome::Stopped { steps };
                 }
-                let envelope = self.execute_call(call);
+                let mut envelope = self.execute_call(call);
+                // A rendered picture is data, not text: pull it out before the result is serialized
+                // so the model pays for an image part, not for a wall of base64.
+                let image = if call.name == "screenshot" { envelope.take_image() } else { None };
                 if envelope.ok {
                     if call.name == "screenshot" {
+                        self.verified = self.config.vision && image.is_some();
+                        if self.verified {
+                            self.latest_image = image;
+                        }
+                    } else if call.name == "design_audit" {
                         self.verified = true;
                     } else if may_mutate(&call.name) {
                         self.mutated = true;
                         self.verified = false;
+                        self.latest_image = None;
                     }
                 }
-                let text = truncate_with_tail(&envelope.to_text(), self.config.max_result_chars);
+                let mut text = truncate_with_tail(&envelope.to_text(), self.config.max_result_chars);
+                if call.name == "screenshot" && !self.config.vision {
+                    text.push_str(
+                        "\n[This profile's model does not accept images, so the screenshot picture was not shown. Verify with design_audit and inspect_document.]",
+                    );
+                }
                 self.transcript.push(Message::tool_result(call, text.clone()));
                 last_progress = Instant::now();
                 if self.detect_loop(call, &text) {
@@ -347,6 +381,12 @@ impl<'a> AgentLoop<'a> {
             && let Some(block) = state.render(self.budget.design_state_chars)
         {
             messages.push(Message::user(block));
+        }
+        if let Some(image) = &self.latest_image {
+            messages.push(Message::user_with_images(
+                "The latest screenshot of the document is attached. It shows the document as it was after the last edit checked.",
+                vec![image.clone()],
+            ));
         }
         let tools = self.registry.schemas();
         let mut request = ChatRequest::new(self.config.model.clone(), messages);
@@ -392,8 +432,7 @@ impl<'a> AgentLoop<'a> {
                     enabled.push(name.to_string());
                 }
                 _ => {
-                    return ToolEnvelope::err("unknown_group", format!("no group named {name}"))
-                        .with_hint("groups: document, styles, ui, clipboard, files, browser");
+                    return ToolEnvelope::err("unknown_group", format!("no group named {name}")).with_hint("groups: document, clipboard, files");
                 }
             }
         }
@@ -498,16 +537,24 @@ mod tests {
 
     struct Scripted {
         responses: Mutex<VecDeque<Vec<StreamEvent>>>,
+        requests: Mutex<Vec<Vec<Message>>>,
     }
 
     impl Scripted {
         fn new(responses: Vec<Vec<StreamEvent>>) -> Self {
-            Self { responses: Mutex::new(responses.into()) }
+            Self { responses: Mutex::new(responses.into()), requests: Mutex::new(Vec::new()) }
+        }
+
+        fn requests(&self) -> Vec<Vec<Message>> {
+            self.requests.lock().map(|r| r.clone()).unwrap_or_default()
         }
     }
 
     impl Provider for Scripted {
-        fn stream(&self, _request: &ChatRequest, sink: &mut dyn EventSink) -> Result<(), ProviderError> {
+        fn stream(&self, request: &ChatRequest, sink: &mut dyn EventSink) -> Result<(), ProviderError> {
+            if let Ok(mut requests) = self.requests.lock() {
+                requests.push(request.messages.clone());
+            }
             let events = match self.responses.lock() {
                 Ok(mut q) => q.pop_front(),
                 Err(_) => None,
@@ -538,6 +585,13 @@ mod tests {
             if let Ok(mut calls) = self.calls.lock() {
                 calls.push((name.to_string(), args.clone()));
             }
+            if name == "screenshot" {
+                return ToolEnvelope::ok(json!({
+                    "image": {"media_type": "image/png", "data": "iVBORw0KGgo="},
+                    "bytes": 8,
+                    "scale": 1.0,
+                }));
+            }
             ToolEnvelope::ok(json!({"called": name}))
         }
     }
@@ -551,7 +605,7 @@ mod tests {
     }
 
     fn config() -> RunConfig {
-        RunConfig { model: "test".into(), ..RunConfig::default() }
+        RunConfig { model: "test".into(), vision: true, ..RunConfig::default() }
     }
 
     fn text_response(text: &str) -> Vec<StreamEvent> {
@@ -733,6 +787,61 @@ mod tests {
         assert_eq!(outcome, RunOutcome::Done { steps: 4 }, "{outcome:?}");
         assert_eq!(call_count(&calls), 2, "create_node then screenshot");
         assert!(agent.transcript().entries().iter().any(|e| e.message.text.contains("Take a screenshot")));
+    }
+
+    #[test]
+    fn a_screenshot_image_is_sent_as_a_part_not_as_base64_text() {
+        let provider = Scripted::new(vec![call_response("c1", "screenshot", "{}"), text_response("seen")]);
+        let mut host = Host::default();
+        let mut agent = AgentLoop::new(&provider, &mut host, default_registry(), "system", Budget::for_window(128_000), config());
+        agent.transcript_mut().push(Message::user("check it"));
+        assert_eq!(agent.run(), RunOutcome::Done { steps: 2 });
+        let requests = provider.requests();
+        assert_eq!(requests.len(), 2);
+        let second = &requests[1];
+        assert!(second.iter().any(|m| m.role == crate::provider::Role::User && !m.images.is_empty()), "the image part is in the second request");
+        assert!(!second.iter().any(|m| m.text.contains("iVBORw0KGgo")), "base64 never reaches the text");
+    }
+
+    #[test]
+    fn without_vision_the_nudge_asks_for_an_audit() {
+        let provider = Scripted::new(vec![
+            call_response("c1", "create_node", "{\"type\":\"rectangle\"}"),
+            text_response("done"),
+            call_response("c2", "design_audit", "{}"),
+            text_response("checked"),
+        ]);
+        let mut host = Host::default();
+        let calls = host.handle();
+        let mut cfg = config();
+        cfg.vision = false;
+        let mut agent = AgentLoop::new(&provider, &mut host, default_registry(), "system", Budget::for_window(128_000), cfg);
+        agent.transcript_mut().push(Message::user("make a card"));
+        assert_eq!(agent.run(), RunOutcome::Done { steps: 4 });
+        assert_eq!(call_count(&calls), 2);
+        assert_eq!(call_name(&calls, 1).as_deref(), Some("design_audit"));
+        assert!(agent.transcript().entries().iter().any(|e| e.message.text.contains("design_audit")));
+    }
+
+    #[test]
+    fn cost_is_recorded_when_prices_are_set() {
+        struct Priced;
+        impl Provider for Priced {
+            fn stream(&self, _request: &ChatRequest, sink: &mut dyn EventSink) -> Result<(), ProviderError> {
+                sink.event(StreamEvent::Usage { prompt_tokens: 1_000_000, completion_tokens: 0 });
+                sink.event(StreamEvent::Text("ok".into()));
+                Ok(())
+            }
+        }
+        let mut cfg = config();
+        cfg.input_usd_per_mtok = Some(2.0);
+        cfg.output_usd_per_mtok = Some(8.0);
+        cfg.cost_warning_usd = 100.0;
+        let mut host = Host::default();
+        let mut agent = AgentLoop::new(&Priced, &mut host, default_registry(), "system", Budget::for_window(128_000), cfg);
+        agent.transcript_mut().push(Message::user("x"));
+        assert_eq!(agent.run(), RunOutcome::Done { steps: 1 });
+        assert!((agent.journal().total_cost() - 2.0).abs() < 1e-9, "{}", agent.journal().total_cost());
     }
 
     #[test]

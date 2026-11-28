@@ -4,11 +4,12 @@ use serde_json::{Value, json};
 
 use crate::tools::ToolEnvelope;
 
-use super::{SessionHost, ids_of, not_available};
+use super::{SessionHost, id_of, ids_of, not_available};
 
 impl SessionHost {
     pub(super) fn screenshot(&mut self, args: &Value) -> ToolEnvelope {
-        let ids = ids_of(args.get("ids")).unwrap_or_default();
+        let ids =
+            ids_of(args.get("ids")).filter(|ids| !ids.is_empty()).or_else(|| args.get("node").and_then(id_of).map(|id| vec![id])).unwrap_or_default();
         let scale = args.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
         if scale <= 0.0 {
             return ToolEnvelope::err("invalid_params", "`scale` must be positive");

@@ -222,6 +222,9 @@ pub struct AgentArgs {
     /// The most model requests one turn may take
     #[arg(long, value_name = "N", default_value_t = 40)]
     pub max_steps: usize,
+    /// The model accepts images: screenshots are attached to the request (FIGCRAFT_AGENT_VISION)
+    #[arg(long, env = "FIGCRAFT_AGENT_VISION")]
+    pub vision: bool,
     /// Print the run journal (token counts and cost) to stderr
     #[arg(long)]
     pub journal: bool,

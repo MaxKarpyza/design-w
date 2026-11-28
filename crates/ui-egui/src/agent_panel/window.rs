@@ -25,7 +25,13 @@ pub(super) fn window_content(app: &mut FigApp, ui: &mut egui::Ui) -> WindowActio
     ui.horizontal(|ui| {
         ui.strong(tr("Agent"));
         if !rt.provider_label.is_empty() {
-            ui.label(RichText::new(&rt.provider_label).small().weak());
+            ui.add(egui::Label::new(RichText::new(&rt.provider_label).small().weak()).truncate());
+        }
+        if rt.spent_usd > 0.0 {
+            ui.label(RichText::new(format!("${:.4}", rt.spent_usd)).small().weak());
+        }
+        if rt.vision {
+            ui.label(RichText::new(tr("vision")).small().weak());
         }
         let settings = ui.button(tr("Provider settings"));
         a11y::named_button(&settings, tr("Provider settings"));
@@ -144,9 +150,22 @@ pub(super) fn window_content(app: &mut FigApp, ui: &mut egui::Ui) -> WindowActio
         a11y::status(&response, &text, tr("Attachment status"));
     }
     ui.add_space(4.0);
-    let prompt =
-        ui.add(egui::TextEdit::multiline(&mut rt.prompt).desired_rows(2).desired_width(f32::INFINITY).hint_text(tr("What should the agent do?")));
+    let prompt_id = ui.make_persistent_id("agent_prompt_field");
+    let prompt_focused = ui.memory(|memory| memory.has_focus(prompt_id));
+    // Enter sends; Shift+Enter falls through to the text field as a new line. Consuming the key
+    // before the field sees it keeps a newline out of the prompt.
+    if !rt.running && prompt_focused && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+        actions.run = true;
+    }
+    let prompt = ui.add(
+        egui::TextEdit::multiline(&mut rt.prompt)
+            .id(prompt_id)
+            .desired_rows(2)
+            .desired_width(f32::INFINITY)
+            .hint_text(tr("What should the agent do?")),
+    );
     a11y::text(&prompt, tr("Prompt"), &rt.prompt);
+    ui.label(RichText::new(tr("Enter runs the turn; Shift+Enter starts a new line.")).small().weak());
     if !rt.status.is_empty() {
         let status = ui.label(RichText::new(&rt.status).small());
         a11y::status(&status, &rt.status, tr("Agent status"));

@@ -148,6 +148,35 @@ fn clipboard_without_a_host_implementation_says_so() {
 }
 
 #[test]
+fn a_file_write_needs_a_path_and_confirmation() {
+    let mut host = SessionHost::new(Session::new());
+    let no_confirm = host.call("save_file", &json!({"path": "/tmp/x.figcraft"}));
+    assert!(!no_confirm.ok);
+    assert!(no_confirm.to_text().contains("confirmation_required"));
+    let no_path = host.call("export", &json!({"format": "png", "confirm": true}));
+    assert!(!no_path.ok);
+    assert!(no_path.to_text().contains("`path` is required"));
+    let assets = host.call("export_assets", &json!({"confirm": true}));
+    assert!(!assets.ok);
+    assert!(assets.to_text().contains("`path` is required"));
+}
+
+#[test]
+fn save_and_open_round_trip_through_the_file_commands() {
+    let dir = std::env::temp_dir().join(format!("design-s-agent-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("agent round trip.figcraft");
+    let path_text = path.to_string_lossy().into_owned();
+    let mut host = SessionHost::new(Session::new());
+    let saved = host.call("save_file", &json!({"path": path_text, "confirm": true}));
+    assert!(saved.ok, "{}", saved.to_text());
+    assert!(path.exists());
+    let opened = host.call("open_file", &json!({"path": path_text}));
+    assert!(opened.ok, "{}", opened.to_text());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn an_unknown_tool_is_refused_with_a_hint() {
     let mut host = SessionHost::new(Session::empty());
     let envelope = host.call("make_coffee", &json!({}));

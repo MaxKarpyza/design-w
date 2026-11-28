@@ -59,7 +59,7 @@ fn answer(text: &str) -> Vec<StreamEvent> {
 }
 
 fn config() -> RunConfig {
-    RunConfig { model: "test-model".into(), max_steps: 8, ..RunConfig::default() }
+    RunConfig { model: "test-model".into(), max_steps: 8, vision: true, ..RunConfig::default() }
 }
 
 #[test]
@@ -89,10 +89,7 @@ fn a_turn_creates_a_layer_in_the_open_document_and_reports_it() {
     assert_eq!(actual, Some(1_200));
     assert!(ratio.is_some());
     assert!(messages.iter().any(|m| m.role == figcraft_agent::provider::Role::Tool && m.text.contains("\"ok\":true")));
-    assert!(
-        messages.iter().any(|m| m.role == figcraft_agent::provider::Role::Tool && m.text.contains("image/png")),
-        "the screenshot result reached the model"
-    );
+    assert!(!messages.iter().any(|m| m.text.contains("iVBORw")), "the screenshot's bytes are not pasted into the text");
     for message in &messages {
         if message.is_tool_call_message() {
             for call in &message.tool_calls {
@@ -117,6 +114,10 @@ fn a_turn_creates_a_layer_in_the_open_document_and_reports_it() {
     let first = requests.first().expect("a request");
     assert!(first.messages[0].text.contains("SKILL INDEX"));
     assert!(first.tools.iter().any(|t| t.name == "create_node"));
+    assert!(
+        requests.iter().skip(1).any(|request| request.messages.iter().any(|m| !m.images.is_empty())),
+        "the screenshot image is attached to the request after it"
+    );
 }
 
 #[test]
