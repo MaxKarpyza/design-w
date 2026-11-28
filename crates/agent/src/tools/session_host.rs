@@ -223,7 +223,7 @@ impl ToolHost for SessionHost {
             "clipboard_write" => self.clipboard_write(args),
             "list_commands" => self.list_commands(args),
             "open_file" | "save_file" | "export" | "export_assets" | "component_mappings" | "sync_mappings" | "pointer" | "key"
-            | "type_text" | "inspect_ui" | "wait_for_changes" | "browser" => not_available(name),
+            | "type_text" | "inspect_ui" | "wait_for_changes" => not_available(name),
             other => ToolEnvelope::err("unknown_tool", format!("no tool named {other}"))
                 .with_hint("the core tools are design_context, inspect_document, get_node, create_node, set_properties, delete_nodes, batch, run_command, describe_command, select, undo, redo, screenshot"),
         }

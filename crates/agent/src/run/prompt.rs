@@ -75,7 +75,7 @@ pub fn command_index() -> String {
 pub fn tool_index() -> String {
     let specs = default_catalog();
     let mut out = String::from("TOOL GROUPS (off until enable_tools names the group; enabling adds their schemas)\n");
-    for group in [ToolGroup::Document, ToolGroup::Styles, ToolGroup::Ui, ToolGroup::Clipboard, ToolGroup::Files, ToolGroup::Browser] {
+    for group in [ToolGroup::Document, ToolGroup::Styles, ToolGroup::Ui, ToolGroup::Clipboard, ToolGroup::Files] {
         let names: Vec<&str> = specs.iter().filter(|s| s.group == group).map(|s| s.name).collect();
         out.push_str(&format!("{}: {}\n", group.as_str(), names.join(", ")));
     }

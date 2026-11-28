@@ -24,7 +24,6 @@ pub enum ToolGroup {
     Ui,
     Clipboard,
     Files,
-    Browser,
 }
 
 impl ToolGroup {
@@ -36,7 +35,6 @@ impl ToolGroup {
             ToolGroup::Ui => "ui",
             ToolGroup::Clipboard => "clipboard",
             ToolGroup::Files => "files",
-            ToolGroup::Browser => "browser",
         }
     }
 
@@ -48,7 +46,6 @@ impl ToolGroup {
             "ui" => ToolGroup::Ui,
             "clipboard" => ToolGroup::Clipboard,
             "files" => ToolGroup::Files,
-            "browser" => ToolGroup::Browser,
             _ => return None,
         })
     }
@@ -460,14 +457,6 @@ pub fn default_catalog() -> Vec<ToolSpec> {
             read_only: true,
             parameters: object(json!({"path": string("Folder path.")})),
         },
-        // browser
-        ToolSpec {
-            name: "browser",
-            description: "Drive Chrome over CDP: open, text, screenshot, click, eval, wait, extract, tab_* (R5).",
-            group: Browser,
-            read_only: false,
-            parameters: object(json!({"action": string("Action name.")})),
-        },
     ]
 }
 
@@ -486,8 +475,8 @@ mod tests {
         let core = specs.iter().filter(|s| s.group.is_core()).count();
         assert_eq!(core, CORE_TOOL_COUNT + META_TOOLS.len());
         let grouped = specs.iter().filter(|s| !s.group.is_core()).count();
-        assert_eq!(grouped, 19);
-        assert_eq!(specs.len(), 35 + META_TOOLS.len());
+        assert_eq!(grouped, 18);
+        assert_eq!(specs.len(), 34 + META_TOOLS.len());
     }
 
     #[test]
