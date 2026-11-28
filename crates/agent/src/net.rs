@@ -329,3 +329,132 @@ mod tests {
         assert_eq!(page.text, "{\"ok\":true}");
     }
 }
+
+/// One search result.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SearchHit {
+    pub title: String,
+    pub url: String,
+    #[serde(default)]
+    pub snippet: String,
+}
+
+impl SearchHit {
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({"title": self.title, "url": self.url, "snippet": self.snippet})
+    }
+}
+
+/// Searches a SearXNG-compatible endpoint (`GET {base}/search?q=…&format=json`). No provider ships
+/// with the app; the user configures a base URL, so search never sends queries to a company we
+/// chose for them (R13, R12).
+pub fn search(base: &str, query: &str, limit: usize, options: &FetchOptions) -> Result<Vec<SearchHit>, NetError> {
+    if query.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let target = Target::parse(base)?;
+    if !options.allow_private {
+        target.ensure_public()?;
+    }
+    let url = format!("{}/search?q={}&format=json", base.trim_end_matches('/'), encode_component(query));
+    let config = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_global(Some(options.timeout)).build();
+    let agent = ureq::Agent::new_with_config(config);
+    let response = agent.get(&url).header("Accept", "application/json").call().map_err(|e| NetError::Transport(e.to_string()))?;
+    let status = response.status().as_u16();
+    if status != 200 {
+        return Err(NetError::Transport(format!("search endpoint answered HTTP {status}")));
+    }
+    let mut body = Vec::new();
+    response
+        .into_body()
+        .into_reader()
+        .take((options.max_bytes.min(4 * 1024 * 1024) + 1) as u64)
+        .read_to_end(&mut body)
+        .map_err(|e| NetError::Transport(e.to_string()))?;
+    let value: serde_json::Value =
+        serde_json::from_slice(&body).map_err(|e| NetError::Transport(format!("search endpoint sent invalid JSON: {e}")))?;
+    let hits = value
+        .get("results")
+        .and_then(serde_json::Value::as_array)
+        .map(|results| {
+            results
+                .iter()
+                .filter_map(|r| {
+                    let title = r.get("title").and_then(serde_json::Value::as_str)?.to_string();
+                    let url = r.get("url").and_then(serde_json::Value::as_str)?.to_string();
+                    let snippet = r.get("content").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+                    Some(SearchHit { title, url, snippet })
+                })
+                .take(limit.clamp(1, 20))
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(hits)
+}
+
+/// Percent-encodes a query component (`application/x-www-form-urlencoded`, spaces as `+`).
+fn encode_component(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(byte as char),
+            b' ' => out.push('+'),
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+    use std::io::Write as _;
+    use std::net::TcpListener;
+
+    fn serve_json(body: String) -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buffer = [0u8; 4096];
+                let _ = stream.read(&mut buffer);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        port
+    }
+
+    fn options() -> FetchOptions {
+        FetchOptions { allow_private: true, ..FetchOptions::default() }
+    }
+
+    #[test]
+    fn search_parses_results_and_limits_them() {
+        let body = r#"{"results":[{"title":"One","url":"https://a/","content":"first"},{"title":"Two","url":"https://b/","content":"second"},{"title":"Three","url":"https://c/"}]}"#.to_string();
+        let port = serve_json(body);
+        let hits = search(&format!("http://127.0.0.1:{port}"), "design tips", 2, &options()).expect("search");
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].title, "One");
+        assert_eq!(hits[0].url, "https://a/");
+        assert_eq!(hits[1].snippet, "second");
+    }
+
+    #[test]
+    fn an_empty_query_searches_nothing() {
+        assert!(search("http://127.0.0.1:1", "   ", 5, &options()).expect("search").is_empty());
+    }
+
+    #[test]
+    fn the_query_is_percent_encoded() {
+        assert_eq!(encode_component("a b&c/д"), "a+b%26c%2F%D0%B4");
+    }
+
+    #[test]
+    fn a_bad_endpoint_is_an_error() {
+        assert!(matches!(search("http://127.0.0.1:1", "x", 3, &options()), Err(NetError::Transport(_))));
+    }
+}
