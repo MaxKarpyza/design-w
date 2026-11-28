@@ -564,3 +564,8 @@ tool-call → реальное изменение документа через 
 - Собран и проверен universal-релиз `1.0.0` (sha `76a367e`): DMG 109 МБ, CLI zip 87 МБ;
   `packaging/macos/verify.sh` подтвердил целостность (ad-hoc, без нотаризации). Приложение
   установлено в `/Applications/DESIGN-S.app` (x86_64 + arm64) и запущено.
+
+### 2026-11-28 — финальная сборка дня
+
+- Пересобран universal-релиз после полировки панели (`8db5f91`): DMG и CLI zip проверены
+  `packaging/macos/verify.sh`, приложение установлено в `/Applications/DESIGN-S.app` и запущено.
