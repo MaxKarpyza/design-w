@@ -4,8 +4,8 @@
 
 use serde_json::json;
 
-use crate::live_tests::{flat, has_text};
 use crate::panels::assets_panel::{period_totals, usage_answer};
+use crate::test_support::{flat, has_text};
 
 #[test]
 fn the_period_line_sums_the_list_shown() {

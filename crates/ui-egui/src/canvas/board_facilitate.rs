@@ -51,7 +51,6 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context, canvas: Rect) {
         ctx.request_repaint_after(Duration::from_millis(left % 1000 + 5));
     }
     let vote = vote_view(app);
-    let editable = app.session.active_read_only().is_none();
     let t = Tokens::get(ctx);
     egui::Area::new(egui::Id::unique("board_facilitate"))
         .order(egui::Order::Middle)
@@ -67,22 +66,20 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context, canvas: Rect) {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
-                        timer_part(app, ui, timer, now, editable, &t);
+                        timer_part(app, ui, timer, now, &t);
                         ui.add_space(4.0);
                         ui.separator();
                         ui.add_space(4.0);
-                        vote_part(app, ui, vote, editable, &t);
+                        vote_part(app, ui, vote, &t);
                     });
                 });
         });
 }
 
-fn timer_part(app: &mut FigApp, ui: &mut Ui, timer: Option<BoardTimer>, now: u64, editable: bool, t: &Tokens) {
+fn timer_part(app: &mut FigApp, ui: &mut Ui, timer: Option<BoardTimer>, now: u64, t: &Tokens) {
     let Some(timer) = timer else {
         let resp = icons::button(ui, Icon::Timer, CELL, false, tr("Timer"));
-        if editable {
-            timer_popup(app, &resp);
-        }
+        timer_popup(app, &resp);
         return;
     };
     let state = facilitate::timer_state(Some(timer), now);
@@ -100,9 +97,6 @@ fn timer_part(app: &mut FigApp, ui: &mut Ui, timer: Option<BoardTimer>, now: u64
     let (r, _) = ui.allocate_exact_size(vec2(w + 2.0, CELL), egui::Sense::hover());
     ui.painter().text(r.left_center(), Align2::LEFT_CENTER, text, semibold(13.0), color);
     ui.add_space(2.0);
-    if !editable {
-        return;
-    }
     let (icon, tip, action) = match timer {
         BoardTimer::Paused { .. } => (Icon::Play, tr("Resume"), "resume"),
         BoardTimer::Running { .. } => (Icon::Pause, tr("Pause"), "pause"),
@@ -150,13 +144,11 @@ fn timer_popup(app: &mut FigApp, anchor: &egui::Response) {
     });
 }
 
-fn vote_part(app: &mut FigApp, ui: &mut Ui, vote: VoteView, editable: bool, t: &Tokens) {
+fn vote_part(app: &mut FigApp, ui: &mut Ui, vote: VoteView, t: &Tokens) {
     match vote {
         VoteView::Off { results } => {
             let resp = icons::button(ui, Icon::Vote, CELL, false, tr("Voting session"));
-            if editable {
-                vote_popup(app, &resp);
-            }
+            vote_popup(app, &resp);
             // Earlier votes' results stay in the file until deleted.
             if results {
                 let resp = widgets::button(ui, tr("Results"), false, true);
@@ -164,7 +156,7 @@ fn vote_part(app: &mut FigApp, ui: &mut Ui, vote: VoteView, editable: bool, t: &
                     // Opening shows the latest vote's results.
                     ui.data_mut(|d| d.remove::<usize>(egui::Id::unique("board_vote_session")));
                 }
-                results_popup(app, &resp, editable);
+                results_popup(app, &resp);
             }
         }
         VoteView::Running { left } => {
@@ -174,7 +166,7 @@ fn vote_part(app: &mut FigApp, ui: &mut Ui, vote: VoteView, editable: bool, t: &
             resp.on_hover_text(hint);
             ui.label(RichText::new(trn("{n} votes left", left as usize, &[])).font(regular(12.0)).color(t.text)).on_hover_text(hint);
             ui.add_space(4.0);
-            if editable && widgets::button(ui, tr("End vote"), true, true).clicked() {
+            if widgets::button(ui, tr("End vote"), true, true).clicked() {
                 app.run("board.vote", json!({"action": "end"}));
             }
         }
@@ -219,7 +211,7 @@ fn vote_popup(app: &mut FigApp, anchor: &egui::Response) {
 /// Ended votes' results, newest first with arrows to earlier ones: each object, most votes first,
 /// with who voted for it (a click on a row selects the object). Clear takes the results on the
 /// board off it; Delete removes the results shown from the file.
-fn results_popup(app: &mut FigApp, anchor: &egui::Response, editable: bool) {
+fn results_popup(app: &mut FigApp, anchor: &egui::Response) {
     // It stays open while you step through votes, pick objects or delete results.
     crate::right::menu_popup(anchor).width(260.0).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         // Built only while it shows.
@@ -238,9 +230,7 @@ fn results_popup(app: &mut FigApp, anchor: &egui::Response, editable: bool) {
         for row in &session.rows {
             result_row(app, ui, row, secondary);
         }
-        if editable {
-            results_footer(app, ui, session);
-        }
+        results_footer(app, ui, session);
     });
 }
 

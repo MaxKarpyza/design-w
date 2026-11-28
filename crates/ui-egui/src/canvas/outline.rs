@@ -6,12 +6,9 @@ pub(super) fn stroke(c: Color32, w: f32) -> Stroke {
     Stroke::new(w, c)
 }
 
-/// A text layer's layout placed on the canvas: where carets and selected characters show (yours
-/// and other people's in a live session).
+/// A text layer's layout placed on the canvas: where carets and selected characters show.
 pub(crate) struct TextOnScreen {
     pub layout: Arc<figcraft_text::TextLayout>,
-    /// How many characters the text has.
-    pub chars: usize,
     /// The layout's vertical offset in the box (vertical alignment).
     dy: f64,
     world: figcraft_geom::Affine,
@@ -21,9 +18,9 @@ impl TextOnScreen {
     /// Text layer `id` of `doc` (`None`: not a text layer).
     pub(crate) fn of(doc: &Document, id: NodeId) -> Option<Self> {
         let n = doc.node(id)?;
-        let NodeKind::Text(t) = &n.kind else { return None };
+        let NodeKind::Text(_) = &n.kind else { return None };
         let (layout, dy) = figcraft_text::layout_node(n)?;
-        Some(Self { layout, chars: t.char_count(), dy, world: doc.world_transform(id) })
+        Some(Self { layout, dy, world: doc.world_transform(id) })
     }
 
     /// Layout point `(x, y)` on screen (on the path, for text on a path).

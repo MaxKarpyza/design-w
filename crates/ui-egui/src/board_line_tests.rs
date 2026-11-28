@@ -8,7 +8,7 @@ use figcraft_engine::Session;
 use serde_json::{Value, json};
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, has_text, text_center};
+use crate::test_support::{flat, has_text, text_center};
 
 fn id(v: &Value) -> NodeId {
     NodeId(v["id"].as_u64().unwrap())

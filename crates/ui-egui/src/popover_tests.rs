@@ -40,7 +40,7 @@ fn draw(ctx: &egui::Context, t: &mut f64, p: &mut Popover, open: Open, hold: Hol
         });
     });
     out.textures_delta.clear();
-    (crate::live_tests::flat(&out.shapes), closed)
+    (crate::test_support::flat(&out.shapes), closed)
 }
 
 /// Two frames: the first lays the panel out to learn its height, the second places and paints it.
@@ -66,7 +66,7 @@ fn the_header_is_40_high_with_the_title_16_in_and_the_x_8_in() {
     assert!((p.close.max.x - (p.rect.max.x - 8.0)).abs() < 0.01, "the X is 8 in from the right: {:?}", p.close);
     assert!((p.close.center().y - p.header.center().y).abs() < 0.01, "the X is on the header's line");
     // The title: one line, 16 in from the left, on the header's middle.
-    let (_, at, size) = crate::live_tests::texts(&shapes).into_iter().find(|(s, _, _)| s == "Custom").expect("the title shows");
+    let (_, at, size) = crate::test_support::texts(&shapes).into_iter().find(|(s, _, _)| s == "Custom").expect("the title shows");
     assert!((at.x - (p.rect.min.x + 16.0)).abs() < 0.5, "the title starts 16 in: {at:?}");
     assert!((at.y + size.y / 2.0 - p.header.center().y).abs() < 1.0, "the title is on the header's line: {at:?}");
     // The slot: 16 in from the panel's sides, under the header.

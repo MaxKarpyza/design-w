@@ -17,7 +17,7 @@ fn dynamic_keys() -> BTreeSet<String> {
 /// Labels from engine and document data the UI shows through `tr(x.label())` and isn't written as
 /// a literal anywhere in the UI: node kinds (and the Design panel header's plurals), blend modes,
 /// stroke caps and width profiles, effects, brushes, image filters, frame preset categories, Dev Mode
-/// properties, comment filters and sorts, change kinds, the live status.
+/// properties, comment filters and sorts, change kinds.
 // shortcut: a hand-kept list; enumerate each enum's `ALL` here when a label goes missing in review.
 const DATA_LABELS: &[&str] = &[
     "Added",
@@ -138,7 +138,6 @@ fn dynamic_labels() -> Vec<&'static str> {
     v.extend(Group::ALL.iter().map(|g| g.label()));
     v.extend(GESTURES.iter().flat_map(|(_, label, mac, other)| [*label, *mac, *other]));
     v.extend(DATA_LABELS);
-    v.push(figcraft_engine::live::TOO_LARGE_TO_JOIN);
     // The starter templates' names, descriptions and kinds.
     v.extend(figcraft_engine::templates::TEMPLATES.iter().flat_map(|t| [t.name, t.description, t.kind.label()]));
     v
@@ -387,14 +386,6 @@ fn missing_translations_report() {
             println!("  [menu] {id}");
         }
     }
-}
-
-#[test]
-fn a_live_failure_the_ui_knows_is_read_back_for_translation() {
-    use figcraft_engine::live::TOO_LARGE_TO_JOIN;
-    let reason = TOO_LARGE_TO_JOIN.replace("{mb}", "1024");
-    assert!(matches!(crate::live::failure_text(&reason), std::borrow::Cow::Owned(t) if t == reason));
-    assert!(matches!(crate::live::failure_text("Couldn't reach the server"), std::borrow::Cow::Borrowed(_)));
 }
 
 #[test]

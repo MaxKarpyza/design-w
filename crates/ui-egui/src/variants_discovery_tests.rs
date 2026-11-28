@@ -8,8 +8,8 @@ use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, has_text, text_center};
 use crate::present_tests::id;
+use crate::test_support::{flat, has_text, text_center};
 
 const COMBINE: &str = "Combine as variants";
 

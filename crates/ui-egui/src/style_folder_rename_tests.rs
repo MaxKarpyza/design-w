@@ -8,7 +8,7 @@ use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, text_center};
+use crate::test_support::{flat, text_center};
 
 /// One frame with `events`, checking the focused node is in the screen reader tree.
 fn checked_frame(u: &mut Ui, events: Vec<Event>, k: usize) -> Vec<egui::Shape> {

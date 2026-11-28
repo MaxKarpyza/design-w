@@ -7,7 +7,7 @@ use serde_json::json;
 
 use crate::canvas::overlays::PIXEL_GRID;
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::flat;
+use crate::test_support::flat;
 
 /// Each grid line drawn in a frame on a screen of `native` pixels per point (the last of a few,
 /// for a new scale to take effect): its width and the coordinate it runs along, its x if

@@ -97,7 +97,7 @@ fn shut_pair_fields_edit_their_own_axis() {
     let (mut u, f) = scene();
     u.app.run("node.set", json!({"ids": [f], "props": {"paddingLeft": 16.0, "paddingRight": 54.0}}));
     assert_eq!(padding(&u, f), [10.0, 54.0, 10.0, 16.0]);
-    let shown = crate::live_tests::texts(&crate::live_tests::flat(&u.frame_output(vec![]).shapes));
+    let shown = crate::test_support::texts(&crate::test_support::flat(&u.frame_output(vec![]).shapes));
     assert!(shown.iter().any(|(t, _, _)| t == "Mixed"), "sides that disagree read Mixed: {shown:?}");
     let h = named_field(&mut u, "Horizontal padding");
     click(&mut u, h);

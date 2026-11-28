@@ -30,7 +30,7 @@ fn drawn(dark: bool) -> (Vec<Shape>, Tokens) {
     let mut u = Ui::new(s);
     u.app.ui.expanded.insert(c);
     u.frame(vec![]);
-    let shapes = crate::live_tests::flat(&u.frame_output(vec![]).shapes);
+    let shapes = crate::test_support::flat(&u.frame_output(vec![]).shapes);
     (shapes, Tokens::get(&u.ctx))
 }
 
@@ -102,7 +102,7 @@ fn drawn_hidden(dark: bool, selected: bool) -> (Vec<Shape>, Tokens) {
     s.execute("select.set", &json!({"ids": if selected { vec![c] } else { vec![] }})).unwrap();
     let mut u = Ui::new(s);
     u.frame(vec![]);
-    let shapes = crate::live_tests::flat(&u.frame_output(vec![]).shapes);
+    let shapes = crate::test_support::flat(&u.frame_output(vec![]).shapes);
     (shapes, Tokens::get(&u.ctx))
 }
 

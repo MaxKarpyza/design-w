@@ -12,8 +12,8 @@ use serde_json::json;
 
 use crate::Services;
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, text_center};
 use crate::property_rows::{Highlight, PropertyKind};
+use crate::test_support::{flat, text_center};
 
 /// The test machine's system clipboard: the text last written, which another app may replace.
 struct Clip(Rc<RefCell<Option<String>>>);

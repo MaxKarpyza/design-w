@@ -4,8 +4,8 @@ use super::services::{DialogFuture, PickFuture, Picked, RepaintWaker, Services};
 use super::state::{LEFT_PANEL, LeftTab, MOBILE_STRIP, MobilePanel, NARROW_WIDTH, PANEL_DEFAULT, RIGHT_PANEL, RightTab, TitleBar, fit_panels};
 use super::{
     Arc, Done, FigApp, NodeId, OsStr, Path, PathBuf, PendingAck, PendingDialog, Poll, Session, TaskContext, UiState, Value, Waker, a11y, branch_ui,
-    canvas, cjk, comments, cursors, dev_compare, dialogs, frame_stats, home, home_recents, i18n, icons, import_report, json, layers, live, menus,
-    missing_fonts, online, plugins_ui, present, render_worker, right, selection_spacing, shortcuts, style_picker, tabs, theme, toolbar, ui_scale,
+    canvas, cjk, comments, cursors, dev_compare, dialogs, frame_stats, home, home_recents, i18n, icons, import_report, json, layers, menus,
+    missing_fonts, plugins_ui, present, render_worker, right, selection_spacing, shortcuts, style_picker, tabs, theme, toolbar, ui_scale,
     variable_ui, versions, widgets, windows,
 };
 
@@ -188,11 +188,8 @@ impl FigApp {
         // already happened and would otherwise duplicate).
         self.end_input_frame(&ctx);
         // Plugins installed, removed or set up are kept at once: a crash doesn't lose them.
-        // So are the owner tokens of files put online, and preferences a command keeps at once.
-        if std::mem::take(&mut self.session.plugins.unsaved)
-            | std::mem::take(&mut self.session.live.unsaved)
-            | std::mem::take(&mut self.session.prefs_unsaved)
-        {
+        // So are preferences a command keeps at once.
+        if std::mem::take(&mut self.session.plugins.unsaved) | std::mem::take(&mut self.session.prefs_unsaved) {
             self.services.save_prefs(&self.session.prefs);
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -419,7 +416,6 @@ impl FigApp {
         comments::keys(self, &ctx);
         dev_compare::keys(self, &ctx);
         branch_ui::keys(self, &ctx);
-        live::dialog_keys(self, &ctx);
         dialogs::keys(self, &ctx);
         shortcuts::handle_input(self, &ctx, typing, paste, ime_input, field_save);
         menus::popups(self, &ctx);
@@ -442,12 +438,8 @@ impl FigApp {
         a11y::end(self, &ctx);
         self.field_focus = a11y::field_focused(&ctx);
         windows::requests(self, &ctx);
-        // Your pointer, selection and view to the others in each live session (when they
-        // changed), from the window with its file.
-        let windows = &self.windows;
-        self.session.live_sync_in(|uid| uid.map_or(0, |u| windows.of(u)) == windows.current);
         // The canvas editor's IME context is observed exactly once per pass, after every command
-        // this pass ran (shortcuts, menus, dialogs, window requests and live sync). A focused panel
+        // this pass ran (shortcuts, menus, dialogs and window requests). A focused panel
         // field or an open palette owns the platform IME instead; the early `home`/present paths
         // above make the same single idle observation.
         self.observe_ime(&ctx, !typing && !self.field_focus && self.ui.palette.is_none());

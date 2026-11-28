@@ -15,8 +15,8 @@ use serde_json::json;
 
 use super::{PickerTarget, set_image_pending, window_id};
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, has_text, text_center};
 use crate::services::{ContentsFuture, DialogFuture};
+use crate::test_support::{flat, has_text, text_center};
 
 fn png(r: u8) -> Vec<u8> {
     let image = image::RgbaImage::from_pixel(8, 4, image::Rgba([r, 0, 0, 255]));

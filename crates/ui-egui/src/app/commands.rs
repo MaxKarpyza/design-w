@@ -1,6 +1,6 @@
 use super::{
     Done, FigApp, LeftTab, MobilePanel, NodeId, PANEL_DEFAULT, RightTab, Value, comments, dev_compare, dialogs, home, import_report, json, layers,
-    live, menus, missing_fonts, plugins_ui, present, tabs, versions,
+    menus, missing_fonts, plugins_ui, present, tabs, versions,
 };
 
 impl FigApp {
@@ -303,7 +303,6 @@ impl FigApp {
                 }
                 "dialog.plugins" => self.ui.plugins_window = true,
                 "dialog.pluginSave" => plugins_ui::save_file(self, &r.data),
-                "dialog.cursorChat" => live::open_chat(self),
                 "window.new" | "window.focus" | "window.fullscreen" => self.window_requests.push(r),
                 _ => {}
             }
@@ -314,19 +313,16 @@ impl FigApp {
     }
 
     /// Work safe from a logic-only callback (`App::logic`, which also runs while hidden) and from
-    /// a normal UI pass: consumed control work, live polling, background completions, autosave and
+    /// a normal UI pass: consumed control work, background completions, autosave and
     /// recovery deadlines. It never reads UI input, so it must not scan events, run shortcuts or
     /// lay out anything.
     pub fn background_tick(&mut self, ctx: &egui::Context) {
         crate::control::background(self, ctx);
-        // What happened in a live session (the network woke us for it).
-        if self.session.live_poll() {
-            if let Some(m) = self.session.message.take() {
-                self.toast(live::failure_text(&m));
-            }
-            self.background_done(ctx);
-        }
-        // Files that arrived without a command (joined, recovered) take the kept View toggles too.
+        // Answers from the network (the plugin directory) arrive on the installed transport;
+        // hand finished background work to its callers.
+        self.session.live_poll();
+        self.background_done(ctx);
+        // Files that arrived without a command (recovered) take the kept View toggles too.
         self.session.apply_view_prefs();
         let now = self.clock.now();
         self.autosave_tick(ctx, now);

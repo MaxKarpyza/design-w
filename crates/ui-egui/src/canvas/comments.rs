@@ -303,14 +303,40 @@ fn cluster_rect(at: Pos2, n: usize) -> Rect {
     Rect::from_min_max(pos2(at.x, at.y - PIN), pos2(at.x + PIN + 7.0 * (digits - 1.0), at.y))
 }
 
+/// The palette comment authors' colours are picked from.
+const AUTHORS: [Color32; 8] = [
+    Color32::from_rgb(0x0D, 0x99, 0xFF),
+    Color32::from_rgb(0x97, 0x47, 0xFF),
+    Color32::from_rgb(0x14, 0xAE, 0x5C),
+    Color32::from_rgb(0xF2, 0x48, 0x22),
+    Color32::from_rgb(0xD9, 0x73, 0x0D),
+    Color32::from_rgb(0xE8, 0x3E, 0x8C),
+    Color32::from_rgb(0x00, 0xA3, 0xA3),
+    Color32::from_rgb(0x66, 0x5C, 0xE0),
+];
+
 /// A stable colour per author.
 pub fn author_color(name: &str) -> Color32 {
     let h = name.bytes().fold(5381u32, |h, b| h.wrapping_mul(33) ^ u32::from(b));
-    crate::live::people(h as usize)
+    AUTHORS[h as usize % AUTHORS.len()]
+}
+
+/// Text that reads on `fill`.
+fn text_on(fill: Color32) -> Color32 {
+    let l = 0.299 * f32::from(fill.r()) + 0.587 * f32::from(fill.g()) + 0.114 * f32::from(fill.b());
+    if l > 170.0 { Color32::from_rgb(0x1E, 0x1E, 0x1E) } else { Color32::WHITE }
+}
+
+/// Initials for an avatar ("Ada Lovelace" → "AL"; "?" for none).
+fn initials(name: &str) -> String {
+    let out: String = name.split_whitespace().filter_map(|w| w.chars().next()).filter(|c| c.is_alphanumeric()).take(2).collect();
+    if out.is_empty() { "?".into() } else { out }
 }
 
 fn avatar(painter: &egui::Painter, center: Pos2, r: f32, name: &str) {
-    crate::live::avatar(painter, center, r, name, author_color(name));
+    let fill = author_color(name);
+    painter.circle_filled(center, r, fill);
+    painter.text(center, Align2::CENTER_CENTER, initials(name), semibold(r * 0.8), text_on(fill));
 }
 
 /// Seconds since `t` (Unix seconds); `None` for unknown or future times.
@@ -355,7 +381,7 @@ fn paint_pin(painter: &egui::Painter, r: Rect, p: &Pin, hot: bool) {
     painter.rect_stroke(r, BUBBLE, Stroke::new(1.0, Color32::from_black_alpha(30)), StrokeKind::Inside);
     let fill = if p.resolved { Color32::from_gray(150) } else { author_color(&p.author) };
     painter.circle_filled(r.center(), 11.0, fill);
-    painter.text(r.center(), Align2::CENTER_CENTER, figcraft_engine::live::initials(&p.author), semibold(9.0), Color32::WHITE);
+    painter.text(r.center(), Align2::CENTER_CENTER, initials(&p.author), semibold(9.0), Color32::WHITE);
     if p.unread {
         let c = r.right_top() + vec2(-2.0, 2.0);
         painter.circle_filled(c, 4.5, Color32::WHITE);

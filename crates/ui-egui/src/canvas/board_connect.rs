@@ -35,9 +35,7 @@ fn drag_id() -> Id {
 
 /// The sticky or shape the handles are for: its id, its box on the page and the next one's size.
 fn target(app: &FigApp) -> Option<(NodeId, figcraft_geom::Rect, (f64, f64))> {
-    let editable = app.session.active_read_only().is_none();
-    if app.session.tool.busy() || !editable || app.session.tool.tool != ToolId::Move || !app.session.doc().is_ok_and(figcraft_engine::board::is_board)
-    {
+    if app.session.tool.busy() || app.session.tool.tool != ToolId::Move || !app.session.doc().is_ok_and(figcraft_engine::board::is_board) {
         return None;
     }
     let ds = app.session.ds().ok()?;

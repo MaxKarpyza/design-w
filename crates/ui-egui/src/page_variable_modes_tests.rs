@@ -6,7 +6,7 @@ use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, text_center};
+use crate::test_support::{flat, text_center};
 
 /// A click at `p`, and the frames that follow; what the last frame drew.
 fn click(u: &mut Ui, p: Pos2) -> Vec<egui::Shape> {
@@ -32,7 +32,7 @@ fn scene(modes: &[&str]) -> Ui {
 fn with_nothing_selected_the_page_shows_its_variable_modes() {
     let mut u = scene(&["Light", "Dark"]);
     let shapes = flat(&u.frame_output(vec![]).shapes);
-    assert!(crate::live_tests::texts(&shapes).iter().any(|(t, ..)| t == crate::i18n::tr("Variable modes")), "the section shows");
+    assert!(crate::test_support::texts(&shapes).iter().any(|(t, ..)| t == crate::i18n::tr("Variable modes")), "the section shows");
     let history = u.app.session.undo_depth().0;
     let menu = click(&mut u, text_center(&shapes, "Auto (Light)"));
     click(&mut u, text_center(&menu, "    Dark"));
@@ -48,5 +48,5 @@ fn with_nothing_selected_the_page_shows_its_variable_modes() {
 fn the_page_section_has_no_variable_modes_without_a_multi_mode_collection() {
     let mut u = scene(&["Only"]);
     let shapes = flat(&u.frame_output(vec![]).shapes);
-    assert!(!crate::live_tests::texts(&shapes).iter().any(|(t, ..)| t == crate::i18n::tr("Variable modes")));
+    assert!(!crate::test_support::texts(&shapes).iter().any(|(t, ..)| t == crate::i18n::tr("Variable modes")));
 }

@@ -6,7 +6,7 @@ use figcraft_doc::LibraryLink;
 use figcraft_engine::Session;
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, has_text, text_center};
+use crate::test_support::{flat, has_text, text_center};
 
 const LINK: &str = "ws://tracker.example:9/?file=f&token=per-file-secret";
 

@@ -29,7 +29,8 @@ mod rulers;
 use builder::clean_poly;
 use input::input;
 pub use input::open_context_menu;
-pub(crate) use outline::{TextOnScreen, node_quad};
+#[cfg(test)]
+pub(crate) use outline::node_quad;
 use overlays::{accent, overlays};
 use render::{JobKey, request_render, shows};
 pub use rulers::fmt;
@@ -44,7 +45,6 @@ pub mod frame_stats;
 pub mod guides;
 pub mod handles;
 pub(crate) mod ink_bar;
-pub mod live_text;
 pub mod measure_overlay;
 pub mod proto_canvas;
 pub mod render_worker;
@@ -313,7 +313,7 @@ fn pointer_event(app: &FigApp, kind: PointerKind, pos: Pos2, m: &egui::Modifiers
 /// Run one canvas pass: update the viewport size and first-fit zoom; handle pointer/key input
 /// and accessibility; draw the drop overlay, guides, live pointer and preedit; request/poll
 /// renders and upload the texture; draw the page background and last texture; then draw overlays,
-/// labels, handles, comments, versions/branch/dev/live UI and the cursor.
+/// labels, handles, comments, versions/branch/dev UI and the cursor.
 pub fn show(app: &mut FigApp, ui: &mut Ui, worker: &mut Worker) {
     let rect = ui.max_rect();
     let old_rect = std::mem::replace(&mut app.canvas.rect, rect);
@@ -373,7 +373,6 @@ pub fn show(app: &mut FigApp, ui: &mut Ui, worker: &mut Worker) {
         None => crate::drop_overlay(&ctx, ctx.content_rect(), label),
     }
     crate::guides::end_released(app, &ctx);
-    crate::live::track_pointer(app, &ctx);
     app.sync_preedit();
     // Retained rendering snaps the view outward and adds one pixel on each axis.
     let max_texture_side = (ctx.input(|i| i.max_texture_side).min(16_384) as u32).saturating_sub(1).max(1);
@@ -491,13 +490,8 @@ pub fn show(app: &mut FigApp, ui: &mut Ui, worker: &mut Worker) {
     crate::widget_bar::show(app, &ctx);
     crate::selection_spacing::draw(app, &painter);
     crate::comments::draw(app, &painter);
-    crate::live_text::draw(app, &painter);
-    crate::live::draw(app, &painter, &ctx);
-    crate::live::agent::draw(app, &painter, &ctx);
-    crate::live::chat_box(app, &ctx);
-    // The other banners float below the strip that says the session is disconnected.
-    let banners = rect.with_min_y(rect.min.y + crate::live::connection_banner(app, &ctx, rect));
-    crate::live::spotlight_banner(app, &ctx, banners);
+    // The banners float over the canvas's top edge.
+    let banners = rect;
     crate::comments::popovers(app, &ctx);
     crate::versions::preview_banner(app, &ctx, banners);
     crate::branch_ui::banner(app, &ctx, banners);

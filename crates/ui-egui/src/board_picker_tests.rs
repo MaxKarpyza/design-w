@@ -7,7 +7,7 @@ use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, has_text, text_center};
+use crate::test_support::{flat, has_text, text_center};
 
 fn click(u: &mut Ui, p: Pos2) {
     for pressed in [true, false] {

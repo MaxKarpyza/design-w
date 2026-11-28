@@ -11,8 +11,8 @@ use figcraft_engine::tools::ToolId;
 use serde_json::{Value, json};
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, has_text, text_center};
 use crate::shortcuts_tests::press;
+use crate::test_support::{flat, has_text, text_center};
 
 fn click(u: &mut Ui, p: Pos2) {
     for pressed in [true, false] {
@@ -171,20 +171,6 @@ fn the_selection_bar_sets_a_connectors_style_and_offers_nothing_for_a_stamp() {
     u.frame(vec![]);
     u.frame(vec![]);
     assert!(bar(&u).is_none());
-}
-
-#[test]
-fn a_board_you_only_view_offers_no_bar() {
-    let (mut h, _) = crate::live_tests::Harness::new();
-    h.app.session.execute("file.newBoard", &json!({})).unwrap();
-    let st = id(&h.app.session.execute("board.sticky", &json!({"x": 0, "y": 0})).unwrap());
-    h.frames(2);
-    assert!(bar_shown(&h.ctx), "the bar shows for the selected sticky");
-    crate::live_server_tests::joined(&mut h, figcraft_engine::live::Access::View);
-    h.app.session.execute("select.set", &json!({"ids": [st]})).unwrap();
-    h.frames(2);
-    assert!(h.app.session.active_read_only().is_some());
-    assert!(!bar_shown(&h.ctx), "view only: nothing to edit");
 }
 
 #[test]

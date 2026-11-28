@@ -4,14 +4,14 @@ use serde_json::json;
 
 #[test]
 fn the_canvas_stays_put_entering_vector_edit_mode_and_picking_a_region() {
-    let (mut h, _) = crate::live_tests::Harness::new();
+    let (mut h, _) = crate::test_support::Harness::new();
     h.app.session.execute("file.newFromTemplate", &json!({"template": "mobile-app"})).unwrap();
     // A wide vector with a filled area: the panel shows its long hint until something is picked.
     let id = {
         let doc = h.app.session.doc().unwrap();
         doc.nodes().filter(|n| n.name == "Near ridge").max_by(|a, b| a.height.total_cmp(&b.height)).map(|n| n.id).unwrap()
     };
-    let canvas = |h: &mut crate::live_tests::Harness| {
+    let canvas = |h: &mut crate::test_support::Harness| {
         h.frames(4);
         h.app.inspect()["canvas"]["rect"].clone()
     };

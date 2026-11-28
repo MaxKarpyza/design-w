@@ -9,8 +9,8 @@ use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, has_text, text_center};
 use crate::present_tests::id;
+use crate::test_support::{flat, has_text, text_center};
 
 /// A clipboard that keeps what was copied where the test can read it.
 struct Copied(Arc<Mutex<Vec<String>>>);
@@ -152,7 +152,7 @@ fn select_layer_marks_locked_layers_with_a_padlock_and_picks_them() {
     let shapes = flat(&u.frame_output(vec![]).shapes);
     // The Layers panel lists the same names; the menu's rows are the right-most copies.
     let menu_row = |name: &str| {
-        let (_, pos, size) = crate::live_tests::texts(&shapes)
+        let (_, pos, size) = crate::test_support::texts(&shapes)
             .into_iter()
             .filter(|(t, _, _)| t == name)
             .max_by(|a, b| a.1.x.total_cmp(&b.1.x))

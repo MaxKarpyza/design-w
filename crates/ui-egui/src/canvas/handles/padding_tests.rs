@@ -26,7 +26,7 @@ fn scene() -> (Ui, NodeId) {
 
 /// The four visible grips in paint order, without relying on the hit-test geometry.
 fn painted_grips(output: &egui::FullOutput) -> Vec<Rect> {
-    crate::live_tests::flat(&output.shapes)
+    crate::test_support::flat(&output.shapes)
         .iter()
         .filter_map(|shape| match shape {
             egui::Shape::Rect(r)
@@ -95,7 +95,7 @@ fn overlapping_padding_targets_use_the_nearest_grip_for_hover_and_press() {
     assert_eq!(handles.iter().filter(|(_, r, _)| r.contains(point)).count(), 2);
     let output = u.frame_output(vec![Event::PointerMoved(point)]);
     assert_eq!(output.platform_output.cursor_icon, egui::CursorIcon::ResizeHorizontal);
-    let shapes = crate::live_tests::flat(&output.shapes);
+    let shapes = crate::test_support::flat(&output.shapes);
     assert!(shapes.iter().any(|shape| matches!(shape, egui::Shape::Rect(r) if r.rect == grips[1] && r.fill == super::PINK)));
     assert!(!shapes.iter().any(|shape| matches!(shape, egui::Shape::Rect(r) if r.rect == grips[0] && r.fill == super::PINK)));
     u.button(point, true);
@@ -253,7 +253,7 @@ fn modifier_keys_highlight_linked_padding_bands_before_and_during_a_drag() {
         (egui::Modifiers::NONE, [true, false, false, false]),
     ] {
         let output = u.frame_with(vec![], modifiers);
-        let shapes = crate::live_tests::flat(&output.shapes);
+        let shapes = crate::test_support::flat(&output.shapes);
         for ((side, rect, _), active) in zones.bands.iter().zip(active) {
             let lit = shapes.iter().any(|s| matches!(s, egui::Shape::Rect(r) if r.rect == *rect && r.fill == super::PINK.gamma_multiply(0.25)));
             assert_eq!(lit, active, "side {side}, modifiers {modifiers:?}");
@@ -263,7 +263,7 @@ fn modifier_keys_highlight_linked_padding_bands_before_and_during_a_drag() {
     let modifiers = egui::Modifiers { alt: true, shift: true, ..Default::default() };
     let output = u.frame_with(vec![], modifiers);
     let zones = al_zones(&u.app).unwrap();
-    let shapes = crate::live_tests::flat(&output.shapes);
+    let shapes = crate::test_support::flat(&output.shapes);
     for (_, rect, _) in &zones.bands {
         assert!(shapes.iter().any(|s| matches!(s, egui::Shape::Rect(r) if r.rect == *rect && r.fill == super::PINK.gamma_multiply(0.25))));
     }
@@ -323,7 +323,7 @@ fn padding_grips_use_the_theme_fill_and_outline() {
                 super::draw(&mut u.app, ui.painter());
             });
             output.textures_delta.clear();
-            let shapes = crate::live_tests::flat(&output.shapes);
+            let shapes = crate::test_support::flat(&output.shapes);
             for (side, grip) in grips.iter().enumerate() {
                 let linked = active && side == 0;
                 let fill = if linked { tokens.padding_grip } else { tokens.padding_grip.gamma_multiply(0.6) };

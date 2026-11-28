@@ -159,28 +159,6 @@ fn presentation_keys() {
 }
 
 #[test]
-fn multiplayer_cursors_key_hides_and_shows_others_cursors() {
-    use crate::live_tests::{Harness, cursor};
-    use figcraft_engine::live::Event as LiveEvent;
-    let (mut h, _) = Harness::new();
-    h.frames(3);
-    h.joined();
-    let page = h.page();
-    h.send(vec![LiveEvent::Presence(1, cursor(page, 400.0, 300.0))]);
-    h.frames(2);
-    assert_eq!(h.app.ui.live.shown(), vec![1], "Hana's cursor shows");
-    let m =
-        if crate::shortcuts::platform() == Platform::Mac { Modifiers::ALT | Modifiers::MAC_CMD | Modifiers::COMMAND } else { Modifiers::ALT | cmd() };
-    let ev = |pressed| Event::Key { key: Key::Backslash, physical_key: None, pressed, repeat: false, modifiers: m };
-    h.frame(vec![ev(true), ev(false)]);
-    h.frames(1);
-    assert!(h.app.ui.live.shown().is_empty(), "Alt+Cmd+backslash hides it");
-    h.app.run("view.multiplayerCursors", json!({}));
-    h.frames(2);
-    assert_eq!(h.app.ui.live.shown(), vec![1], "and shows it again");
-}
-
-#[test]
 fn alt_r_shows_the_rotation_origin_and_escape_hides_it() {
     let mut s = Session::new();
     let r = id(s.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 40, "height": 40})).unwrap());

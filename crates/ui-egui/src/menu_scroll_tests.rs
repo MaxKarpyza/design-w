@@ -6,7 +6,7 @@ use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, text_center, texts};
+use crate::test_support::{flat, text_center, texts};
 
 /// A click at `p`, and the frames that follow; what the last frame drew.
 fn click(u: &mut Ui, p: Pos2) -> Vec<egui::Shape> {

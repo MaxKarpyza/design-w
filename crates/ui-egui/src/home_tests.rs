@@ -6,13 +6,12 @@
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, Shape};
 use figcraft_engine::Session;
-use figcraft_engine::online::OnlineFile;
 use figcraft_engine::templates::TEMPLATES;
 use serde_json::json;
 
 use crate::home::{Section, cached_thumbnails};
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, has_text, text_center, texts};
+use crate::test_support::{flat, has_text, text_center, texts};
 
 /// The app as a first run finds it: no documents, no recent files.
 fn first_run() -> Ui {
@@ -63,34 +62,30 @@ fn templates_tab(u: &mut Ui) -> Vec<Shape> {
 }
 
 #[test]
-fn the_sidebar_has_recents_online_and_templates_and_no_placeholders() {
+fn the_sidebar_has_recents_and_templates_and_no_placeholders() {
     let mut u = first_run();
     let s = shapes(&mut u);
-    assert!(has_text(&s, "Recents") && has_text(&s, "Online") && has_text(&s, "Templates"));
-    assert!(!has_text(&s, "Drafts") && !has_text(&s, "Community"));
+    assert!(has_text(&s, "Recents") && has_text(&s, "Templates"));
+    assert!(!has_text(&s, "Online") && !has_text(&s, "Drafts") && !has_text(&s, "Community"));
     u.ctx.enable_accesskit();
     u.frame(vec![]);
     let nodes: Vec<_> = u.frame_output(vec![]).platform_output.accesskit_update.unwrap().nodes.into_iter().map(|(_, n)| n).collect();
     let tab = |label: &str| nodes.iter().find(|n| n.role() == Role::Tab && n.label() == Some(label)).unwrap_or_else(|| panic!("no tab {label}"));
-    assert_eq!((tab("Recents").is_selected(), tab("Online").is_selected(), tab("Templates").is_selected()), (Some(true), Some(false), Some(false)));
-    // In reading order: Recents, Online, Templates.
+    assert_eq!((tab("Recents").is_selected(), tab("Templates").is_selected()), (Some(true), Some(false)));
+    // In reading order: Recents, Templates.
     let top = |label: &str| tab(label).bounds().unwrap().y0;
-    assert!(top("Recents") < top("Online") && top("Online") < top("Templates"));
+    assert!(top("Recents") < top("Templates"));
     // Each is clicked into, and `ui.inspect` and `ui.set {homeSection}` name them the same way.
-    for (label, section) in [("Online", Section::Online), ("Templates", Section::Templates), ("Recents", Section::Recents)] {
+    for (label, section) in [("Templates", Section::Templates), ("Recents", Section::Recents)] {
         let s = shapes(&mut u);
         click(&mut u, text_center(&s, label));
         assert_eq!(u.app.ui.home_view.section, section);
         let inspect = u.app.inspect();
         assert_eq!(inspect["homeSection"], section.id());
-        assert_eq!(inspect["online"]["open"], section == Section::Online);
         assert_eq!(Section::parse(section.id()), Some(section));
     }
     assert_eq!(Section::parse("drafts"), None);
-    // The Online section is the online files' own.
-    u.app.ui.home_view.section = Section::Online;
-    let s = settle(&mut u);
-    assert!(has_text(&s, "Online files") && !has_text(&s, "Getting started") && !has_text(&s, "Start from a template"));
+    assert_eq!(Section::parse("online"), None);
 }
 
 #[test]
@@ -192,27 +187,20 @@ fn home_search_finds_known_files_and_opens_an_existing_tab() {
     session.docs[0].path = Some("C:/designs/North Trail.figcraft".into());
     session.prefs.recent_files =
         vec!["C:/designs/North Trail.figcraft".into(), "C:/designs/South Trail.figcraft".into(), "C:/designs/Other.figcraft".into()];
-    session.prefs.online_files.push(OnlineFile {
-        server: "wss://share.example/".into(),
-        file: "trail".into(),
-        name: "Trail Live".into(),
-        owner: "test-only-secret".into(),
-        ..OnlineFile::default()
-    });
     let mut u = Ui::new(session);
     u.app.ui.home = true;
     u.app.ui.home_view.file_query = "  TRAIL  ".into();
     let s = settle(&mut u);
     assert!(has_text(&s, "Search results"));
-    assert!(has_text(&s, "North Trail") && has_text(&s, "South Trail") && has_text(&s, "Trail Live"));
-    assert!(!has_text(&s, "Other") && !has_text(&s, "test-only-secret"));
+    assert!(has_text(&s, "North Trail") && has_text(&s, "South Trail"));
+    assert!(!has_text(&s, "Other"));
     assert_eq!(texts(&s).iter().filter(|(name, pos, _)| name == "North Trail" && pos.y > 90.0).count(), 1, "an open file is not repeated in recents");
     assert_eq!(u.app.inspect()["homeSearch"], "  TRAIL  ");
 
     u.app.ui.home_view.file_query = "nothing matches".into();
     let s = shapes(&mut u);
     assert!(has_text(&s, "No files or templates match your search"));
-    assert!(!has_text(&s, "Trail Live") && !has_text(&s, "South Trail"));
+    assert!(!has_text(&s, "South Trail"));
     assert!(!texts(&s).iter().any(|(name, pos, _)| name == "North Trail" && pos.y > 90.0));
 
     u.app.ui.home_view.file_query = "north".into();
@@ -354,9 +342,9 @@ fn thumbnails_are_cached_per_theme() {
 
 #[test]
 fn the_home_screen_draws_no_frames_once_its_thumbnails_are_in() {
-    let (mut h, _) = crate::live_tests::Harness::new();
+    let (mut h, _) = crate::test_support::Harness::new();
     h.app.ui.home = true;
-    for tab in [Section::Templates, Section::Online, Section::Recents] {
+    for tab in [Section::Templates, Section::Recents] {
         h.app.ui.home_view.section = tab;
         h.frames(60);
         let (_, delay) = h.frame(vec![]);
@@ -447,7 +435,7 @@ fn tab_walks_the_sidebar_in_order_before_a_sections_controls() {
         }
     }
     let at = |name: &str| names.iter().position(|n| n == name).unwrap_or_else(|| panic!("Tab never reached {name:?}: {names:?}"));
-    assert!(at("Recents") < at("Online") && at("Online") < at("Templates") && at("Templates") < at("Open file"), "{names:?}");
+    assert!(at("Recents") < at("Templates") && at("Templates") < at("Open file"), "{names:?}");
 }
 
 /// A temporary directory of its own for a test's files, removed with them when dropped.

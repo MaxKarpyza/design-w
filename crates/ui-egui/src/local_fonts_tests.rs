@@ -9,8 +9,8 @@ use egui::{Event, Key};
 use serde_json::json;
 
 use crate::Services;
-use crate::live_tests::{Harness, has_text, text_center};
 use crate::present_tests::id;
+use crate::test_support::{Harness, has_text, text_center};
 
 const ROW: &str = "Use fonts installed on this computer…";
 

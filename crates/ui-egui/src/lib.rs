@@ -18,7 +18,8 @@ pub mod framework;
 pub mod home;
 pub mod i18n;
 pub mod icons;
-pub mod live;
+#[doc(hidden)]
+pub mod invite_compat;
 pub mod menus;
 pub mod pending_open;
 pub mod popover;
@@ -167,22 +168,6 @@ mod layers_wide_names_tests;
 #[cfg(test)]
 mod library_beacon_tests;
 #[cfg(test)]
-mod live_chat_tests;
-#[cfg(test)]
-mod live_docs_tests;
-#[cfg(test)]
-mod live_join_tests;
-#[cfg(test)]
-mod live_joining_tests;
-#[cfg(test)]
-mod live_server_tests;
-#[cfg(test)]
-mod live_share_tests;
-#[cfg(test)]
-mod live_tests;
-#[cfg(test)]
-mod live_text_tests;
-#[cfg(test)]
 mod local_fonts_tests;
 #[cfg(test)]
 mod make_slot_naming_tests;
@@ -204,8 +189,6 @@ mod mirror_tests;
 mod missing_fonts_tests;
 #[cfg(test)]
 mod naming_tests;
-#[cfg(test)]
-mod online_tests;
 #[cfg(test)]
 mod open_issues_tests;
 #[cfg(test)]
@@ -285,6 +268,8 @@ mod style_props_tests;
 #[cfg(test)]
 mod table_paste_tests;
 #[cfg(test)]
+mod test_support;
+#[cfg(test)]
 mod text_enter_tests;
 #[cfg(test)]
 mod text_link_tests;
@@ -351,7 +336,6 @@ pub use canvas::frame_labels;
 pub use canvas::frame_stats;
 pub use canvas::guides;
 pub use canvas::handles;
-pub use canvas::live_text;
 pub use canvas::measure_overlay;
 pub use canvas::proto_canvas;
 pub use canvas::render_worker;
@@ -365,7 +349,8 @@ pub use dialogs::plugins_ui;
 pub use dialogs::sampled_color;
 pub use dialogs::variables_panel;
 pub use home::home_recents;
-pub use home::online;
+#[doc(hidden)]
+pub use invite_compat as live;
 pub use panels::assets_panel;
 pub use panels::component_panel;
 pub use panels::dev_compare;
@@ -665,10 +650,6 @@ pub struct UiState {
     pub plugins_manage: plugins_ui::PluginsWindow,
     /// A plugin command's parameters form, when open.
     pub plugin_form: Option<plugins_ui::PluginForm>,
-    /// Live sessions: remote cursors as drawn, the Join dialog.
-    pub live: live::LiveUi,
-    /// Home ▸ Online.
-    pub online: online::OnlineUi,
     /// The window was asked to close with unsaved changes: the question shows.
     pub confirm_close: bool,
     /// A tab was asked to close with unsaved changes: the question for it, then its save.
@@ -796,8 +777,6 @@ impl Default for UiState {
             plugins_window: false,
             plugins_manage: plugins_ui::PluginsWindow::default(),
             plugin_form: None,
-            live: live::LiveUi::default(),
-            online: online::OnlineUi::default(),
             confirm_close: false,
             close_tab: None,
             close_after_save_as: None,

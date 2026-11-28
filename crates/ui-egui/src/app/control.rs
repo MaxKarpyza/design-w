@@ -1,6 +1,4 @@
-use super::{
-    FigApp, PendingAck, Value, cursors, dev_compare, home_recents, import_report, json, live, missing_fonts, online, present, tabs, windows,
-};
+use super::{FigApp, PendingAck, Value, cursors, dev_compare, home_recents, import_report, json, missing_fonts, present, tabs, windows};
 
 impl FigApp {
     /// Queue raw input injected through the control channel for the window drawing next, tagged
@@ -44,8 +42,7 @@ impl FigApp {
             "rightTab": self.ui.right_tab,
             "leftTab": self.ui.left_tab,
             "home": self.ui.home,
-            "online": online::inspect(self),
-            "tabs": self.session.docs.iter().map(|d| json!({"name": d.doc.name, "live": tabs::live_mark(self, d.uid).map(|shared| if shared { "shared" } else { "private" })})).collect::<Vec<_>>(),
+            "tabs": self.session.docs.iter().map(|d| json!({"name": d.doc.name})).collect::<Vec<_>>(),
             "homeSection": self.ui.home_view.section.id(),
             "homeRecents": home_recents::inspect(self),
             "dark": self.ui.dark,
@@ -93,7 +90,6 @@ impl FigApp {
                 // The share of the canvas only the page colour covered last frame (no render reached it).
                 "uncovered": self.canvas.uncovered,
             },
-            "live": live::inspect(self),
             "window": self.windows.current,
             "windows": windows::list(self),
             "tool": self.session.tool_info(),

@@ -854,7 +854,7 @@ fn publish_form(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
     let mut form: PublishForm = ui.data(|d| d.get_temp(form_id)).unwrap_or_default();
     title(ui, w, tr("This file"));
     let m = doc.published.as_ref().map(|p| &p.manifest);
-    // A file on a server publishes its library there (a live file doesn't keep a local one).
+    // A file on a server publishes its library there (a shared file doesn't keep a local one).
     let server = app.session.server_link();
     let on_server = server.as_deref().and_then(|l| match app.session.libraries.cached(l) {
         Some(Ok(lib)) => Some(lib.manifest.version),
@@ -941,17 +941,8 @@ fn publish_form(app: &mut FigApp, ui: &mut Ui, w: f32, doc: &Document) {
         }
     });
     ui.add_space(12.0);
-    match &server {
-        Some(link) => usage(app, ui, w, link),
-        None if app.session.live.can_host() => {
-            hint(
-                ui,
-                tr(
-                    "To share this library with your team, publish the file to a server (Share ▸ Publish to server…), then publish the library there.",
-                ),
-            );
-        }
-        None => {}
+    if let Some(link) = &server {
+        usage(app, ui, w, link);
     }
     let params = (publish || to_server).then(|| json!({"description": form.description.clone().unwrap_or(description), "include": include}));
     if publish

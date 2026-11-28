@@ -216,8 +216,7 @@ pub(crate) fn open(u: &crate::UiState) -> bool {
 
 /// Draw the app's dialogs and cards: pending opens/imports/missing fonts, About,
 /// Preferences, shortcuts, find/replace, batch rename, menu input, variables, dev compare,
-/// branch, export preview, colour profile, plugin, live join/publish, online dialogs and
-/// close confirmation.
+/// branch, export preview, colour profile, plugin and close confirmation.
 pub fn show(app: &mut FigApp, ctx: &Context) {
     // Dropped files waiting to open: their card, then (once it has shown) the files.
     crate::pending_open::pending_opens(app, ctx);
@@ -285,39 +284,17 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
             for c in toggles {
                 app.run(c, json!({}));
             }
-            // Where the app registers itself as the opener of invite links (Windows).
-            if let Some(on) = app.session.invite_links_on() {
-                if crate::widgets::checkbox(ui, on, tr("Open invite links in DESIGN-S")) {
-                    app.run("collab.registerLinks", json!({"on": !on}));
-                }
-                crate::widgets::label(
-                    ui,
-                    tr("design-s:// links from a browser, chat or email open this app and join the session."),
-                    t.text_secondary,
-                );
-            }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.label(tr("Your name"));
-                crate::live::name_field(app, ui, egui::Id::unique("pref_user_name"), 160.0);
-            });
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.label(tr("Server for online sharing"));
-                // Where Share ▸ Online keeps files and join codes are asked; no key here
-                // (preferences are saved as text).
-                let name = tr("Server for online sharing");
-                if let Some(url) = crate::widgets::text_field_named(ui, egui::Id::unique("pref_publish_server"), &prefs.publish_server, 220.0, name) {
-                    app.run("pref.publishServer", json!({"url": url}));
-                }
-                let usual = prefs.publish_server == figcraft_engine::live::DEFAULT_SERVER;
-                if crate::widgets::button(ui, tr("Reset"), false, !usual).on_hover_text(tr("Back to the DESIGN-S server")).clicked() {
-                    app.run("pref.publishServer", json!({}));
+                // Empty while it is the default: comments are signed with this name.
+                let name = prefs.user_name.trim();
+                let shown = if name == figcraft_engine::cmd::comment::DEFAULT_AUTHOR { String::new() } else { name.to_string() };
+                if let Some(name) = crate::widgets::text_field(ui, egui::Id::unique("pref_user_name"), &shown, 160.0, tr("Your name")) {
+                    app.run("pref.userName", json!({"name": name}));
+                    app.services.save_prefs(&app.session.prefs);
                 }
             });
-            if prefs.publish_server.is_empty() {
-                crate::widgets::label(ui, tr("Online sharing is off: files are shared on the local network only."), t.text_secondary);
-            }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.label(tr("Nudge amount"));
@@ -429,9 +406,6 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
     }
     color_profile_dialog(app, ctx);
     crate::plugins_ui::show(app, ctx);
-    crate::live::join_dialog(app, ctx);
-    crate::live::publish_dialog(app, ctx);
-    crate::online::dialogs(app, ctx);
     crate::windows::confirm_close(app, ctx);
     crate::windows::confirm_close_tab(app, ctx);
 }

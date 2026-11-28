@@ -1,5 +1,5 @@
-//! Your name, one for comments and live sessions (#1380): "Your name" in Preferences, shown and
-//! editable in the Join dialog, and kept as soon as it changes.
+//! Your name, the one comments are signed with: "Your name" in Preferences, and kept as soon as
+//! it changes.
 
 use std::sync::{Arc, Mutex};
 
@@ -7,7 +7,7 @@ use egui::{Event, Key, Modifiers};
 use figcraft_engine::Prefs;
 
 use crate::Services;
-use crate::live_tests::{Harness, has_text, text_center};
+use crate::test_support::{Harness, has_text, text_center};
 
 /// Keeps the name of each preferences save.
 struct Kept(Arc<Mutex<Vec<String>>>);
@@ -34,19 +34,6 @@ fn retype(h: &mut Harness, old: &str, new: &str) {
     h.frame(vec![Event::Text(new.into())]);
     h.frame(vec![key(Key::Enter, Modifiers::NONE)]);
     h.frames(1);
-}
-
-#[test]
-fn the_join_dialog_shows_your_name_and_changes_it() {
-    let (mut h, kept) = harness();
-    h.app.session.execute("pref.userName", &serde_json::json!({"name": "Ada"})).unwrap();
-    crate::menus::invoke(&mut h.app, "collab.join");
-    let shapes = h.frames(3);
-    assert!(has_text(&shapes, "Your name") && has_text(&shapes, "Ada"), "the name others will see");
-    retype(&mut h, "Ada", "Bob");
-    assert_eq!(h.app.session.prefs.user_name, "Bob");
-    assert_eq!(kept.lock().unwrap().last().map(String::as_str), Some("Bob"), "kept at once");
-    assert!(h.app.ui.live.join.is_some(), "the dialog stays to join");
 }
 
 #[test]

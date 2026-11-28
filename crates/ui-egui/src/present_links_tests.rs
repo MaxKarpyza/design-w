@@ -423,8 +423,8 @@ fn the_prototype_takes_no_clicks_while_the_notice_shows() {
     u.frames(5, Vec::new);
     assert_eq!(u.app.inspect()["presenter"]["current"], json!(a), "the click behind the notice did not navigate");
     assert_eq!(notice(&u), "https://example.com/a", "the notice still waits");
-    let shapes = crate::live_tests::flat(&u.frame_output(vec![]).shapes);
-    crate::live_tests::text_center(&shapes, "Open link");
+    let shapes = crate::test_support::flat(&u.frame_output(vec![]).shapes);
+    crate::test_support::text_center(&shapes, "Open link");
     u.key(egui::pos2(700.0, 450.0), egui::Key::Escape);
     assert!(notice(&u).is_null());
     u.button(at, true);

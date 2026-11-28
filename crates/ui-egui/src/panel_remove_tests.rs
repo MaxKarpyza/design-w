@@ -10,7 +10,7 @@ use serde_json::json;
 use crate::colorpicker::PickerTarget;
 use crate::layers_drag_tests::Ui;
 use crate::list_drag::grip_id;
-use crate::live_tests::{flat, text_center};
+use crate::test_support::{flat, text_center};
 
 fn id(v: serde_json::Value) -> NodeId {
     NodeId(v["id"].as_u64().unwrap())

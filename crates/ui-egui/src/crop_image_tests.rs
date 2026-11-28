@@ -11,8 +11,8 @@ use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, has_text, text_center};
 use crate::present_tests::id;
+use crate::test_support::{flat, has_text, text_center};
 
 /// A 200×100 image layer at (0, 0) and a plain rectangle beside it; the image is selected.
 fn setup() -> (Ui, NodeId, NodeId) {
@@ -134,7 +134,7 @@ fn choose_mode(u: &mut Ui, shown: &str, item: &str) {
     for text in [shown, item] {
         // The picker is drawn over the Design panel, so its text comes last.
         let shapes = flat(&u.frame_output(vec![]).shapes);
-        let (_, p, size) = crate::live_tests::texts(&shapes).into_iter().rfind(|(t, _, _)| t == text).unwrap_or_else(|| panic!("no {text:?}"));
+        let (_, p, size) = crate::test_support::texts(&shapes).into_iter().rfind(|(t, _, _)| t == text).unwrap_or_else(|| panic!("no {text:?}"));
         u.button(p + size / 2.0, true);
         u.button(p + size / 2.0, false);
     }

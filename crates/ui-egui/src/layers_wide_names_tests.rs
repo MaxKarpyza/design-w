@@ -25,7 +25,7 @@ pub(crate) fn named(s: &mut Session, name: &str, parent: Option<NodeId>) -> Node
 
 /// The painted text starting with `prefix`: (whether it was elided, its position, its size).
 pub(crate) fn painted(u: &mut Ui, prefix: &str) -> (bool, Pos2, Vec2) {
-    let shapes = crate::live_tests::flat(&u.frame_output(vec![]).shapes);
+    let shapes = crate::test_support::flat(&u.frame_output(vec![]).shapes);
     shapes
         .iter()
         .find_map(|s| match s {

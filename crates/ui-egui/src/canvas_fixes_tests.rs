@@ -11,8 +11,8 @@ use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::flat;
 use crate::present_tests::id;
+use crate::test_support::flat;
 
 /// Whether `shapes` hold a closed outline through the corners `q`.
 fn outlined(shapes: &[Shape], q: [Pos2; 4]) -> bool {

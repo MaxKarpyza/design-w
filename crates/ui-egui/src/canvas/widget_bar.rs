@@ -29,7 +29,7 @@ fn width(ctx: &egui::Context, m: &MenuItem) -> f32 {
 /// The bar above the selected widget, while it is the only layer selected, nothing is being dragged
 /// or edited and the file can be edited.
 pub fn show(app: &mut FigApp, ctx: &egui::Context) {
-    if app.session.tool.busy() || app.session.active_read_only().is_some() {
+    if app.session.tool.busy() {
         return;
     }
     let Ok(ds) = app.session.ds() else { return };

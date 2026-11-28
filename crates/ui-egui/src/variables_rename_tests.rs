@@ -7,7 +7,7 @@ use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use figcraft_engine::Session;
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, has_text, text_center};
+use crate::test_support::{flat, has_text, text_center};
 
 /// The variables window open on a document without collections, with AccessKit on.
 fn variables_window() -> Ui {
@@ -101,7 +101,7 @@ fn a_collection_of_this_file_extends_from_its_context_menu() {
     }
     let shapes = flat(&u.frame_output(vec![]).shapes);
     // The window's row: the Design panel's Page section names the collection too (its modes), under it.
-    let (_, at, size) = crate::live_tests::texts(&shapes).into_iter().rfind(|(t, ..)| t == "Theme").expect("the collection's row");
+    let (_, at, size) = crate::test_support::texts(&shapes).into_iter().rfind(|(t, ..)| t == "Theme").expect("the collection's row");
     click_with(&mut u, at + size / 2.0, PointerButton::Secondary);
     let menu = flat(&u.frame_output(vec![]).shapes);
     for item in ["Rename", "Extend collection", "Delete collection"] {

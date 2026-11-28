@@ -5,7 +5,7 @@ use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, has_text, text_center, texts};
+use crate::test_support::{flat, has_text, text_center, texts};
 
 fn window_with_groups() -> Ui {
     let mut s = Session::new();

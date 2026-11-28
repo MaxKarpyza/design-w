@@ -159,7 +159,7 @@ pub fn invoke(app: &mut FigApp, id: &str) {
         "edit.findReplace" => app.ui.find = Some((String::new(), String::new())),
         // The Actions palette invokes commands without parameters. These values are edited in
         // Preferences; sending an empty object would either fail or silently reset a preference.
-        "pref.language" | "pref.userName" | "pref.publishServer" | "pref.nudge" => {
+        "pref.language" | "pref.userName" | "pref.nudge" => {
             app.run("app.preferences", json!({}));
         }
         // The file name in the left panel's header turns into its editor, the name selected.
@@ -183,10 +183,6 @@ pub fn invoke(app: &mut FigApp, id: &str) {
             app.ui.open_left_panel();
             app.ui.pages_open = true;
         }
-        // From a menu the link is pasted into the Join dialog (`collab.join {link}` joins directly).
-        "collab.join" => crate::live::open_join(app, ""),
-        // So is the server address for publishing (it carries the server key).
-        "collab.publish" => crate::live::open_publish(app),
         "edit.copyProperties" => {
             if app.run(id, json!({})).is_some() {
                 app.toast(tr("Properties copied"));

@@ -6,9 +6,9 @@ use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, text_center};
 use crate::menus::{HOVER_DELAY, main_menu_id};
 use crate::present_tests::id;
+use crate::test_support::{flat, text_center};
 
 /// A window `h` tall with the main menu open and the Object submenu showing.
 fn object_menu_open(s: Session, h: f32) -> Ui {

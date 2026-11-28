@@ -8,7 +8,7 @@ use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;
-use crate::live_tests::{flat, has_text, text_center};
+use crate::test_support::{flat, has_text, text_center};
 
 const NAMES: [&str; 5] = ["alpha", "bravo", "charlie", "delta", "echo"];
 
@@ -227,7 +227,7 @@ fn the_bulk_menu_scrolls_when_forty_groups_make_it_taller_than_the_window() {
     assert!(screen.contains_rect(area), "the menu area {area:?} runs past the screen {screen:?}");
     let last = "Move to group g39";
     let screen_h = u.screen.y;
-    let visible = |shapes: &[egui::Shape]| crate::live_tests::texts(shapes).iter().any(|(t, p, s)| t == last && p.y + s.y <= screen_h);
+    let visible = |shapes: &[egui::Shape]| crate::test_support::texts(shapes).iter().any(|(t, p, s)| t == last && p.y + s.y <= screen_h);
     assert!(!visible(&menu), "the last group row should start out of view");
     let at = Pos2::new(area.center().x, area.center().y);
     let mut shapes = menu;

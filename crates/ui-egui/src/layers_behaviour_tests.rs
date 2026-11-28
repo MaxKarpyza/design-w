@@ -418,7 +418,7 @@ fn pages_search_filters_page_names_case_insensitively() {
     u.app.ui.page_search = true;
     u.app.ui.page_filter = "COMPON".into();
     let shapes = u.frame_output(vec![]).shapes;
-    let text = crate::live_tests::texts(&crate::live_tests::flat(&shapes));
+    let text = crate::test_support::texts(&crate::test_support::flat(&shapes));
     assert!(text.iter().any(|(label, _, _)| label == "Components"), "the matching page remains visible");
     assert!(!text.iter().any(|(label, _, _)| label == "Library"), "nonmatching pages are filtered out");
 
@@ -631,7 +631,7 @@ fn the_page_menus_rename_starts_with_the_keyboard_in_the_name() {
     ]);
     u.frame(vec![Event::PointerButton { pos: r2, button: egui::PointerButton::Secondary, pressed: false, modifiers: Modifiers::NONE }]);
     let shapes: Vec<egui::Shape> = u.frame_output(vec![]).shapes.into_iter().map(|c| c.shape).collect();
-    let item = crate::live_tests::text_center(&shapes, "Rename page");
+    let item = crate::test_support::text_center(&shapes, "Rename page");
     u.frame(vec![Event::PointerMoved(item)]);
     u.button(item, true);
     u.button(item, false);
@@ -654,7 +654,7 @@ fn opening_item(u: &mut Ui, at: Pos2) -> Option<Pos2> {
     ]);
     u.frame(vec![Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: false, modifiers: Modifiers::NONE }]);
     let shapes: Vec<egui::Shape> = u.frame_output(vec![]).shapes.into_iter().map(|c| c.shape).collect();
-    crate::live_tests::has_text(&shapes, "Set as opening page").then(|| crate::live_tests::text_center(&shapes, "Set as opening page"))
+    crate::test_support::has_text(&shapes, "Set as opening page").then(|| crate::test_support::text_center(&shapes, "Set as opening page"))
 }
 
 /// The pages list's menu offers "Set as opening page" on a page and not on a divider, and using it
@@ -698,7 +698,7 @@ fn copy_link_item(u: &mut Ui, at: Pos2) -> Option<Pos2> {
     ]);
     u.frame(vec![Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: false, modifiers: Modifiers::NONE }]);
     let shapes: Vec<egui::Shape> = u.frame_output(vec![]).shapes.into_iter().map(|c| c.shape).collect();
-    crate::live_tests::has_text(&shapes, "Copy link to page").then(|| crate::live_tests::text_center(&shapes, "Copy link to page"))
+    crate::test_support::has_text(&shapes, "Copy link to page").then(|| crate::test_support::text_center(&shapes, "Copy link to page"))
 }
 
 /// The pages list's menu offers "Copy link to page" on a page and not on a divider, and using it
