@@ -38,7 +38,7 @@ enum UiEvent {
     ToolCall { name: String, args: Value },
     ToolResult { name: String, ok: bool, text: String },
     CostApproval { cost: f64 },
-    Done { outcome: RunOutcome, added: Vec<Message>, cost: f64 },
+    Done { outcome: RunOutcome, added: Vec<Message>, cost: f64, steps: usize },
 }
 
 /// What the panel keeps between frames.
@@ -58,6 +58,7 @@ pub struct AgentRuntime {
     stop: Option<StopToken>,
     approval_tx: Option<mpsc::Sender<()>>,
     awaiting_cost: Option<f64>,
+    turn_undo: Option<(usize, u64)>,
     state: Arc<Mutex<Option<DesignState>>>,
 }
 
@@ -79,6 +80,7 @@ impl Default for AgentRuntime {
             stop: None,
             approval_tx: None,
             awaiting_cost: None,
+            turn_undo: None,
             state: Arc::new(Mutex::new(None)),
         }
     }
@@ -96,6 +98,8 @@ struct UiToolHost {
     tool_tx: mpsc::Sender<ToolRequest>,
     event_tx: mpsc::Sender<UiEvent>,
     state: Arc<Mutex<Option<DesignState>>>,
+    /// Commands that changed the document, for undoing the whole turn.
+    steps: usize,
 }
 
 impl ToolHost for UiToolHost {
@@ -109,6 +113,9 @@ impl ToolHost for UiToolHost {
             Ok(envelope) => envelope,
             Err(_) => ToolEnvelope::err("no_ui", "the app did not answer the tool call in time"),
         };
+        if envelope.ok && may_mutate(name) {
+            self.steps += 1;
+        }
         let _ = self.event_tx.send(UiEvent::ToolResult { name: name.to_string(), ok: envelope.ok, text: envelope.to_text() });
         envelope
     }
@@ -159,6 +166,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
     drain_tools(app);
     drain_events(app);
     let mut run_requested = false;
+    let mut undo_requested = 0usize;
     {
         let rt = &mut app.agent;
         ui.horizontal(|ui| {
@@ -193,6 +201,13 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
             } else if ui.button("Run").clicked() {
                 run_requested = true;
             }
+            if !rt.running
+                && let Some((steps, revision)) = rt.turn_undo
+                && app.session.ds().ok().map(|ds| ds.revision) == Some(revision)
+                && ui.button(format!("Undo turn ({steps})")).clicked()
+            {
+                undo_requested = steps;
+            }
         });
         ui.add_space(4.0);
         ui.add(egui::TextEdit::multiline(&mut rt.prompt).desired_rows(2).desired_width(f32::INFINITY).hint_text("What should the agent do?"));
@@ -210,6 +225,12 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
                 });
             }
         });
+    }
+    if undo_requested > 0 {
+        app.agent.turn_undo = None;
+        for _ in 0..undo_requested {
+            let _ = app.run("edit.undo", serde_json::json!({}));
+        }
     }
     if run_requested {
         start_run(app);
@@ -293,12 +314,13 @@ fn on_event(app: &mut FigApp, event: UiEvent) {
             app.agent.awaiting_cost = Some(cost);
             app.agent.status = format!("This turn reached ${cost:.2}. Approve to continue.");
         }
-        UiEvent::Done { outcome, added, cost } => {
+        UiEvent::Done { outcome, added, cost, steps } => {
             let rt = &mut app.agent;
             rt.running = false;
             rt.stop = None;
             rt.approval_tx = None;
             rt.awaiting_cost = None;
+            rt.turn_undo = Some((steps, app.session.ds().ok().map(|ds| ds.revision).unwrap_or(0)));
             rt.tool_rx = None;
             rt.event_rx = None;
             rt.status = format!("{outcome:?}");
@@ -314,6 +336,10 @@ fn on_event(app: &mut FigApp, event: UiEvent) {
             save_history(app, &prompt, &added, &outcome, cost);
         }
     }
+}
+
+fn may_mutate(name: &str) -> bool {
+    matches!(name, "create_node" | "set_properties" | "delete_nodes" | "batch" | "run_command" | "undo" | "redo")
 }
 
 fn save_history(app: &mut FigApp, prompt: &str, added: &[Message], outcome: &RunOutcome, cost: f64) {
@@ -368,7 +394,7 @@ fn start_run(app: &mut FigApp) {
     std::thread::spawn(move || {
         let provider = OpenAiProvider::new(worker_profile.base_url.clone(), worker_profile.api_key.clone());
         let tee = TeeProvider { inner: &provider, tx: worker_events.clone() };
-        let mut host = UiToolHost { tool_tx, event_tx: worker_events.clone(), state: worker_state };
+        let mut host = UiToolHost { tool_tx, event_tx: worker_events.clone(), state: worker_state, steps: 0 };
         let library = SkillLibrary::embedded();
         let mut system = system_with_skills(&library, &worker_prompt);
         if let Some(path) = &path
@@ -406,7 +432,9 @@ fn start_run(app: &mut FigApp) {
         };
         let added = agent.transcript().messages_from(prior_len);
         let cost = agent.journal().total_cost();
-        let _ = worker_events.send(UiEvent::Done { outcome, added, cost });
+        drop(agent);
+        let steps = host.steps;
+        let _ = worker_events.send(UiEvent::Done { outcome, added, cost, steps });
     });
 
     let rt = &mut app.agent;

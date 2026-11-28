@@ -34,6 +34,7 @@ pub mod branch_ui;
 pub mod credits;
 pub mod import_report;
 pub mod missing_fonts;
+pub mod new_project;
 pub mod plugins_ui;
 pub mod sampled_color;
 pub mod updates_ui;
@@ -226,6 +227,7 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
     crate::missing_fonts::show(app, ctx);
     crate::sampled_color::show(app, ctx);
     agent::show(app, ctx);
+    new_project::show(app, ctx);
     let t = Tokens::get(ctx);
     if app.ui.about {
         let mut open = true;

@@ -2083,6 +2083,9 @@ name = "Русский"
 "While editing text: next or previous text layer" = "При редактировании текста: следующий или предыдущий текстовый слой"
 "pattern paints without a source layer were skipped" = "заливки-шаблоны без исходного слоя пропущены"
 
+"New project" = "Новый проект"
+"A folder with DESIGN-S.md" = "Папка с DESIGN-S.md"
+
 [commands]
 "align.bottom" = "Выровнять по нижнему краю"
 "align.hcenter" = "Выровнять центры по горизонтали"
