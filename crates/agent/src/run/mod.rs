@@ -156,6 +156,11 @@ pub struct AgentLoop<'a> {
     cost_approved: bool,
     nudges: usize,
     recent: Vec<(String, String)>,
+    /// A command that can change the document ran, and no screenshot has checked the result
+    /// since (R15).
+    mutated: bool,
+    verified: bool,
+    verify_nudges: usize,
 }
 
 impl<'a> AgentLoop<'a> {
@@ -183,6 +188,9 @@ impl<'a> AgentLoop<'a> {
             cost_approved: false,
             nudges: 0,
             recent: Vec::new(),
+            mutated: false,
+            verified: false,
+            verify_nudges: 0,
         }
     }
 
@@ -273,6 +281,14 @@ impl<'a> AgentLoop<'a> {
                 return RunOutcome::Stopped { steps };
             }
             if calls.is_empty() {
+                // R15: after an edit, look at the result before saying the work is done.
+                if self.mutated && !self.verified && self.verify_nudges < 2 {
+                    self.verify_nudges += 1;
+                    self.transcript.push(Message::user(
+                        "[System note] You changed the document. Take a screenshot and check the result for overlapping text, clipped elements and bad spacing before you finish. If screenshot is unavailable, say so in your answer.",
+                    ));
+                    continue;
+                }
                 return RunOutcome::Done { steps };
             }
             for (position, call) in calls.iter().enumerate() {
@@ -283,6 +299,14 @@ impl<'a> AgentLoop<'a> {
                     return RunOutcome::Stopped { steps };
                 }
                 let envelope = self.execute_call(call);
+                if envelope.ok {
+                    if call.name == "screenshot" {
+                        self.verified = true;
+                    } else if may_mutate(&call.name) {
+                        self.mutated = true;
+                        self.verified = false;
+                    }
+                }
                 let text = truncate_with_tail(&envelope.to_text(), self.config.max_result_chars);
                 self.transcript.push(Message::tool_result(call, text.clone()));
                 last_progress = Instant::now();
@@ -408,6 +432,11 @@ impl<'a> AgentLoop<'a> {
             "[System note] You are repeating the same tool call with the same result. Re-read the document with design_context, and change the approach instead of retrying.",
         ));
     }
+}
+
+/// A tool whose success can change the document, so the turn owes a screenshot afterwards (R15).
+fn may_mutate(name: &str) -> bool {
+    matches!(name, "create_node" | "set_properties" | "delete_nodes" | "batch" | "run_command" | "undo" | "redo")
 }
 
 fn parse_arguments(arguments: &str) -> Result<Value, String> {
@@ -685,5 +714,62 @@ mod tests {
         assert_eq!(agent.run(), RunOutcome::Done { steps: 1 });
         // The request is not observable here, but the block renderer is covered in the context tests.
         assert!(DesignState { file: Some("a.figcraft".into()), ..DesignState::default() }.render(2_000).is_some());
+    }
+
+    #[test]
+    fn an_edit_without_a_screenshot_asks_for_one() {
+        let provider = Scripted::new(vec![
+            call_response("c1", "create_node", "{\"type\":\"rectangle\"}"),
+            text_response("done"),
+            call_response("c2", "screenshot", "{}"),
+            text_response("checked"),
+        ]);
+        let mut host = Host::default();
+        let calls = host.handle();
+        let mut agent = AgentLoop::new(&provider, &mut host, default_registry(), "system", Budget::for_window(128_000), config());
+        agent.transcript_mut().push(Message::user("make a card"));
+        let outcome = agent.run();
+        assert_eq!(outcome, RunOutcome::Done { steps: 4 }, "{outcome:?}");
+        assert_eq!(call_count(&calls), 2, "create_node then screenshot");
+        assert!(agent.transcript().entries().iter().any(|e| e.message.text.contains("Take a screenshot")));
+    }
+
+    #[test]
+    fn a_read_only_turn_finishes_without_a_screenshot() {
+        let provider = Scripted::new(vec![call_response("c1", "get_node", "{\"id\":1}"), text_response("read")]);
+        let mut host = Host::default();
+        let calls = host.handle();
+        let mut agent = AgentLoop::new(&provider, &mut host, default_registry(), "system", Budget::for_window(128_000), config());
+        agent.transcript_mut().push(Message::user("look"));
+        assert_eq!(agent.run(), RunOutcome::Done { steps: 2 });
+        assert_eq!(call_name(&calls, 0).as_deref(), Some("get_node"));
+        assert!(!agent.transcript().entries().iter().any(|e| e.message.text.contains("Take a screenshot")));
+    }
+
+    #[test]
+    fn the_screenshot_nudge_is_bounded() {
+        // The host refuses screenshot (no renderer in reality), so the loop must stop nudging.
+        let provider = Scripted::new(vec![
+            call_response("c1", "create_node", "{\"type\":\"rectangle\"}"),
+            text_response("done"),
+            text_response("done again"),
+            text_response("still done"),
+        ]);
+        struct NoScreenshot(Arc<Mutex<Vec<(String, Value)>>>);
+        impl ToolHost for NoScreenshot {
+            fn call(&mut self, name: &str, args: &Value) -> ToolEnvelope {
+                if let Ok(mut calls) = self.0.lock() {
+                    calls.push((name.to_string(), args.clone()));
+                }
+                if name == "screenshot" { ToolEnvelope::err("not_available", "no renderer") } else { ToolEnvelope::ok(json!({})) }
+            }
+        }
+        let mut host = NoScreenshot(Arc::new(Mutex::new(Vec::new())));
+        let mut agent = AgentLoop::new(&provider, &mut host, default_registry(), "system", Budget::for_window(128_000), config());
+        agent.transcript_mut().push(Message::user("make a card"));
+        let outcome = agent.run();
+        assert!(matches!(outcome, RunOutcome::Done { .. } | RunOutcome::StepFuse { .. }), "{outcome:?}");
+        let nudges = agent.transcript().entries().iter().filter(|e| e.message.text.contains("Take a screenshot")).count();
+        assert!(nudges <= 2, "{nudges}");
     }
 }

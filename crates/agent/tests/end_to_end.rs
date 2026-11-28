@@ -67,15 +67,17 @@ fn a_turn_creates_a_layer_in_the_open_document_and_reports_it() {
     let provider = Scripted::new(vec![
         call("c1", "create_node", json!({"type": "rectangle", "x": 40, "y": 40, "width": 240, "height": 120, "name": "Hero"})),
         call("c2", "set_properties", json!({"props": {"fill": "#0f62fe"}})),
-        answer("Added a blue hero card."),
+        // R15: after editing, look at the result before reporting.
+        call("c3", "screenshot", json!({"scale": 1.0})),
+        answer("Added a blue hero card and checked the screenshot."),
     ]);
-    let mut host = SessionHost::new(Session::new());
+    let mut host = SessionHost::new(Session::new()).with_renderer(Box::new(|_ids, _scale| Ok(vec![0x89, b'P', b'N', b'G'])));
     let system = system_with_skills(&SkillLibrary::embedded(), "make a hero card");
     let mut agent = AgentLoop::new(&provider, &mut host, default_registry(), system, Budget::for_window(128_000), config());
     agent.transcript_mut().push(Message::user("make a hero card"));
 
     let outcome = agent.run();
-    assert_eq!(outcome, RunOutcome::Done { steps: 3 }, "{outcome:?}");
+    assert_eq!(outcome, RunOutcome::Done { steps: 4 }, "{outcome:?}");
 
     // The journal holds the estimate against the provider's fact, and every tool result is paired.
     let (journal_len, actual, ratio, messages) = {
@@ -83,10 +85,14 @@ fn a_turn_creates_a_layer_in_the_open_document_and_reports_it() {
         let last = journal.entries().last().expect("an entry");
         (journal.len(), last.actual_prompt_tokens, last.actual_over_estimate(), agent.transcript().messages())
     };
-    assert_eq!(journal_len, 3);
+    assert_eq!(journal_len, 4);
     assert_eq!(actual, Some(1_200));
     assert!(ratio.is_some());
     assert!(messages.iter().any(|m| m.role == figcraft_agent::provider::Role::Tool && m.text.contains("\"ok\":true")));
+    assert!(
+        messages.iter().any(|m| m.role == figcraft_agent::provider::Role::Tool && m.text.contains("image/png")),
+        "the screenshot result reached the model"
+    );
     for message in &messages {
         if message.is_tool_call_message() {
             for call in &message.tool_calls {
