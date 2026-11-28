@@ -54,6 +54,8 @@ pub fn open(ctx: &Context) {
     ctx.data_mut(|data| {
         let mut state = data.get_temp::<State>(state_id()).unwrap_or_default();
         state.open = true;
+        // Show what is saved, not edits from an earlier cancelled visit.
+        state.loaded = false;
         data.insert_temp(state_id(), state);
     });
 }
