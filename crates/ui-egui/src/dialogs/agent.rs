@@ -63,7 +63,7 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
     }
     if !state.loaded {
         if let Some(dir) = app.services.config_dir()
-            && let Ok(profile) = AgentSettings::load_from(&AgentSettings::path_in(&dir)).active_profile().cloned()
+            && let Some(profile) = AgentSettings::load_active(&dir)
         {
             state.base_url = profile.base_url.clone();
             state.model = profile.default_model.clone();

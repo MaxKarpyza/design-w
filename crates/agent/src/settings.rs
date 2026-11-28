@@ -37,6 +37,11 @@ impl AgentSettings {
         self.profiles.active()
     }
 
+    /// The saved active profile in `dir`, if there is one. One place for the UI to read it.
+    pub fn load_active(dir: &Path) -> Option<Profile> {
+        Self::load_from(&Self::path_in(dir)).active_profile().cloned().ok()
+    }
+
     /// The JSON the settings export shows: keys masked, everything else intact (R13).
     pub fn export_masked(&self) -> Value {
         let mut value = serde_json::to_value(self).unwrap_or(Value::Null);
@@ -97,6 +102,17 @@ mod tests {
         assert_eq!(loaded, settings);
         assert_eq!(loaded.active_profile().expect("active").api_key.expose(), "sk-test-abcdefghijkl");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_active_profile_loads_from_a_folder() {
+        let dir = std::env::temp_dir().join(format!("design-s-agent-active-{}", std::process::id()));
+        let mut settings = AgentSettings::new();
+        settings.add_profile(profile()).expect("valid");
+        settings.save_to(&AgentSettings::path_in(&dir)).expect("write");
+        assert_eq!(AgentSettings::load_active(&dir).expect("profile").default_model, "llama3.1");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(AgentSettings::load_active(&dir).is_none());
     }
 
     #[test]

@@ -519,3 +519,11 @@ tool-call → реальное изменение документа через 
 - `tools/session_host.rs` (938 строк) разложен на `mod.rs` (публичный фасад и диспетчер),
   `document.rs`, `skills.rs`, `audit.rs`, `screenshot.rs`, `clipboard.rs`, `tests.rs`.
   Поведение и 20 тестов не менялись; clippy/fmt/`xtask ci` зелёные.
+
+### 2026-11-28 — рефакторинг: панель агента и профиль
+
+- `agent_panel.rs` (853 строки) разложен на `mod.rs` (runtime/воркер/цикл), `window.rs`
+  (содержимое плавающего окна), `history_offer.rs` (подсказка истории), `attachments.rs` (UI
+  вложений), тесты; поведение и 1290 тестов не менялись.
+- Загрузка активного профиля из трёх мест сведена в `AgentSettings::load_active`; добавлен тест.
+- `cargo xtask ci` зелёный.

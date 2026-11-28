@@ -5,14 +5,15 @@
 //! and command registry. The document therefore stays live and undoable, and the window keeps
 //! drawing while the model thinks.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use egui::RichText;
 use serde_json::Value;
 
-use figcraft_agent::attachments::{Attachment, AttachmentError, AttachmentKind, Attachments, format_bytes, kind_for_path};
+#[cfg(test)]
+use figcraft_agent::attachments::Attachment;
+use figcraft_agent::attachments::Attachments;
 use figcraft_agent::context::{Budget, DesignState};
 use figcraft_agent::history::{HistoryRecord, HistoryStore, document_fingerprint};
 use figcraft_agent::provider::{EventSink, Message, OpenAiProvider, Profile, Provider, ProviderError, Role, StreamEvent};
@@ -21,8 +22,18 @@ use figcraft_agent::settings::AgentSettings;
 use figcraft_agent::skills::SkillLibrary;
 use figcraft_agent::tools::{HostServices, SessionHost, ToolEnvelope, ToolHost, default_registry};
 
-use crate::i18n::{tr, trf};
-use crate::{FigApp, Session, a11y};
+use crate::i18n::tr;
+use crate::{FigApp, Session};
+
+mod attachments;
+mod history_offer;
+mod window;
+
+use attachments::{ATTACH_EXTENSIONS, apply_attachment_path, attach_clipboard};
+#[cfg(test)]
+pub(crate) use history_offer::find_history_offer;
+use history_offer::{HistoryOffer, adopt_history, dismiss_history_offer, refresh_history_offer};
+use window::{WindowActions, window_content};
 
 #[derive(Clone)]
 struct Line {
@@ -42,17 +53,6 @@ enum UiEvent {
     ToolResult { name: String, ok: bool, text: String },
     CostApproval { cost: f64 },
     Done { outcome: RunOutcome, added: Vec<Message>, cost: f64, steps: usize },
-}
-
-/// A saved conversation found under another path for the same document (R11).
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct HistoryOffer {
-    /// The document open now.
-    pub(crate) current: PathBuf,
-    /// The path the conversation was saved under.
-    pub(crate) old: PathBuf,
-    /// The document fingerprint both paths share.
-    pub(crate) fingerprint: String,
 }
 
 /// What the panel keeps between frames.
@@ -201,15 +201,10 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context) {
     drain_tools(app);
     drain_events(app);
     refresh_history_offer(app);
-    let mut run_requested = false;
-    let mut undo_requested = 0usize;
-    let mut attach_requested = false;
-    let mut paste_requested = false;
-    let mut continue_history = false;
-    let mut dismiss_history = false;
     let screen = ctx.content_rect();
     let default_pos = egui::pos2((screen.right() - 600.0).max(screen.left() + 8.0), (screen.bottom() - 540.0).max(screen.top() + 8.0));
     let mut window_open = true;
+    let mut actions = WindowActions::default();
     egui::Window::new(tr("Agent"))
         .id(egui::Id::unique("agent_window"))
         .open(&mut window_open)
@@ -219,169 +214,21 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context) {
         .min_width(380.0)
         .min_height(260.0)
         .show(ctx, |ui| {
-            let rt = &mut app.agent;
-            a11y::container(ui, egui::accesskit::Role::Pane, tr("Agent"));
-            ui.horizontal(|ui| {
-                ui.strong(tr("Agent"));
-                if !rt.provider_label.is_empty() {
-                    ui.label(RichText::new(&rt.provider_label).small().weak());
-                }
-                let settings = ui.button(tr("Provider settings"));
-                a11y::named_button(&settings, tr("Provider settings"));
-                if settings.clicked() {
-                    rt.provider_loaded = false;
-                    crate::dialogs::agent::open(ui.ctx());
-                }
-                if let Some(cost) = rt.awaiting_cost {
-                    let approve = ui.button(format!("Approve ${cost:.2}"));
-                    a11y::named_button(&approve, &format!("Approve ${cost:.2}"));
-                    if approve.clicked() {
-                        if let Some(tx) = rt.approval_tx.take() {
-                            let _ = tx.send(());
-                        }
-                        rt.awaiting_cost = None;
-                        rt.status = "Working…".into();
-                    }
-                    let cancel = ui.button(tr("Cancel"));
-                    a11y::named_button(&cancel, tr("Cancel"));
-                    if cancel.clicked() {
-                        rt.approval_tx = None;
-                        rt.awaiting_cost = None;
-                        rt.status = "Cancelled".into();
-                    }
-                } else if rt.running {
-                    let stop = ui.button("Stop");
-                    a11y::named_button(&stop, "Stop");
-                    if stop.clicked() {
-                        if let Some(stop) = &rt.stop {
-                            stop.stop();
-                        }
-                        rt.status = "Stopping after the current command…".into();
-                    }
-                } else {
-                    let run = ui.button("Run");
-                    a11y::named_button(&run, "Run");
-                    if run.clicked() {
-                        run_requested = true;
-                    }
-                }
-                if !rt.running
-                    && let Some((steps, revision)) = rt.turn_undo
-                    && app.session.ds().ok().map(|ds| ds.revision) == Some(revision)
-                {
-                    let undo = ui.button(format!("Undo turn ({steps})"));
-                    a11y::named_button(&undo, &format!("Undo turn ({steps})"));
-                    if undo.clicked() {
-                        undo_requested = steps;
-                    }
-                }
-            });
-            if let Some(offer) = rt.history_offer.clone() {
-                let old = offer.old.display().to_string();
-                let text = trf("Conversation history for this file was found under {path}. Continue it?", &[("path", &old)]);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(text).small());
-                    let cont = ui.button(tr("Continue"));
-                    a11y::named_button(&cont, tr("Continue"));
-                    if cont.clicked() {
-                        continue_history = true;
-                    }
-                    let fresh = ui.button(tr("Start fresh"));
-                    a11y::named_button(&fresh, tr("Start fresh"));
-                    if fresh.clicked() {
-                        dismiss_history = true;
-                    }
-                });
-            }
-            ui.add_enabled_ui(!rt.running, |ui| {
-                ui.horizontal(|ui| {
-                    let attach = ui.button(tr("Attach files"));
-                    a11y::button(&attach, tr("Add files to the prompt"));
-                    if attach.clicked() {
-                        attach_requested = true;
-                    }
-                    let paste = ui.button(tr("Paste image"));
-                    a11y::button(&paste, tr("Paste an image from the clipboard"));
-                    if paste.clicked() {
-                        paste_requested = true;
-                    }
-                    if !rt.attachments.is_empty() {
-                        ui.label(RichText::new(tr("Attachments")).small().weak());
-                    }
-                });
-            });
-            if !rt.attachments.is_empty() {
-                let mut remove = None;
-                ui.horizontal_wrapped(|ui| {
-                    for (index, attachment) in rt.attachments.items().iter().enumerate() {
-                        let label = format!("{} · {} · {}", attachment.name, attachment_type_label(attachment.kind), format_bytes(attachment.size));
-                        let chip = ui.label(RichText::new(&label).small());
-                        chip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
-                        if attachment.truncated {
-                            ui.label(RichText::new(tr("Text truncated")).small().weak());
-                        }
-                        let response = ui.small_button("×");
-                        a11y::button(&response, &trf("Remove {name}", &[("name", &attachment.name)]));
-                        if response.clicked() {
-                            remove = Some(index);
-                        }
-                    }
-                });
-                if let Some(index) = remove {
-                    rt.attachments.remove(index);
-                }
-                if rt.attachments.text_over_budget() {
-                    ui.label(RichText::new(tr("Attachment text is capped at 10 MB per turn; text past the cap is left out.")).small().weak());
-                }
-            }
-            if !rt.attachment_message.is_empty() {
-                // The error is in the words, not only in the colour.
-                let text = if rt.attachment_is_error {
-                    trf("Error: {message}", &[("message", &rt.attachment_message)])
-                } else {
-                    rt.attachment_message.clone()
-                };
-                let shown = RichText::new(&text).small();
-                let response = ui.label(if rt.attachment_is_error { shown.color(ui.visuals().error_fg_color) } else { shown.weak() });
-                a11y::status(&response, &text, tr("Attachment status"));
-            }
-            ui.add_space(4.0);
-            let prompt = ui.add(
-                egui::TextEdit::multiline(&mut rt.prompt).desired_rows(2).desired_width(f32::INFINITY).hint_text(tr("What should the agent do?")),
-            );
-            a11y::text(&prompt, tr("Prompt"), &rt.prompt);
-            if !rt.status.is_empty() {
-                let status = ui.label(RichText::new(&rt.status).small());
-                a11y::status(&status, &rt.status, tr("Agent status"));
-            }
-            ui.scope(|ui| {
-                a11y::container(ui, egui::accesskit::Role::Region, tr("Conversation"));
-                egui::ScrollArea::vertical().stick_to_bottom(true).max_height(ui.available_height().max(80.0)).show(ui, |ui| {
-                    for line in &rt.lines {
-                        let shown: String = line.text.chars().take(4_000).collect();
-                        let text = RichText::new(format!("{}: {shown}", line.role)).monospace().small();
-                        ui.label(match line.role.as_str() {
-                            "user" => text.strong(),
-                            "assistant" => text,
-                            _ => text.weak(),
-                        });
-                    }
-                });
-            });
+            actions = window_content(app, ui);
         });
     if !window_open {
         app.agent.open = false;
     }
-    if continue_history {
+    if actions.continue_history {
         adopt_history(app);
     }
-    if dismiss_history {
+    if actions.dismiss_history {
         dismiss_history_offer(app);
     }
-    if attach_requested {
+    if actions.attach {
         app.pick_open(tr("Attach files"), ATTACH_EXTENSIONS, apply_attachment_path);
     }
-    if paste_requested {
+    if actions.paste {
         attach_clipboard(app);
     }
     if app.agent.running {
@@ -402,135 +249,21 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context) {
                     });
             });
     }
-    if undo_requested > 0 {
+    if actions.undo > 0 {
         app.agent.turn_undo = None;
-        for _ in 0..undo_requested {
+        for _ in 0..actions.undo {
             let _ = app.run("edit.undo", serde_json::json!({}));
         }
     }
-    if run_requested {
+    if actions.run {
         start_run(app);
-    }
-}
-
-const ATTACH_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "pdf", "docx"];
-
-/// The active profile, loaded when a file is attached or a turn starts.
-fn active_profile(app: &FigApp) -> Option<Profile> {
-    let dir = app.services.config_dir()?;
-    AgentSettings::load_from(&AgentSettings::path_in(&dir)).active_profile().cloned().ok()
-}
-
-/// The panel's name for an attachment's type (the agent keeps the English label for the prompt).
-fn attachment_type_label(kind: AttachmentKind) -> &'static str {
-    match kind {
-        AttachmentKind::Image("image/png") => tr("PNG image"),
-        AttachmentKind::Image("image/jpeg") => tr("JPEG image"),
-        AttachmentKind::Image("image/webp") => tr("WebP image"),
-        AttachmentKind::Image("image/gif") => tr("GIF image"),
-        AttachmentKind::Image(_) => tr("Image"),
-        AttachmentKind::Pdf => tr("PDF document"),
-        AttachmentKind::Docx => tr("Word document"),
-    }
-}
-
-/// Reads one file the user picked. The picker is the user's consent: its folder joins the agent's
-/// allowed folders, so the chosen path is inside the same roots the file tools use (R27.3).
-fn apply_attachment_path(app: &mut FigApp, path: PathBuf) {
-    let profile = active_profile(app);
-    if kind_for_path(&path).is_some_and(AttachmentKind::is_image) {
-        match &profile {
-            None => {
-                set_attachment_message(app, tr("Save a provider before attaching images.").to_string(), true);
-                return;
-            }
-            Some(profile) if !profile.supports_vision => {
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                set_attachment_message(app, attachment_error_text(&AttachmentError::VisionRequired { name }), true);
-                return;
-            }
-            Some(_) => {}
-        }
-    }
-    if let Some(parent) = path.parent() {
-        app.agent.services.files.roots.add_user_folder(parent);
-    }
-    let vision = profile.is_some_and(|profile| profile.supports_vision);
-    match Attachment::from_path(&path, vision) {
-        Ok(attachment) => {
-            let name = attachment.name.clone();
-            app.agent.attachments.add(attachment);
-            set_attachment_message(app, trf("Attached {name}.", &[("name", &name)]), false);
-        }
-        Err(error) => set_attachment_message(app, attachment_error_text(&error), true),
-    }
-}
-
-/// Pastes an image from the system clipboard, where the platform offers one.
-fn attach_clipboard(app: &mut FigApp) {
-    let Some(profile) = active_profile(app) else {
-        set_attachment_message(app, tr("Save a provider before attaching images.").to_string(), true);
-        return;
-    };
-    if !profile.supports_vision {
-        set_attachment_message(app, attachment_error_text(&AttachmentError::VisionRequired { name: "Pasted image.png".into() }), true);
-        return;
-    }
-    if let Some(path) = app.services.clipboard_image_file() {
-        apply_attachment_path(app, path);
-        return;
-    }
-    let Some(bytes) = clipboard_png(app) else {
-        set_attachment_message(app, tr("The clipboard has no image.").to_string(), true);
-        return;
-    };
-    match Attachment::from_bytes("Pasted image.png", AttachmentKind::Image("image/png"), bytes, true) {
-        Ok(attachment) => {
-            let name = attachment.name.clone();
-            app.agent.attachments.add(attachment);
-            set_attachment_message(app, trf("Attached {name}.", &[("name", &name)]), false);
-        }
-        Err(error) => set_attachment_message(app, attachment_error_text(&error), true),
-    }
-}
-
-fn clipboard_png(app: &mut FigApp) -> Option<Vec<u8>> {
-    if let Some(png) = app.services.clipboard_get_png() {
-        return Some(png);
-    }
-    let (w, h, rgba) = app.services.clipboard_get_image()?;
-    let image = image::RgbaImage::from_raw(w, h, rgba)?;
-    let mut out = std::io::Cursor::new(Vec::new());
-    image.write_to(&mut out, image::ImageFormat::Png).ok()?;
-    Some(out.into_inner())
-}
-
-fn set_attachment_message(app: &mut FigApp, message: String, error: bool) {
-    app.agent.attachment_message = message;
-    app.agent.attachment_is_error = error;
-}
-
-/// The refusal sentence for an attachment, in the UI language.
-fn attachment_error_text(error: &AttachmentError) -> String {
-    match error {
-        AttachmentError::Unsupported { name } => {
-            trf("{name} is not a supported attachment. Attach a PNG, JPEG, WebP, GIF, PDF or DOCX file.", &[("name", name)])
-        }
-        AttachmentError::TooLarge { name, .. } => trf("{name} is larger than 25 MB; attach a smaller file.", &[("name", name)]),
-        AttachmentError::VisionRequired { name } => {
-            trf("{name} is an image, but the model does not accept images. Turn on \"Model accepts images\" in Provider settings.", &[("name", name)])
-        }
-        AttachmentError::Empty { name } => trf("{name} is empty.", &[("name", name)]),
-        AttachmentError::ReadFailed { name } => trf("Couldn't read {name}.", &[("name", name)]),
-        AttachmentError::NoText { name, .. } => trf("{name} has no extractable text. If it is a scan, attach it as an image.", &[("name", name)]),
-        AttachmentError::ExtractFailed { name, .. } => trf("Couldn't read the text in {name}.", &[("name", name)]),
     }
 }
 
 fn load_provider(app: &mut FigApp) {
     let mut label = String::new();
     if let Some(dir) = app.services.config_dir()
-        && let Ok(profile) = AgentSettings::load_from(&AgentSettings::path_in(&dir)).active_profile().cloned()
+        && let Some(profile) = AgentSettings::load_active(&dir)
     {
         label = format!("{} · {}", profile.default_model, profile.base_url);
     }
@@ -634,91 +367,6 @@ fn on_event(app: &mut FigApp, event: UiEvent) {
 
 fn may_mutate(name: &str) -> bool {
     matches!(name, "create_node" | "set_properties" | "delete_nodes" | "batch" | "run_command" | "undo" | "redo")
-}
-
-/// The open document's path and revision, when it has a path (an unsaved document has none).
-fn current_document(app: &FigApp) -> Option<(PathBuf, u64)> {
-    let ds = app.session.ds().ok()?;
-    let path = ds.path.clone()?;
-    Some((PathBuf::from(path), ds.revision))
-}
-
-/// The document's node-id fingerprint, computed only when the document changed.
-fn fingerprint_now(app: &FigApp) -> Option<String> {
-    let ds = app.session.ds().ok()?;
-    Some(document_fingerprint(ds.doc.as_ref()))
-}
-
-/// A conversation saved under another path for the same document (R11), unless the document has
-/// its own history, the fingerprints differ, or the offer was dismissed.
-pub(crate) fn find_history_offer(store: &HistoryStore, current: &Path, fingerprint: &str, dismissed: Option<(&Path, &str)>) -> Option<HistoryOffer> {
-    if dismissed.is_some_and(|(path, fp)| path == current && fp == fingerprint) {
-        return None;
-    }
-    if !store.load(current).is_empty() {
-        return None;
-    }
-    let (old, file) = store.find_by_fingerprint(fingerprint)?;
-    // The current document's own file can never be the one to adopt.
-    if store.file_for(current) == file {
-        return None;
-    }
-    Some(HistoryOffer { current: current.to_path_buf(), old, fingerprint: fingerprint.to_string() })
-}
-
-/// Looks for an offered conversation when the panel opens or the document changes. The lookup
-/// runs once per path and fingerprint, so a dismissal (or an empty result) is not recomputed
-/// every frame.
-fn refresh_history_offer(app: &mut FigApp) {
-    let Some((path, revision)) = current_document(app) else {
-        app.agent.history_offer = None;
-        app.agent.history_checked = None;
-        return;
-    };
-    if app.agent.history_checked.as_ref().is_some_and(|(p, r, _)| p == &path && *r == revision) {
-        return;
-    }
-    let Some(fingerprint) = fingerprint_now(app) else {
-        app.agent.history_offer = None;
-        return;
-    };
-    app.agent.history_checked = Some((path.clone(), revision, fingerprint.clone()));
-    app.agent.history_offer = None;
-    let Some(dir) = app.services.config_dir() else {
-        return;
-    };
-    let store = HistoryStore::new(dir.join("history"));
-    let dismissed = app.agent.history_dismissed.clone();
-    let dismissed = dismissed.as_ref().map(|(path, fp)| (path.as_path(), fp.as_str()));
-    app.agent.history_offer = find_history_offer(&store, &path, &fingerprint, dismissed);
-}
-
-/// Continue: the old conversation's records join the current document's history, so the next Run
-/// seeds them as usual.
-fn adopt_history(app: &mut FigApp) {
-    let Some(offer) = app.agent.history_offer.clone() else {
-        return;
-    };
-    let Some(dir) = app.services.config_dir() else {
-        app.agent.status = "No settings folder is available".into();
-        return;
-    };
-    let store = HistoryStore::new(dir.join("history"));
-    match store.adopt(&offer.old, &offer.current) {
-        Ok(_) => {
-            app.agent.history_offer = None;
-        }
-        Err(error) => {
-            app.agent.status = trf("Couldn't continue the conversation: {error}.", &[("error", &error)]);
-        }
-    }
-}
-
-/// Start fresh: no adoption, and the same path and fingerprint are not offered again.
-fn dismiss_history_offer(app: &mut FigApp) {
-    if let Some(offer) = app.agent.history_offer.take() {
-        app.agent.history_dismissed = Some((offer.current, offer.fingerprint));
-    }
 }
 
 fn save_history(app: &mut FigApp, prompt: &str, added: &[Message], outcome: &RunOutcome, cost: f64) {
