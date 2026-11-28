@@ -1,7 +1,7 @@
 # figcraft-cli
 
 DESIGN-S without a window: inspect, export, convert and render documents, run command scripts, run
-the agent on a document, list commands, publish plugins and code connect mappings, and measure
+the agent on a document, list commands, publish code connect mappings, and measure
 performance. Build it with
 `cargo build --release -p figcraft-cli` (binary `target/release/figcraft-cli`).
 
@@ -32,8 +32,7 @@ mean it. `--in-place` with a different output file is a usage error too. `connec
 saves into the design file by design, as described below.
 
 Environment variables are declared on their flags, so `--help` shows them: `--no-system-fonts`
-reads `FIGCRAFT_NO_SYSTEM_FONTS` and `plugin publish --key` reads `FIGCRAFT_SERVER_KEY` (its value
-is never shown in help or in errors). A blank variable counts as unset. The flag wins over the
+reads `FIGCRAFT_NO_SYSTEM_FONTS`. A blank variable counts as unset. The flag wins over the
 variable. No destructive flag has an environment fallback.
 
 Still as before, and a known gap against the RFC:
@@ -83,7 +82,7 @@ The directory contains completions for five shells:
 | Zsh | `_figcraft-cli` |
 
 It also contains `figcraft-cli.1` and one man page per subcommand, including nested commands such
-as `figcraft-cli-plugin-publish.1`. For example, `man target/cli-docs/figcraft-cli-export.1` shows
+as `figcraft-cli-connect-publish.1`. For example, `man target/cli-docs/figcraft-cli-export.1` shows
 the export subcommand's options. Generating these files doesn't install them: the Linux packages (tar, deb, rpm) put the man pages
 in `/usr/share/man/man1` and the Bash, Zsh and Fish completions in the shells' system directories
 (the deb also links the Zsh one into Debian's `vendor-completions`), and the FreeBSD package
@@ -231,13 +230,13 @@ Runs commands in a headless session (a new document, or `--in`), printing one JS
 ```
 
 The script groups document edits into **one undo step**, like running the same commands through
-`command.batch` (the control channel and the agent's `batch` tool). A step key
+`command.batch` (the agent's `batch` tool). A step key
 other than `command`, `params` and `as`, or a parameter the command's doc (`figcraft-cli commands`)
 doesn't list, fails the script with an error naming it (`ids` and `id` are always taken). A step named
 with `"as"` can be used by later steps: `{"$ref": "name"}` in a step's params is the `id` in that
 step's result (`{"$step": n}` does the same by zero-based position), and `"field"` takes another key
 or a slash path such as `ids/0`. So a step can target a layer an earlier step of the same script
-created (the same step-reference rules apply to the control channel):
+created:
 
 ```json
 [
@@ -252,7 +251,7 @@ The result lines are printed once the script is through, so none of them reports
 took back.
 
 To keep going past a failed command, make a step a `command.batch` with `"onError": "continue"`
-(the control channel's batch rules apply). If a later top-level step fails, DESIGN-S rolls back that
+(the agent's batch rules apply). If a later top-level step fails, DESIGN-S rolls back that
 batch's document edits along with the script's other document edits.
 
 If a top-level step fails during execution, the CLI prints one JSON line with `"ok": false`, the
@@ -313,15 +312,6 @@ the flags leave the output identical when nothing strays outside the roots.
 
 Every command with its label, shortcut, undoable flag (`*`) and parameter docs; `--json` for
 machines.
-
-### `plugin publish <folder> --server ws://host:port/[?key=KEY] [--key KEY]`
-
-Publishes a plugin folder (`figcraft-plugin.json`, the module its `main` names, an optional `assets/`
-folder) to a `figcraft-server`'s plugin directory as a new version, and prints its name, version,
-size and SHA-256. The server's key comes from the address, from `--key` or, better, from the
-`FIGCRAFT_SERVER_KEY` environment variable (it then stays out of the shell history and process
-lists); it is never printed. The bundle is checked before it is sent and again by the server. See
-[plugins.md](plugins.md#plugin-directories).
 
 ### `connect publish <file.figcraft> [--mappings FILE] [--dry-run]`
 

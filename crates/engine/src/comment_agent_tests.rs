@@ -1,5 +1,5 @@
 //! Comments from an AI agent (#1414): a command run as an agent (`Session::execute_as`, which the
-//! control channel's and MCP's `engine.execute {agent}` use) signs comments with the agent's own
+//! MCP's `engine.execute {agent}` use) signs comments with the agent's own
 //! name and marks them as an agent's; the user's own comments stay as they were.
 
 use serde_json::{Value, json};

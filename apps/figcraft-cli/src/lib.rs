@@ -296,7 +296,7 @@ where
         }
     };
     let mut io = Io { out, err };
-    // Paths and imported/plugin errors may carry terminal controls; keep diagnostics printable.
+    // Paths and import errors may carry terminal controls; keep diagnostics printable.
     match dispatch(cli, &mut io) {
         Ok(code) => code,
         Err(e @ CliError::Usage(_)) => {

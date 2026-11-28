@@ -81,7 +81,7 @@ fn opening_a_rest_json_file_reports_what_was_skipped() {
                 "children": [{"id": "1:2", "name": "No type"}]}]}]}});
     std::fs::write(&path, file.to_string()).unwrap();
     let mut app = FigApp::new(Session::new(), Box::new(NoServices));
-    // A programmatic open (control channel, MCP) never opens the window.
+    // A programmatic open (MCP) never opens the window.
     assert!(app.run("file.open", json!({"path": path.to_string_lossy()})).is_some());
     assert!(app.ui.import_report.is_none());
     let opened = app.run_user("file.open", json!({"path": path.to_string_lossy()}));

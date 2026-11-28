@@ -1,4 +1,4 @@
-use super::{Arc, Clipboard, DocState, Document, Prefs, Session, cmd, events, library, plugins, tools};
+use super::{Arc, Clipboard, DocState, Document, Prefs, Session, cmd, events, library, tools};
 
 impl Session {
     /// A session with one new document.
@@ -28,7 +28,6 @@ impl Session {
             last_command: None,
             message: None,
             libraries: library::Cache::default(),
-            plugins: plugins::Runtime::default(),
             events: Arc::new(events::EventLog::default()),
             pending_events: Vec::new(),
             agent: None,

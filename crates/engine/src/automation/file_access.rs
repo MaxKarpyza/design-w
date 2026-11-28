@@ -1,7 +1,7 @@
 //! Automation roots (#715): the folders the files an agent's commands read and write must lie in.
 //!
-//! `figcraft-cli mcp --automation-read-root DIR --automation-write-root DIR` and the desktop app
-//! started with the same flags run their work [`confined`] to [`Roots`]: while a scope is active on
+//! `figcraft-cli --automation-read-root DIR --automation-write-root DIR` runs its work [`confined`]
+//! to [`Roots`]: while a scope is active on
 //! the thread, every file the engine reads must lie inside a read or a write root and every file it
 //! writes inside a write root; anything else is an ordinary error. The engine reaches the file
 //! system only through this module (`crates/engine/clippy.toml` denies `std::fs` and friends
@@ -303,13 +303,6 @@ fn inside_as_far_as_it_exists(path: &Path, roots: &[PathBuf]) -> bool {
     roots.iter().any(|r| resolved.starts_with(r))
 }
 
-/// Whether `path` lies in the app's own folder `folder`, both resolved (links and `..` followed);
-/// false when either can't be resolved.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-pub(crate) fn within_app_folder(path: &Path, folder: &Path) -> bool {
-    matches!((std::fs::canonicalize(path), std::fs::canonicalize(folder)), (Ok(p), Ok(f)) if p.starts_with(&f))
-}
-
 /// Whether `a` and `b` are the same file. Comparing opens both, so while roots confine this thread a
 /// path that resolving would not be allowed to open (on another computer, or a device: see
 /// [`refused_unresolved`]) is never opened. Whether it is the same file can't then be told, and the
@@ -415,13 +408,6 @@ pub fn confined<R>(roots: Option<&Arc<Roots>>, f: impl FnOnce() -> R) -> R {
     }
 }
 
-/// Run `f` unconfined: only for the app's own files, never for a path a command was given.
-// Only plugins read from disk use it, and the browser has no disk.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-pub(crate) fn app_owned<R>(f: impl FnOnce() -> R) -> R {
-    scoped(None, f)
-}
-
 fn scoped<R>(roots: Option<Arc<Roots>>, f: impl FnOnce() -> R) -> R {
     /// Puts the outer scope's roots back, also when `f` panics.
     struct Restore(Option<Arc<Roots>>);
@@ -442,15 +428,13 @@ pub fn current() -> Option<Arc<Roots>> {
 
 /// Why this thread's work may not reach the network now, if it may not (#1095): the automation
 /// roots keep an agent to the folders it was given, so while they confine it nothing is published,
-/// hosted, joined or fetched from a server either. The engine reaches the network only through the
-/// live link (`crate::live::Lives`), which asks this first.
+/// hosted, joined or fetched from a server either.
 pub fn network_refused() -> Option<String> {
     current().map(|_| NETWORK_REFUSED.to_string())
 }
 
 /// What a confined command that would reach the network says.
-pub const NETWORK_REFUSED: &str =
-    "automation roots are set: commands don't reach the network (publishing, live sessions, team libraries and plugin directories are off)";
+pub const NETWORK_REFUSED: &str = "automation roots are set: commands don't reach the network (publishing and live sessions are off)";
 
 /// The path to use for `access` to `path`: resolved when confined, else as given.
 pub fn allow(path: impl AsRef<Path>, access: Access) -> Result<PathBuf> {

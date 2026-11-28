@@ -1,8 +1,8 @@
 //! The FigCraft engine.
 //!
 //! Every user-visible action is a command with a stable id (`node.create`, `align.left`,
-//! `layout.add`, `component.create`…) taking JSON params. The egui UI, the CLI, the control channel
-//! and the MCP server all go through [`Session::execute`], so everything is scriptable and every
+//! `layout.add`, `component.create`…) taking JSON params. The egui UI, the CLI and the MCP server
+//! all go through [`Session::execute`], so everything is scriptable and every
 //! change is one undo step. Pointer tools ([`tools`]) and text editing reduce to the same document
 //! edits and are journaled the same way.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
@@ -20,7 +20,6 @@ mod content;
 mod design;
 mod dev;
 pub mod events;
-mod extensions;
 pub mod fonts;
 pub mod guard;
 pub mod keymap;
@@ -76,8 +75,6 @@ pub use dev::devcompare;
 pub use dev::devinspect;
 pub use dev::responsive;
 pub use dev::tailwind;
-pub use extensions::plugins;
-pub use extensions::widgets;
 pub use figcraft_doc as doc;
 pub use figcraft_svg::looks_like_svg;
 pub use selection::rename;
@@ -145,11 +142,9 @@ pub struct Session {
     pub message: Option<String>,
     /// Library files read for the open documents.
     pub libraries: library::Cache,
-    /// Plugin modules loaded in this session and the last plugin run.
-    pub plugins: plugins::Runtime,
     /// The live sessions (collaboration), one per document at most: status, peers, presence.
     /// [`Session::live`] is the active document's.
-    /// Live agent events (comment changes), shared with the control channel's `events.poll`.
+    /// Live agent events (comment changes).
     pub events: Arc<events::EventLog>,
     /// Events recorded inside a group: (kind, document, path, data).
     pending_events: Vec<(String, String, Option<String>, Value)>,
@@ -477,12 +472,6 @@ mod placed_image_size_tests;
 #[cfg(test)]
 mod playground_tests;
 #[cfg(test)]
-mod plugin_data_tests;
-#[cfg(test)]
-mod plugin_panels_tests;
-#[cfg(test)]
-pub(crate) mod plugins_tests;
-#[cfg(test)]
 mod progressive_blur_tests;
 #[cfg(test)]
 mod prop_order_tests;
@@ -652,16 +641,6 @@ mod view_behaviour_tests;
 mod vote_history_tests;
 #[cfg(test)]
 mod vue_codegen_tests;
-#[cfg(test)]
-mod widget_hover_tests;
-#[cfg(test)]
-mod widget_input_tests;
-#[cfg(test)]
-mod widget_panel_tests;
-#[cfg(test)]
-mod widget_shapes_tests;
-#[cfg(test)]
-mod widgets_tests;
 
 #[cfg(test)]
 mod export_bounds_tests;

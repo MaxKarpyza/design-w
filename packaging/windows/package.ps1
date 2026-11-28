@@ -209,7 +209,7 @@ if ($env:CRAFT_FONTS_DIR) {
     if (Test-Path $lic) { Copy-Item $lic (Join-Path $Portable "OFL-$($_.Name).txt") }
   }
 }
-# A `portable` file next to figcraft.exe keeps its settings, recovery copies and plugins in
+# A `portable` file next to figcraft.exe keeps its settings and recovery copies in
 # config\ beside it instead of %APPDATA%\DESIGN-S (#1320). The first start copies the
 # preferences an installed DESIGN-S kept there, if any.
 New-Item -ItemType File -Force -Path (Join-Path $Portable 'portable') | Out-Null

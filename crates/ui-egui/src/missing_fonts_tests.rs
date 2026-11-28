@@ -37,7 +37,7 @@ fn opening_a_file_lists_its_missing_fonts_and_not_the_installed_ones() {
     families.extend(installed.as_deref());
     let path = saved("open", &families);
     let mut u = Ui::new(Session::new());
-    // Programmatic opens (control channel, MCP, scripts) never open the window.
+    // Programmatic opens (MCP, scripts) never open the window.
     u.app.run("file.open", json!({"path": path}));
     u.frame(vec![]);
     assert_eq!(listed(&u), Value::Null);

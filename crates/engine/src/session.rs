@@ -4,7 +4,7 @@ use super::error::{EngineError, Result, bad};
 use super::prefs::{Clipboard, Prefs, UiRequest};
 use super::{
     Arc, BatchScope, BatchStep, CommandSpec, Document, Node, NodeId, Session, Value, board, cmd, components, events, find_command, guard, json,
-    library, params, plugins, textpreview, tools,
+    library, params, textpreview, tools,
 };
 
 mod access;

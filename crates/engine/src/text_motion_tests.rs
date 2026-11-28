@@ -34,7 +34,7 @@ fn ctrl_moves_and_deletes_by_word_on_windows_and_linux() {
     assert_eq!(key(&mut s, Platform::Other, "Backspace", CTRL), "Hello brave ", "Ctrl+Backspace deletes one word");
     key(&mut s, Platform::Other, "Left", CTRL);
     assert_eq!(caret(&s), 6, "Ctrl+Left goes to the word's start");
-    // The control channel and MCP name arrows like egui.
+    // MCP names arrows like egui.
     key(&mut s, Platform::Other, "ArrowLeft", CTRL);
     assert_eq!(caret(&s), 0);
     assert_eq!(key(&mut s, Platform::Other, "Delete", CTRL), " brave ", "Ctrl+Delete deletes the next word");

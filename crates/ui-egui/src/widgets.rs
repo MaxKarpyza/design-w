@@ -375,7 +375,7 @@ fn number_field_impl(
     }
     let (key_step, key_big) = key_steps(ui.ctx(), suffix, step);
     // The keyboard is on the field (also in a window that isn't in front: keys reach one only
-    // through the control channel then).
+    // by a command then).
     let on_field = ui.memory(|m| m.has_focus(field_resp.id));
     // What ArrowUp or ArrowDown pressed this frame steps by (Shift: the big step).
     let arrow_step = |ui: &Ui| {

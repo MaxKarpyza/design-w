@@ -12,7 +12,6 @@ pub mod canvas;
 pub mod channel;
 pub mod cjk;
 mod combo_menu;
-pub mod control;
 pub mod dialogs;
 pub mod framework;
 pub mod home;
@@ -64,7 +63,6 @@ mod canvas_hover_tests;
 #[cfg(test)]
 mod canvas_image_rect_tests;
 #[cfg(test)]
-mod clipboard_fence_tests;
 #[cfg(test)]
 mod colorpicker_eyedropper_tests;
 #[cfg(test)]
@@ -122,8 +120,6 @@ mod frame_new_from_selection_tests;
 #[cfg(test)]
 mod gap_handle_tests;
 #[cfg(test)]
-mod gradient_shorthand_tests;
-#[cfg(test)]
 mod guide_release_tests;
 #[cfg(test)]
 mod guide_snap_tests;
@@ -146,7 +142,6 @@ mod ime_tests;
 #[cfg(test)]
 mod import_report_tests;
 #[cfg(test)]
-mod inspect_fields_tests;
 #[cfg(test)]
 mod instances_shared_props_tests;
 #[cfg(test)]
@@ -210,9 +205,7 @@ mod perf_tests;
 #[cfg(test)]
 mod pixel_grid_tests;
 #[cfg(test)]
-mod plugin_panel_tests;
 #[cfg(test)]
-mod plugin_save_ui_tests;
 #[cfg(test)]
 #[cfg(test)]
 mod popover_tests;
@@ -335,11 +328,9 @@ pub use canvas::measure_overlay;
 pub use canvas::proto_canvas;
 pub use canvas::render_worker;
 use canvas::selection_spacing;
-pub use canvas::widget_bar;
 pub use dialogs::credits;
 pub use dialogs::import_report;
 pub use dialogs::missing_fonts;
-pub use dialogs::plugins_ui;
 pub use dialogs::sampled_color;
 pub use dialogs::variables_panel;
 pub use home::home_recents;
@@ -380,8 +371,6 @@ use std::task::{Context as TaskContext, Poll, Wake, Waker};
 use figcraft_doc::NodeId;
 use figcraft_engine::Session;
 use serde_json::{Value, json};
-
-pub use control::{ControlReply, ControlRequest, RequestGate, RequestState};
 
 mod app;
 mod clock;
@@ -492,7 +481,7 @@ pub struct UiState {
     pub home_view: home::Home,
     /// How the window's title bar is drawn (the desktop app sets it when it opens the window).
     pub title_bar: TitleBar,
-    /// Every icon on one screen, for reviewing the set (control channel `ui.set {iconGallery}`).
+    /// Every icon on one screen, for reviewing the set.
     pub icon_gallery: bool,
     /// A message at the bottom of the window and how long it has been showing.
     pub toast: Option<(String, ToastClock)>,
@@ -635,12 +624,6 @@ pub struct UiState {
     pub libraries: bool,
     /// Keyboard navigation: the region with the keyboard, keyboard mode (F6, Tab).
     pub nav: a11y::Nav,
-    /// The Manage plugins window is open.
-    pub plugins_window: bool,
-    /// The Manage plugins window's tab, directory fields and pending install.
-    pub plugins_manage: plugins_ui::PluginsWindow,
-    /// A plugin command's parameters form, when open.
-    pub plugin_form: Option<plugins_ui::PluginForm>,
     /// The window was asked to close with unsaved changes: the question shows.
     pub confirm_close: bool,
     /// A tab was asked to close with unsaved changes: the question for it, then its save.
@@ -764,23 +747,12 @@ impl Default for UiState {
             auto_saving: Vec::new(),
             libraries: false,
             nav: a11y::Nav::default(),
-            plugins_window: false,
-            plugins_manage: plugins_ui::PluginsWindow,
-            plugin_form: None,
             confirm_close: false,
             close_tab: None,
             close_after_save_as: None,
             save_on_close: false,
         }
     }
-}
-
-/// A control reply waiting for the pass that presents an injected input batch. The viewport keeps
-/// one window's batch from acknowledging (or erroring) another window's request.
-pub(crate) struct PendingAck {
-    pub(crate) viewport: egui::ViewportId,
-    pub(crate) tx: std::sync::mpsc::Sender<ControlReply>,
-    pub(crate) reply: ControlReply,
 }
 
 /// The whole FigCraft UI.
@@ -803,13 +775,6 @@ pub struct FigApp {
     field_focus: bool,
     /// A panel's width changed and isn't kept in the preferences yet (its edge is being dragged).
     panels_unsaved: bool,
-    /// Control-channel requests waiting for the next frame.
-    pub control_queue: Vec<ControlRequest>,
-    /// Windows a control request waits for: the window's pass count when the wait began and the
-    /// app-clock time it began, to tell a window that stopped drawing ([`control::background`]).
-    control_waits: std::collections::BTreeMap<u64, (u64, f64)>,
-    /// Input events from the control channel (`ui.input`) for the next frame's raw input.
-    pub control_input: Vec<egui::Event>,
     /// Frames drawn and what asked for them (`ui.inspect`).
     pub frame_stats: frame_stats::FrameStats,
     /// The other windows (desktop app).
@@ -822,31 +787,8 @@ pub struct FigApp {
     pending_dialog: Option<PendingDialog>,
     /// The latest UI context schedules the first poll and wakes the app when a dialog completes.
     ui_context: Option<egui::Context>,
-    /// The automation roots the app was started with: every frame and control request runs
-    /// confined to them ([`windows::guard`]).
-    pub automation_roots: Option<Arc<figcraft_engine::file_access::Roots>>,
-    /// The active-document id when synthetic input was queued: a batch is dropped when the file
-    /// changed before a UI pass applied it.
-    pub(crate) control_input_doc: Option<u64>,
-    /// This frame applies events injected through the control channel: no system clipboard
-    /// read or write may happen for them.
-    pub(crate) control_synthetic: bool,
-    /// `ui.input` replies waiting for the pass that actually presents the injected batch (a
-    /// discarded sizing pass must not acknowledge it).
-    pub(crate) input_acks: Vec<PendingAck>,
-    /// Replies whose batch this frame took into its raw input: sent only if the pass is presented.
-    pub(crate) applied_acks: Vec<PendingAck>,
-    /// The batch taken into this frame's raw input, kept so a discarded pass gives it back.
-    pub(crate) applied_input: Option<Vec<egui::Event>>,
-    /// `handle("ui.input")` queued raw events whose acknowledgement waits for the applied pass
-    /// (controller-only input is applied at once and needs no fence).
-    pub(crate) control_input_queued: bool,
-    /// The viewport whose batch this frame took into its raw input (`applied_input`/`applied_acks`).
-    pub(crate) applied_frame: Option<egui::ViewportId>,
-    /// Monotonic time for background work and capture deadlines.
+    /// Monotonic time for background work.
     pub(crate) clock: FrameClock,
-    /// Screenshot requests admitted, settling and awaiting readback.
-    pub(crate) capture: control::CaptureState,
     /// [`Self::background_tick`] ran for this pass (so [`Self::ui`] does not repeat it).
     logic_ticked: bool,
     /// The last frame whose UI setup ran (multi-pass frames set up once).

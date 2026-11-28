@@ -2,7 +2,7 @@
 //! vector's own axes wraps them (in the page's axes when they are in several layers): its corners
 //! and edges scale them (Shift keeps proportions, Alt scales from the centre), dragging just
 //! outside a corner rotates them about its centre (Shift: 15° steps) and dragging inside it moves
-//! them; each drag is one undo step for every layer (the gestures live in `pointer.rs`). Commands make the same edits for the Design panel, the control channel and MCP,
+//! them; each drag is one undo step for every layer (the gestures live in `pointer.rs`). Commands make the same edits for the Design panel and MCP,
 //! and while points are selected the flip and 90°/180° rotation commands act on them.
 
 use figcraft_doc::{Document, NodeId};

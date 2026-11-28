@@ -199,37 +199,6 @@ fn a_caret_click_rejects_the_stale_delete_and_commit_in_the_same_input_batch() {
     }
 }
 
-/// Asserts a control-channel document switch rejects the old composition's delete and commit
-/// batch, while a direct commit to the new target remains valid.
-#[test]
-fn a_document_switch_rejects_the_old_compositions_delete_and_commit_batch() {
-    figcraft_text::scan_system_fonts();
-    let mut s = Session::new();
-    let a = text_layer(&mut s, "Alpha");
-    s.execute("file.new", &json!({"name": "B"})).unwrap();
-    let b = text_layer(&mut s, "Bravo");
-    figcraft_engine::textedit::begin(&mut s, b, Some(5), false).unwrap();
-    s.execute("doc.switch", &json!({"index": 0})).unwrap();
-    let mut u = Ui::new(s);
-    figcraft_engine::textedit::begin(&mut u.app.session, a, Some(5), false).unwrap();
-    ime(&mut u, vec![preedit("z")]);
-    let (tx, rx) = std::sync::mpsc::channel();
-    u.app.control_queue.push(crate::control::ControlRequest {
-        id: json!(91),
-        method: "engine.execute".into(),
-        params: json!({"window": 0, "command": "doc.switch", "params": {"index": 1}}),
-        reply: tx,
-        state: Default::default(),
-    });
-    ime(&mut u, vec![Event::Ime(ImeEvent::DeleteSurroundingBytes { before_bytes: 1, after_bytes: 0 }), Event::Ime(ImeEvent::Commit("Q".into()))]);
-    assert!(rx.try_recv().unwrap().result.is_ok(), "production control drain switched the document");
-    assert_eq!(u.app.session.active, 1);
-    assert_eq!(text(&u, b), "Bravo", "the new target cannot inherit the old composition's mutations");
-    assert_eq!(u.app.session.docs[0].doc.node(a).unwrap().kind.text().unwrap().characters, "Alpha");
-    ime(&mut u, vec![Event::Ime(ImeEvent::Commit("X".into()))]);
-    assert_eq!(text(&u, b), "BravoX", "a direct commit to the new noncomposing target remains valid");
-}
-
 /// Asserts the first observation and ordinary typing are `Other`, while an accepted commit is
 /// `InputMethod` with UTF-8 offsets, the same owner and generation.
 #[test]
@@ -287,9 +256,9 @@ fn ime_cause_reports_mixed_application_and_ime_mutations_as_other() {
     assert_eq!(text(&u, t), "Hiあbうcえおdか");
 }
 
-/// Asserts a control-channel text edit is an application change (`Other`).
+/// Asserts a programmatic text edit is an application change (`Other`).
 #[test]
-fn a_control_channel_text_edit_is_an_application_change() {
+fn a_programmatic_text_edit_is_an_application_change() {
     figcraft_text::scan_system_fonts();
     let mut s = Session::new();
     let t = text_layer(&mut s, "Hi");
@@ -297,7 +266,7 @@ fn a_control_channel_text_edit_is_an_application_change() {
     figcraft_engine::textedit::begin(&mut u.app.session, t, Some(2), false).unwrap();
     ime(&mut u, vec![]);
 
-    // A command from the control channel (not an ImeEvent) changes committed text.
+    // A command (not an ImeEvent) changes committed text.
     u.app.session.execute("text.edit.insert", &json!({"text": "z"})).unwrap();
     let out = ime_descriptor(&mut u, vec![]);
     assert_eq!(out.change_cause, ImeChangeCause::Other);

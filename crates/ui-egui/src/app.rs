@@ -3,23 +3,21 @@ use super::open::OPEN_EXTENSIONS;
 use super::services::{DialogFuture, PickFuture, Picked, RepaintWaker, Services};
 use super::state::{LEFT_PANEL, LeftTab, MOBILE_STRIP, MobilePanel, NARROW_WIDTH, PANEL_DEFAULT, RIGHT_PANEL, RightTab, TitleBar, fit_panels};
 use super::{
-    Arc, Done, FigApp, NodeId, OsStr, Path, PathBuf, PendingAck, PendingDialog, Poll, Session, TaskContext, UiState, Value, Waker, a11y, canvas, cjk,
-    comments, cursors, dev_compare, dialogs, frame_stats, home, home_recents, i18n, icons, import_report, json, layers, menus, missing_fonts,
-    plugins_ui, present, render_worker, right, selection_spacing, shortcuts, style_picker, tabs, theme, toolbar, ui_scale, variable_ui, versions,
-    widgets, windows,
+    Arc, Done, FigApp, NodeId, OsStr, Path, PathBuf, PendingDialog, Poll, Session, TaskContext, UiState, Value, Waker, a11y, canvas, cjk, comments,
+    cursors, dev_compare, dialogs, frame_stats, home, home_recents, i18n, icons, import_report, json, layers, menus, missing_fonts, present,
+    render_worker, right, selection_spacing, shortcuts, style_picker, tabs, theme, toolbar, ui_scale, variable_ui, versions, widgets, windows,
 };
 
 mod clipboard;
 mod commands;
-mod control;
 mod files;
 mod frame;
 mod ime;
+mod inspect;
 
 impl FigApp {
     /// Construct `FigApp` from a session and services, taking panel widths and pages height
-    /// from preferences and initializing UI, canvas, clocks, capture/IME and transient channel
-    /// state.
+    /// from preferences and initializing UI, canvas, clocks, IME and transient channel state.
     pub fn new(session: Session, services: Box<dyn Services>) -> Self {
         // The main window's panels open as wide as they were left.
         // Widths saved under other limits are clamped to the current ones, not rejected; one that
@@ -41,25 +39,13 @@ impl FigApp {
             language: None,
             field_focus: false,
             panels_unsaved: false,
-            control_queue: Vec::new(),
-            control_waits: Default::default(),
-            control_input: Vec::new(),
             frame_stats: frame_stats::FrameStats::default(),
             windows: windows::Windows::default(),
             window_requests: Vec::new(),
             waiting: Vec::new(),
             pending_dialog: None,
             ui_context: None,
-            automation_roots: None,
-            control_input_doc: None,
-            control_synthetic: false,
-            input_acks: Vec::new(),
-            applied_acks: Vec::new(),
-            applied_input: None,
-            control_input_queued: false,
-            applied_frame: None,
             clock: FrameClock::default(),
-            capture: crate::control::CaptureState::default(),
             logic_ticked: false,
             ui_frame_stamp: None,
             ime: egui::ime_context::ImeContextTracker::new(),
@@ -183,13 +169,8 @@ impl FigApp {
             windows::repaint_others(self, &ctx);
         }
         windows::show(self, &ctx);
-        // The injected batch was applied by the frame that took it. A discarded sizing pass keeps
-        // its acknowledgement for the presented pass but never replays the input (its side effects
-        // already happened and would otherwise duplicate).
-        self.end_input_frame(&ctx);
-        // Plugins installed, removed or set up are kept at once: a crash doesn't lose them.
-        // So are preferences a command keeps at once.
-        if std::mem::take(&mut self.session.plugins.unsaved) | std::mem::take(&mut self.session.prefs_unsaved) {
+        // Preferences a command keeps at once are saved before the next frame.
+        if std::mem::take(&mut self.session.prefs_unsaved) {
             self.services.save_prefs(&self.session.prefs);
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -219,8 +200,6 @@ impl FigApp {
         let paste = shortcuts::paste_events(self, &ctx);
         // A dialog that closed acts first, in the window it was opened from.
         self.poll_dialog(&ctx);
-        // Control requests run first so their results reflect this frame.
-        crate::control::drain(self, &ctx);
         windows::requests(self, &ctx);
         selection_spacing::sync(self, &ctx);
         // Before any widget: the navigation keys (F6, Tab, arrows, Escape) move the keyboard.
@@ -237,7 +216,7 @@ impl FigApp {
         self.end_pen_outside_design();
         tabs::relink_presents(self);
         tabs::tab_bar(self, ui);
-        // Control/window work and this pass's physical tab click may have replaced the owner.
+        // Window work and this pass's physical tab click may have replaced the owner.
         // A shared field ID in that replacement must never consume the old commit marker.
         let field_save = shortcuts::revalidate_field_save(self, &ctx, field_save);
         if self.ui.present.is_some() {
@@ -246,7 +225,7 @@ impl FigApp {
             dialogs::keys(self, &ctx);
             present::show(self, ui);
             dialogs::show(self, &ctx);
-            // What went wrong while presenting (a widget's plugin failing) shows over it.
+            // What went wrong while presenting shows over it.
             self.toast_ui(&ctx);
             windows::requests(self, &ctx);
             shortcuts::clear_field_save_marker(&ctx);

@@ -11,16 +11,6 @@ use crate::i18n::trf;
 /// point to paste at (Paste here); `None` pastes in the middle of the view.
 /// In Dev Mode only a comment's link pastes (it opens the thread); everything else would edit.
 pub fn paste(app: &mut FigApp, event_text: Option<&str>, at: Option<(f64, f64)>) {
-    // A gesture injected through the control channel pastes only our own copied layers: it must not
-    // read (and so expose) the user's system clipboard.
-    if app.control_synthetic {
-        // Synthetic input is user-like: Dev Mode refuses the paste here too, and only the engine's
-        // own copied layers are pasted (the system clipboard is never read).
-        if !(dev_mode_refuses(app, "edit.paste") || at.is_none() && crate::property_rows::paste(app)) {
-            app.run("edit.paste", at.map_or(json!({}), |(x, y)| json!({"x": x, "y": y})));
-        }
-        return;
-    }
     // Only HTML that holds readable design data takes this path; other HTML pastes as before.
     if let Some(html) = app.services.clipboard_get_html().filter(|h| figcraft_engine::cmd::edit::design_clipboard_buffer(h).is_some()) {
         if dev_mode_refuses(app, "edit.paste") {
@@ -57,9 +47,7 @@ pub fn paste(app: &mut FigApp, event_text: Option<&str>, at: Option<(f64, f64)>)
     let sys_text =
         if let Some(t) = event_text { (!t.is_empty()).then(|| t.to_string()) } else { app.services.clipboard_get_text().filter(|t| !t.is_empty()) };
     // The text matching `last_copy` means the system clipboard still holds what we mirrored only
-    // while the engine clipboard is the one we mirrored. A control-channel copy changes the engine
-    // clipboard without writing the system clipboard, so its generation no longer matches and the
-    // user's own text is pasted instead of the programmatic selection.
+    // while the engine clipboard is the one we mirrored.
     let ours = sys_text.is_some() && sys_text == app.ui.last_copy && app.ui.last_copy_generation == app.session.clipboard.layers_generation;
     let (cx, cy) = at.or_else(|| app.session.ds().ok().map(|d| (d.view.cx, d.view.cy))).unwrap_or((0.0, 0.0));
     let file = app.services.clipboard_image_file();

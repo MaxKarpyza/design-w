@@ -1,16 +1,6 @@
 //! FigCraft desktop app.
 //!
-//! Usage: `figcraft [--control <port>] [files…]`.
-//!
-//! `--control <port>` (or `FIGCRAFT_CONTROL_PORT`) starts a localhost JSON-lines control server:
-//! `{"id":1,"method":"engine.execute","params":{"command":"shape.rectangle","params":{"x":0,"y":0,"width":100,"height":100}}}`
-//! → `{"id":1,"ok":true,"result":{…}}`. Methods: `figcraft_ui_egui::control`.
-//!
-//! `--automation-read-root <dir>` / `--automation-write-root <dir>` (each repeatable) confine the
-//! files the window and the control channel read and write (`figcraft_engine::file_access`); the
-//! app's own folders (settings, recovery copies, installed plugins) and opening the files given on
-//! the command line are not. A root that isn't an existing folder stops the app at startup, and so
-//! does any flag the app doesn't know (a mistyped root flag must not start the app unconfined).
+//! Usage: `figcraft [files…]`. A flag the app doesn't know stops it at startup.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 
@@ -26,7 +16,6 @@ mod args;
 #[cfg(test)]
 mod build_channel;
 mod build_flavor;
-mod control_server;
 mod gamepad;
 mod graphics;
 mod launch_profile;
@@ -57,13 +46,12 @@ mod startup_tests;
 use std::sync::{Arc, Mutex};
 
 use figcraft_engine::Session;
+use figcraft_ui_egui::FigApp;
 use figcraft_ui_egui::windows::with_app;
-use figcraft_ui_egui::{ControlRequest, FigApp};
 use serde_json::json;
 
 /// The app state lives in [`figcraft_ui_egui::windows`] (other windows draw it too).
 struct App {
-    queue: Arc<Mutex<Vec<ControlRequest>>>,
     ctx_slot: Arc<Mutex<Option<egui::Context>>>,
     /// The window title last sent: a viewport command asks for another frame, so it's only sent
     /// when the title changes (sending it every frame kept an idle window redrawing).
@@ -87,9 +75,9 @@ struct App {
 }
 
 impl eframe::App for App {
-    /// Native eframe logic callback: store the first context, drain control requests, run
-    /// guarded background work, poll macOS open events, handle close requests and title
-    /// changes, and schedule recovery repaints on the app clock.
+    /// Native eframe logic callback: store the first context, run guarded background work, poll
+    /// macOS open events, handle close requests and title changes, and schedule recovery repaints
+    /// on the app clock.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         {
             let mut slot = self.ctx_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -98,9 +86,8 @@ impl eframe::App for App {
             }
         }
         let title = with_app(|fig| {
-            control_server::drain_queue(&self.queue, &mut fig.control_queue);
-            // Phase-safe background work: control queues and autosave/recovery deadlines.
-            // It runs on logic-only callbacks too, so it never reads UI input.
+            // Phase-safe background work: autosave and recovery deadlines. It runs on logic-only
+            // callbacks too, so it never reads UI input.
             figcraft_ui_egui::windows::guard(fig, ctx, |fig| fig.background_tick(ctx));
             #[cfg(target_os = "macos")]
             apple_events::poll(&self.apple_events, fig, ctx);
@@ -128,18 +115,12 @@ impl eframe::App for App {
         with_app(|fig| fig.close_path(ctx));
     }
 
-    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw_input: &mut egui::RawInput) {
         // winit gives an undecorated window its caption back when it changes the window's flags
         // (maximize, restore, ...): take it off again before the frame is laid out (#1343).
         self.window_frame.run();
-        // Pointer and key events sent over the control channel (`ui.input`), for the window
-        // about to draw.
-        if let Some(events) = with_app(|fig| {
-            fig.before_input(ctx);
-            figcraft_ui_egui::windows::take_input(fig, raw_input.viewport_id)
-        }) {
-            raw_input.events.extend(events);
-        }
+        // The framework's per-frame input (theme mode, interface scale and direction).
+        with_app(|fig| fig.before_input(ctx));
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -292,25 +273,9 @@ fn main() -> eframe::Result {
     }
     let args = args::parse(&args);
     if let Some(flag) = args.unknown.first() {
-        eprintln!(
-            "DESIGN-S: unknown option {flag}\nUsage: figcraft [--control PORT] [--automation-read-root DIR]... [--automation-write-root DIR]... [FILE | design-s://join?...]..."
-        );
+        eprintln!("DESIGN-S: unknown option {flag}\nUsage: figcraft [FILE | design-s://join?...]...");
         std::process::exit(2);
     }
-    let roots = match (
-        args.read_roots.is_empty() && args.write_roots.is_empty(),
-        figcraft_engine::file_access::Roots::new(&args.read_roots, &args.write_roots),
-    ) {
-        (true, _) => None,
-        (false, Ok(r)) => Some(Arc::new(r)),
-        (false, Err(e)) => {
-            eprintln!("DESIGN-S: {e}");
-            std::process::exit(2);
-        }
-    };
-    // The control channel is the stable app's (agents, automation): a Nightly never opens one,
-    // and never inherits the environment variable that would.
-    let port = if nightly { None } else { args.control.or_else(|| std::env::var("FIGCRAFT_CONTROL_PORT").ok().and_then(|p| p.parse().ok())) };
     // System fonts: index them in the background, then wake the UI (an idle window draws no frames)
     // to lay text out again with them.
     let ctx_slot: Arc<Mutex<Option<egui::Context>>> = Arc::new(Mutex::new(None));
@@ -355,8 +320,6 @@ fn main() -> eframe::Result {
         r.adopt(recovered.waiting);
     }
     *recovery::lock(&recovery) = copies;
-    // Plugins installed from a folder live with the user's settings.
-    session.plugins.install_dir = services::config_dir().map(|d| d.join("Plugins"));
     let first_run = svc.prefs.is_none();
     if reopens_files(first_run, session.prefs.start_on_home) {
         let before: Vec<u64> = session.docs.iter().map(|d| d.uid).collect();
@@ -371,14 +334,10 @@ fn main() -> eframe::Result {
         }
         opened.extend(session.docs.iter().map(|d| d.uid).filter(|u| !before.contains(u)));
     }
-    if session.docs.is_empty() && opens_new_file(first_run, port.is_some()) {
-        let _ = session.execute("file.new", &json!({}));
-    }
     // The interface language from the first frame on, and for the message when the window can't
     // open (no frame then).
     figcraft_ui_egui::i18n::set(&session.prefs.language, figcraft_ui_egui::Services::system_language(&svc).as_deref());
     let mut fig = FigApp::new(session, Box::new(svc));
-    fig.automation_roots = roots;
     fig.ui.home = false;
     // Files named on the command line or reopened are the user's too: their missing fonts are
     // listed.
@@ -386,10 +345,6 @@ fn main() -> eframe::Result {
     fig.note_recovered(recovered.copies);
     if let Some(message) = failed_open {
         fig.show_error(message);
-    }
-    let queue: Arc<Mutex<Vec<ControlRequest>>> = Arc::new(Mutex::new(Vec::new()));
-    if let Some(p) = port {
-        control_server::start(p, graphics::port_wait(), queue.clone(), ctx_slot.clone(), fig.session.events.clone());
     }
     let icon = services::window_icon();
     // The app id is the Wayland app_id and the X11 window class on Linux: the desktop entry's name
@@ -472,7 +427,6 @@ fn main() -> eframe::Result {
                 log::warn!("app menu: kept winit's Quit, which ends the app without asking: {e}");
             }
             Ok(Box::new(App {
-                queue,
                 ctx_slot,
                 title: String::new(),
                 recovery,
@@ -496,20 +450,13 @@ fn main() -> eframe::Result {
     nightly_session::finish_once(&nightly_record, nightly_notice.load(std::sync::atomic::Ordering::Relaxed));
     // Start again on other graphics, or say why instead of quitting silently: release builds on
     // Windows have no console. A handoff start does not reach the window here.
-    graphics.finish(result, frames, port.is_some())
+    graphics.finish(result, frames, false)
 }
 
 /// Whether the files open when the app last quit open again: not on a first run (no settings kept
 /// yet), nor when the preference asks for the Home screen.
 fn reopens_files(first_run: bool, start_on_home: bool) -> bool {
     !first_run && !start_on_home
-}
-
-/// With nothing open, whether the window starts in a new file rather than on the home screen: only
-/// with a control port open (`--control`), whose callers expect a document to act on. A first run
-/// shows the home screen's tips and templates whatever the port.
-fn opens_new_file(first_run: bool, control: bool) -> bool {
-    !first_run && control
 }
 
 /// The title bar FigCraft starts with, decided by the shared craft-window crate so every Craft app
@@ -605,20 +552,13 @@ mod title_bar_tests {
 
 #[cfg(test)]
 mod start_tests {
-    use super::{opens_new_file, reopens_files};
+    use super::reopens_files;
 
     #[test]
     fn the_last_files_reopen_unless_the_home_preference_asks_or_on_a_first_run() {
         assert!(reopens_files(false, false), "by default");
         assert!(!reopens_files(false, true), "Home when the preference asks");
         assert!(!reopens_files(true, false), "a first run has nothing to reopen");
-    }
-
-    #[test]
-    fn with_nothing_open_only_control_callers_start_in_a_new_file() {
-        assert!(!opens_new_file(false, false), "the home screen, not an empty file");
-        assert!(opens_new_file(false, true), "--control starts with a document");
-        assert!(!opens_new_file(true, true), "a first run shows the home screen");
     }
 }
 

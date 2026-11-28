@@ -144,26 +144,6 @@ fn preview_pane_opens_follows_edits_and_the_selection() {
     assert!(u.app.ui.preview.is_none());
 }
 
-/// A controller button pressed while the pane has no frame to show is dropped, and does not play
-/// once the frame comes back.
-#[test]
-fn controller_buttons_pressed_with_no_frame_shown_are_dropped() {
-    let (mut u, a, b, _) = setup();
-    let to_b = json!({"type": "navigate", "dest": b});
-    u.run("proto.interaction.add", json!({"id": a, "trigger": {"type": "keyPress", "key": "Gamepad A"}, "action": to_b}));
-    u.run("proto.preview", json!({"start": a}));
-    u.run("edit.delete", json!({"ids": [a]}));
-    let ctx = u.ctx.clone();
-    crate::control::handle(&mut u.app, &ctx, "ui.input", &json!({"events": [{"gamepad": "A"}]})).unwrap();
-    u.frames(2, Vec::new);
-    u.run("edit.undo", json!({}));
-    u.frames(2, Vec::new);
-    assert_eq!(u.preview()["current"], json!(a), "the button pressed with no frame shown did not play");
-    crate::control::handle(&mut u.app, &ctx, "ui.input", &json!({"events": [{"gamepad": "A"}]})).unwrap();
-    u.frames(2, Vec::new);
-    assert_eq!(u.preview()["current"], json!(b), "a button pressed with the frame shown plays");
-}
-
 /// Asserts the preview's device viewport and scroll range, wheel and drag scrolling, the
 /// end clamp with spring-back, and that navigation resets scroll to the top.
 #[test]
@@ -250,15 +230,7 @@ fn full_window_presenter_shares_the_player() {
     let (mut u, a, ..) = setup();
     u.run("proto.present", json!({"start": a}));
     assert_eq!(u.app.inspect()["presenter"]["current"], json!(a));
-    crate::control::handle(&mut u.app, &u.ctx, "ui.set", &json!({"presentScroll": [0, 5000]})).unwrap();
-    assert_eq!(u.app.inspect()["presenter"]["scroll"], json!([0.0, 1148.0]));
     u.frame(vec![]);
     u.key(pos2(700.0, 450.0), Key::Escape);
     assert!(u.app.ui.present.is_none());
-    // The control channel opens and closes the pane too.
-    crate::control::handle(&mut u.app, &u.ctx, "ui.set", &json!({"preview": a.0})).unwrap();
-    assert_eq!(u.preview()["current"], json!(a));
-    crate::control::handle(&mut u.app, &u.ctx, "ui.set", &json!({"preview": false})).unwrap();
-    assert!(u.app.ui.preview.is_none());
-    assert!(crate::control::handle(&mut u.app, &u.ctx, "ui.set", &json!({"presentScroll": [0, 1]})).is_err(), "nothing presented");
 }

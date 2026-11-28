@@ -802,10 +802,7 @@ fn text_keys(app: &mut FigApp, ctx: &Context, events: &[Event], ime_input: Optio
             Event::Cut => copy_or_cut(app, ctx, true),
             // On the desktop the chord comes without a paste event: paste the clipboard's characters.
             Event::Key { key: Key::V, pressed: true, modifiers: m, .. } if match_style_chord(*m) => {
-                if !paste_in_batch
-                    && !app.control_synthetic
-                    && let Some(t) = app.services.clipboard_get_text()
-                {
+                if !paste_in_batch && let Some(t) = app.services.clipboard_get_text() {
                     insert_text(app, ctx, &t);
                 }
                 skip_text = true;
@@ -900,15 +897,11 @@ fn ime_event(app: &mut FigApp, ctx: &Context, ev: &egui::ImeEvent) {
     }
 }
 
-/// Copy or cut the edit's selection. Input injected through the control channel must never read
-/// or replace the user's system clipboard; it may still edit the document: a synthetic Cut
-/// deletes the selection exactly like a user's Cut; only the OS clipboard write is fenced.
+/// Copy or cut the edit's selection.
 fn copy_or_cut(app: &mut FigApp, ctx: &Context, cut: bool) {
     let before = ime_stamp(app);
     let selected = figcraft_engine::textedit::selected_text(&app.session).filter(|t| !t.is_empty());
-    if !app.control_synthetic
-        && let Some(text) = &selected
-    {
+    if let Some(text) = &selected {
         app.clipboard_set_text(text);
         app.ui.text_copy = figcraft_engine::textedit::selected_rich_text(&app.session);
     }

@@ -111,8 +111,6 @@ fn registry() -> &'static Registry {
         list.extend(crate::dev_measurements::specs());
         list.extend(crate::distance::specs());
         list.extend(crate::design::specs());
-        list.extend(crate::plugins::specs());
-        list.extend(crate::widgets::specs());
         list.extend(crate::templates::specs());
         list.extend(crate::datafill::specs());
         list.extend(crate::textfit::specs());

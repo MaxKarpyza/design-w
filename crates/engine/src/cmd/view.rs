@@ -394,7 +394,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 ok()
             }
         ),
-        spec!("window.focus", "Bring window to front", "{id}  a window id (control channel `window.list`)", false, |s, p| {
+        spec!("window.focus", "Bring window to front", "{id}  a window id (0 is the main window)", false, |s, p| {
             let id = req_index("window.focus", p, "id")?;
             s.request_ui("window.focus", json!({"id": id}));
             ok()

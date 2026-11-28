@@ -149,7 +149,7 @@ fn an_output_that_would_replace_an_input_is_refused_without_in_place() {
 
 fn binary() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_figcraft-cli"));
-    command.env_remove("FIGCRAFT_NO_SYSTEM_FONTS").env_remove("FIGCRAFT_SERVER_KEY");
+    command.env_remove("FIGCRAFT_NO_SYSTEM_FONTS");
     command
 }
 

@@ -24,7 +24,6 @@
 //! the compiler and the validation.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
 use eframe::wgpu::{self, Backends, Dx12Compiler, InstanceFlags, Limits, PowerPreference};
@@ -83,12 +82,6 @@ pub fn current(value: Option<&str>, count: usize) -> usize {
 pub fn next(attempt: usize, count: usize, graphics_failed: bool, frames: u64) -> Option<usize> {
     let next = attempt + 1;
     (graphics_failed && frames < STARTUP_FRAMES && next < count).then_some(next)
-}
-
-/// How long this start waits for its control port: one started again ([`ATTEMPT_ENV`]) starts
-/// beside the app that is ending, which still holds it for a moment.
-pub fn port_wait() -> Duration {
-    if std::env::var_os(ATTEMPT_ENV).is_some() { Duration::from_secs(5) } else { Duration::ZERO }
 }
 
 /// The graphics APIs `attempts` tried among those this build has (`built`), by name.

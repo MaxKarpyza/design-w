@@ -32,7 +32,6 @@ pub(crate) use tree::{forget_tree, item, separator, submenu};
 
 /// Commands the UI layer implements itself (dialogs and platform actions).
 pub const UI_COMMANDS: &[&str] = &[
-    "plugin.import",
     "file.open",
     "file.import",
     "file.placeImage",
@@ -97,7 +96,6 @@ pub fn invoke(app: &mut FigApp, id: &str) {
         "board.nextSticky" | "board.mindMapAdd" | "board.mindMap" | "board.codeBlock" => {
             app.run(id, json!({"edit": true}));
         }
-        "plugin.import" => crate::plugins_ui::import_dialog(app),
         "file.import" => app.import_dialog(false),
         "file.placeImage" => app.import_dialog(true),
         "file.save" => app.save(),
@@ -148,8 +146,7 @@ pub fn invoke(app: &mut FigApp, id: &str) {
             app.toast(tr("Copied as text"));
         }
         "edit.copyLink" => {
-            // Only a selected layer has a link, and the copy goes through the control-channel fence
-            // (`clipboard_set_text`): a synthetic gesture never replaces the user's clipboard.
+            // Only a selected layer has a link, and the copy goes through `clipboard_set_text`.
             if let Some(id) = app.session.selection().first() {
                 app.clipboard_set_text(&format!("design-s://node/{}", id.0));
                 app.toast(tr("Link copied"));
@@ -210,10 +207,8 @@ pub fn invoke(app: &mut FigApp, id: &str) {
             let refused = partial && ran.is_none();
             let mirror = if partial { ran.and_then(|_| figcraft_engine::cmd::edit::clipboard_svg(&app.session)) } else { mirror };
             // Mirror to the system clipboard (text or SVG, else a marker) and remember it, so a
-            // later paste knows whether the clipboard still holds our layers. Control-channel
-            // gestures keep the engine's copy but never replace the user's clipboard; `run` then
-            // invalidates the old mirror because it no longer describes the engine clipboard.
-            if !app.control_synthetic && !refused {
+            // later paste knows whether the clipboard still holds our layers.
+            if !refused {
                 let text = mirror.unwrap_or_else(|| format!("design-s://clipboard/{}", ids.len()));
                 app.clipboard_set_text(&text);
                 app.ui.last_copy = Some(text);
@@ -258,10 +253,6 @@ pub fn available(id: &str) -> bool {
 /// Draw one level of the main menu: `prefix` is the menu path ("File", "Edit/Copy as").
 fn menu_level(app: &mut FigApp, ui: &mut Ui, prefix: &str) -> bool {
     let t = Tokens::get(ui.ctx());
-    // The installed plugins head the Plugins menu.
-    if prefix == "Plugins" && crate::plugins_ui::menu(app, ui, &t) {
-        return true;
-    }
     let mut clicked = None;
     let mut subs: Vec<String> = Vec::new();
     let mut last_sep = true;
@@ -336,7 +327,7 @@ fn recent_menu(app: &mut FigApp, ui: &mut Ui, prefix: &str, key: &str, label: &s
     true
 }
 
-/// Open the main menu at top-level menu `top` (control channel).
+/// Open the main menu at top-level menu `top`.
 pub fn open_main_menu(ctx: &egui::Context, top: &str) {
     set_open(ctx, main_menu_id(), "", Some(top));
 }
@@ -364,15 +355,14 @@ const TOP_MENUS: &[&str] = &[
     tr_noop("Text"),
     tr_noop("Arrange"),
     tr_noop("Vector"),
-    tr_noop("Plugins"),
     tr_noop("Preferences"),
     tr_noop("Libraries"),
     tr_noop("Help"),
 ];
 
-/// Draw the main and context menu trees: forget closed/stale submenu state, apply
-/// control-channel Select-layer open/close, close on outside click or Escape, then draw the
-/// colour picker and palette popups.
+/// Draw the main and context menu trees: forget closed/stale submenu state, apply the
+/// Select-layer open/close request, close on outside click or Escape, then draw the colour picker
+/// and palette popups.
 pub fn popups(app: &mut FigApp, ctx: &egui::Context) {
     let t = Tokens::get(ctx);
     // A closed menu forgets its open submenus (and a context menu opened somewhere else starts
@@ -386,7 +376,7 @@ pub fn popups(app: &mut FigApp, ctx: &egui::Context) {
         ctx.data_mut(|d| d.insert_temp(ctx_seen, ctx_at));
         forget_tree(ctx, ctx_menu_id());
     }
-    // Select layer opened or closed from the control channel.
+    // Select layer opened or closed by a command.
     if let Some(open) = ctx.data_mut(|d| d.remove_temp::<bool>(select_layer_ask_id())) {
         set_open(ctx, ctx_menu_id(), "", open.then_some(SELECT_LAYER));
     }

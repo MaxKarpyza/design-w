@@ -265,7 +265,7 @@ fn poll_pads(app: &mut FigApp, p: &mut Presenter, ctx: &egui::Context) {
     crate::repaint_in(ctx, PAD_POLL_SECS);
 }
 
-/// After a player's frame: the links it opens and the widget clicks it took. Every link waits in
+/// After a player's frame: the links it opens. Every link waits in
 /// [`link_notice`] — to a website or to the mail app (#1096). Skipping the notice opens at once
 /// only a link the viewer's own click, press, drag or key fired, one per frame, and never while a
 /// notice shows: a delay or the pointer passing over a layer never opens anything unasked. A
@@ -283,9 +283,6 @@ fn finish(app: &mut FigApp, p: &mut Presenter) {
             // behind the notice, which takes no input while it shows.
             p.press = None;
         }
-    }
-    if let Some(e) = p.click_widgets(&app.session) {
-        app.toast(e);
     }
 }
 

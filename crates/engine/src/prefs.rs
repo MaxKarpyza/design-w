@@ -1,4 +1,4 @@
-use super::{Arc, BTreeMap, Deserialize, Document, NodeId, Serialize, Value, cmd, plugins};
+use super::{Arc, BTreeMap, Deserialize, Document, NodeId, Serialize, Value, cmd};
 
 /// The smallest and largest interface size, relative to the system's display scale (1.0 is the
 /// system's own size).
@@ -66,16 +66,6 @@ pub struct Prefs {
     /// The desktop app starts on the Home screen instead of reopening the files open when it last
     /// quit.
     pub start_on_home: bool,
-    /// Installed plugins (Plugins menu), in menu order.
-    #[serde(serialize_with = "plugins::persisted")]
-    pub plugins: Vec<plugins::InstalledPlugin>,
-    /// Plugins' own settings (`setting_set`), by plugin id, then key: JSON values, capped per
-    /// plugin.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub plugin_settings: BTreeMap<String, BTreeMap<String, Value>>,
-    /// The plugin directory browsed last (`ws://host:port/`, never with a key).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub plugin_directory: Option<String>,
     /// Recently opened or saved files, newest first (File ▸ Open recent; at most
     /// [`cmd::file::MAX_RECENT`]).
     pub recent_files: Vec<String>,
@@ -118,8 +108,7 @@ pub struct Prefs {
     #[serde(deserialize_with = "crate::board_grid::read")]
     pub board_grid: crate::board_grid::BoardGrid,
     /// Recently run actions (the Actions palette's Recents), newest first, at most
-    /// [`MAX_RECENT_ACTIONS`]. Entries are `command:<id>`, `plugin:<plugin>/<command>` or
-    /// `widget:<plugin>`.
+    /// [`MAX_RECENT_ACTIONS`]. Entries are `command:<id>`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub recent_actions: Vec<String>,
 }
@@ -148,9 +137,6 @@ impl Default for Prefs {
             ui_scale: 1.0,
             auto_save: false,
             start_on_home: false,
-            plugins: Vec::new(),
-            plugin_settings: BTreeMap::new(),
-            plugin_directory: None,
             recent_files: Vec::new(),
             open_files: Vec::new(),
             front_file: None,

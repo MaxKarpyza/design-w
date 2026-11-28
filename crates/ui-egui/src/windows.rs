@@ -12,7 +12,7 @@ use std::cell::RefCell;
 
 use craft_ui::shell::embed::CloseDecision;
 use egui::{Context, Key, KeyboardShortcut, Modifiers, Pos2, Vec2, ViewportBuilder, ViewportCommand, ViewportId};
-use figcraft_engine::{DocState, Session};
+use figcraft_engine::DocState;
 use serde_json::{Value, json};
 
 use crate::canvas::CanvasState;
@@ -40,9 +40,6 @@ struct Pane {
     canvas: CanvasState,
     worker: Option<Worker>,
     field_focus: bool,
-    control_input: Vec<egui::Event>,
-    /// The document the queued synthetic batch was injected for (dropped if it changed).
-    control_input_doc: Option<u64>,
 }
 
 /// The app's other windows.
@@ -51,18 +48,13 @@ pub struct Windows {
     pub list: Vec<Window>,
     /// The window drawing now (0: the main window).
     pub current: u64,
-    /// The window last in front: control requests without a `window` go to it.
+    /// The window last in front.
     pub focused: u64,
     /// The main window's file while another window draws.
     main_active: Option<u64>,
     /// Windows to close (their files close with them), at the main window's next frame.
     closing: Vec<u64>,
     last_id: u64,
-    /// The file each window last presented and the monotonic generation it defines. A switch to
-    /// another file (and back) is a new generation, so a screenshot admitted under the old file
-    /// can never accept pixels from the new one.
-    presented: std::collections::HashMap<u64, (u64, u64)>,
-    presentation_generation: u64,
 }
 
 impl Windows {
@@ -73,34 +65,6 @@ impl Windows {
 
     pub fn exists(&self, id: u64) -> bool {
         id == 0 || self.list.iter().any(|w| w.id == id)
-    }
-
-    /// The document window `id` shows now (`None`: no file): the window drawing now has the
-    /// session's active file, the main window between frames its own, every other window its own.
-    pub(crate) fn active_doc(&self, session: &Session, id: u64) -> Option<u64> {
-        if id == self.current {
-            session.docs.get(session.active).map(|d| d.uid)
-        } else if id == 0 {
-            self.main_active
-        } else {
-            self.list.iter().find(|w| w.id == id).and_then(|w| w.active)
-        }
-    }
-
-    /// The file window `id` shows now and a monotonic generation for that presentation.
-    ///
-    /// The generation changes whenever the observed file changes, including a switch back to the
-    /// file shown before (A→B→A): the final UID alone is not enough to identify a capture.
-    pub(crate) fn presentation(&mut self, session: &Session, id: u64) -> (u64, u64) {
-        let document = self.active_doc(session, id).unwrap_or(0);
-        if let Some(&(observed, generation)) = self.presented.get(&id)
-            && observed == document
-        {
-            return (document, generation);
-        }
-        self.presentation_generation = self.presentation_generation.wrapping_add(1);
-        self.presented.insert(id, (document, self.presentation_generation));
-        (document, self.presentation_generation)
     }
 }
 
@@ -128,9 +92,7 @@ pub fn with_app<R>(f: impl FnOnce(&mut FigApp) -> R) -> Option<R> {
 /// files, not a lost document. (In the browser a panic can't be caught: the page's panic hook
 /// keeps the copies instead, `apps/figcraft-web/src/recovery.rs`.)
 pub fn guard(app: &mut FigApp, ctx: &Context, f: impl FnOnce(&mut FigApp)) {
-    // Started with automation roots, everything the window and the control channel do is confined.
-    let roots = app.automation_roots.clone();
-    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| figcraft_engine::file_access::confined(roots.as_ref(), || f(&mut *app))));
+    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut *app)));
     if let Err(e) = res {
         let msg = e.downcast_ref::<&str>().map(ToString::to_string).or_else(|| e.downcast_ref::<String>().cloned()).unwrap_or_else(|| "panic".into());
         log::error!("UI panic: {msg}");
@@ -138,56 +100,6 @@ pub fn guard(app: &mut FigApp, ctx: &Context, f: impl FnOnce(&mut FigApp)) {
         ctx.request_repaint();
         app.services.emergency_save(&app.session);
     }
-}
-
-/// Control-channel input events (`ui.input`) for the window `viewport` draws next. A batch queued
-/// for another document is dropped rather than replayed into the new one.
-pub fn take_input(app: &mut FigApp, viewport_id: ViewportId) -> Vec<egui::Event> {
-    let (events, tagged, current) = match app.windows.list.iter_mut().find(|w| viewport(w.id) == viewport_id) {
-        Some(w) => {
-            let events = std::mem::take(&mut w.pane.control_input);
-            (events, w.pane.control_input_doc.take(), w.active)
-        }
-        None if viewport_id == ViewportId::ROOT => {
-            let events = std::mem::take(&mut app.control_input);
-            let tagged = app.control_input_doc.take();
-            let current = app.session.docs.get(app.session.active).map(|d| d.uid);
-            (events, tagged, current)
-        }
-        None => return Vec::new(),
-    };
-    // A frame with no batch of its own says nothing about the document: never treat "nothing
-    // queued" as a dropped batch (that used to error another window's acknowledgement).
-    if !events.is_empty() && tagged != current {
-        // The file changed before the batch reached a frame: say so once instead of replaying it
-        // into the new document. Only this window's own acknowledgements belong to the batch.
-        fail_input_acks(app, viewport_id);
-        return Vec::new();
-    }
-    if !events.is_empty() {
-        // The frame that applies these must not read or replace the user's system clipboard.
-        app.control_synthetic = true;
-        let acks = app.take_input_acks(viewport_id);
-        app.applied_acks.extend(acks);
-        app.applied_input = Some(events.clone());
-        app.applied_frame = Some(viewport_id);
-    }
-    events
-}
-
-/// Error, once, the `ui.input` acknowledgements waiting for `viewport`'s batch: its file changed
-/// before a frame could apply it. Other windows' acknowledgements are left alone.
-pub(crate) fn fail_input_acks(app: &mut FigApp, viewport: ViewportId) {
-    let mut kept = Vec::new();
-    for ack in app.input_acks.drain(..) {
-        if ack.viewport == viewport {
-            let _ =
-                ack.tx.send(crate::ControlReply { id: ack.reply.id, result: Err("the document changed before the input could be applied".into()) });
-        } else {
-            kept.push(ack);
-        }
-    }
-    app.input_acks = kept;
 }
 
 fn title_of(ds: Option<&DocState>) -> String {
@@ -247,8 +159,6 @@ fn exchange(app: &mut FigApp, p: &mut Pane) {
     std::mem::swap(&mut app.canvas, &mut p.canvas);
     std::mem::swap(&mut app.worker, &mut p.worker);
     std::mem::swap(&mut app.field_focus, &mut p.field_focus);
-    std::mem::swap(&mut app.control_input, &mut p.control_input);
-    std::mem::swap(&mut app.control_input_doc, &mut p.control_input_doc);
 }
 
 /// Open a window (`window.new`) with open file `index` moved into it, the file at `path`, or a new
@@ -316,7 +226,7 @@ pub fn open(app: &mut FigApp, ctx: &Context, index: Option<usize>, path: Option<
     Ok(id)
 }
 
-/// Bring window `id` to the front; control requests go to it from now on.
+/// Bring window `id` to the front.
 pub fn focus(app: &mut FigApp, ctx: &Context, id: u64) -> Result<Value, String> {
     if !app.windows.exists(id) {
         return Err(format!("no window {id}"));
@@ -710,8 +620,6 @@ pub(crate) fn begin(app: &mut FigApp, ctx: &Context) {
         app.windows.focused = 0;
     }
     show_own(app, None);
-    // What the main window actually presents this frame: a capture identity for the control channel.
-    app.observe_presentation();
 }
 
 /// After a window drew: when a command showed another window's file (Ctrl+Tab, opening a file
@@ -783,7 +691,6 @@ fn enter(app: &mut FigApp, id: u64) -> Option<Entered> {
     app.windows.current = id;
     app.windows.main_active = main_active;
     show_own(app, want);
-    app.observe_presentation();
     Some(Entered { id, pane, newest })
 }
 
@@ -809,20 +716,12 @@ fn leave(app: &mut FigApp, mut e: Entered, outer: Option<egui::Rect>, inner: Opt
     app.windows.current = 0;
     let main_active = app.windows.main_active.take();
     show_own(app, main_active);
-    app.observe_presentation();
-}
-
-impl Windows {
-    /// Windows whose pane holds synthetic input not yet taken by a frame (hidden windows still
-    /// need a forced paint for it).
-    pub(crate) fn pending_input_viewports(&self) -> Vec<ViewportId> {
-        self.list.iter().filter(|w| !w.pane.control_input.is_empty()).map(|w| viewport(w.id)).collect()
-    }
 }
 
 /// Run `f` as window `id` (0: the main window) outside its frame, with its state swapped in as
 /// while it draws; `None` when there is no such window. For a window that draws nothing now
 /// (minimized, or occluded: behind other windows or on another Space).
+#[cfg(test)]
 pub(crate) fn as_window<R>(app: &mut FigApp, id: u64, f: impl FnOnce(&mut FigApp) -> R) -> Option<R> {
     if id == 0 {
         // Between frames the app holds the main window's state.
@@ -845,8 +744,8 @@ fn draw(app: &mut FigApp, id: u64, ui: &mut egui::Ui) {
         app.windows.focused = id;
     }
     on_close_request(app, &ctx);
-    // The root window's `App::logic` owns app-global background work (control queues, autosave,
-    // live, background completions); a child must not repeat that once per visible window. But the
+    // The root window's `App::logic` owns app-global background work (autosave, background
+    // completions); a child must not repeat that once per visible window. But the
     // UI setup a frame needs (theme and `ui.dark`, language, fonts, zoom plan, render worker) is
     // per viewport: `App::ui` only runs for the root, so the child does it here.
     // Within the swap, so a panic leaves every window its own state.
@@ -855,7 +754,6 @@ fn draw(app: &mut FigApp, id: u64, ui: &mut egui::Ui) {
         app.frame(ui)
     });
     quit_key(&ctx);
-    app.end_input_frame(&ctx);
     adopt(app, &e);
     settle(app, &ctx, files_before);
     if app.session.prefs != prefs {

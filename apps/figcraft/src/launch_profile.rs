@@ -45,8 +45,7 @@ pub fn install(profile: Profile) -> Result<(), String> {
 /// Recognize only the agreed literal selector/root pair before `--`. Everything after it is
 /// a file, even when it looks like a profile flag. No filesystem or startup hook runs here.
 ///
-/// Every other flag is refused for a nightly launch, which is how Nightly stays away from the
-/// control channel and the automation roots the stable app can be started with.
+/// Every other flag is refused for a nightly launch.
 pub fn parse(args: Vec<OsString>) -> Result<Launch, String> {
     let mut selector = None;
     let mut root = None;
@@ -135,7 +134,7 @@ mod tests {
 
     #[test]
     fn stable_arguments_and_directory_policy_are_unchanged() {
-        for argv in [args(&[]), args(&["--control", "8765", "a.figcraft"]), args(&["--", "--launch-profile", "file.figcraft"])] {
+        for argv in [args(&[]), args(&["--verbose", "a.figcraft"]), args(&["--", "--launch-profile", "file.figcraft"])] {
             let launch = prepare(parse(argv.clone()).unwrap(), |_| panic!("stable must never validate a nightly root")).unwrap();
             assert_eq!(launch, Launch { profile: Profile::Stable, args: argv });
         }
@@ -160,8 +159,8 @@ mod tests {
             args(&["--launch-profile", VERSION, "--profile-root", absolute(), "--profile-root", absolute(), "--"]),
             args(&["--launch-profile", VERSION, "--profile-root", "relative", "--"]),
             args(&["--launch-profile", VERSION, "--profile-root", "", "--"]),
-            args(&["--launch-profile", VERSION, "--profile-root", absolute(), "--control", "8765", "--"]),
-            args(&["--launch-profile", VERSION, "--profile-root", absolute(), "--automation-write-root", "/tmp", "--"]),
+            args(&["--launch-profile", VERSION, "--profile-root", absolute(), "--verbose", "--"]),
+            args(&["--launch-profile", VERSION, "--profile-root", absolute(), "--write-root", "/tmp", "--"]),
             args(&["--launch-profile", VERSION, "--profile-root", absolute()]),
         ] {
             assert!(parse(argv).is_err());
@@ -183,7 +182,7 @@ mod tests {
             args(&["--version"]),
             args(&["--launch-profile", VERSION, "--profile-root", absolute(), "--", "--version"]),
             args(&["--launch-profile", VERSION, "--profile-root", absolute(), "--version", "--"]),
-            args(&["--launch-profile", VERSION, "--profile-root", absolute(), "--control", "8765", "--version"]),
+            args(&["--launch-profile", VERSION, "--profile-root", absolute(), "--verbose", "--version"]),
             args(&["--launch-profile", VERSION, "--profile-root", absolute(), "--version", "--version"]),
             args(&["--version", "--launch-profile", VERSION, "--profile-root", absolute()]),
             args(&["--launch-profile", "future-v2", "--profile-root", absolute(), "--version"]),

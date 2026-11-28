@@ -27,7 +27,7 @@ when code and spec disagree, say so instead of guessing.
 5. **Desktop only.** No web build, no WASM target, no server. FreeBSD is not a target.
    Linux ships as `.deb`, `.rpm`, `.flatpak` and `.tar.gz` — **never AppImage** (R26).
 6. **The agent reaches the document only through registered commands.** Menus, shortcuts, the
-   Actions palette, CLI, control channel and the agent dispatch the same ids. No direct `Session`
+   Actions palette, CLI and the agent dispatch the same ids. No direct `Session`
    access from agent code (R19). This is what makes functional parity measurable.
 7. **Functional parity is a requirement, not a goal** (R6): every command in the catalog must be
    reachable by the agent and described to it. Nothing may be left `unknown`; a `no`/`partial` mark
@@ -96,11 +96,9 @@ nothing below L6 depends on egui/eframe/rfd/winit.
   menu catalog is `crates/engine/src/catalog.rs`.
 - Panels read engine state and act through `app.run(id, params)` / `app.set_props(ids, props)`.
   Colours, sizes and fonts come from `theme::Tokens`.
-- **Still present, scheduled for removal** (R18): `crates/collab`, `crates/collab-net`,
-  `crates/plugin`, `crates/mcp`, `plugins/`, `apps/figcraft-web`, `apps/figcraft-server`,
-  `engine/src/sharing` (keep `AgentPresence`). Do not build new features on them; delete, don't
-  extend. The 23 MCP tool implementations move into the agent crate (R19); the JSON-RPC server does
-  not.
+- **Removed in R18:** the collaboration crates, the plugin subsystem (and its local control
+  channel), `crates/mcp`, `plugins/`, the web and server apps, and `engine/src/sharing` (keep
+  `AgentPresence`). Do not reintroduce them.
 - Package identity is `s.design.bazarow` everywhere (R30). The MSI `UpgradeCode`
   `DFDDE99B-0934-4DA0-89B9-A10C64F4E75B` never changes: it is what keeps DESIGN-S from
   installing over FigCraft and vice versa.

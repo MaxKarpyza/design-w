@@ -171,7 +171,7 @@ fn private_subdirectory(root: &Path, name: impl AsRef<Path>, label: &str) -> Res
     Ok(child)
 }
 
-/// Every existing entry directly in the profile (Plugins, logs, settings and so on) must resolve
+/// Every existing entry directly in the profile (logs, settings and so on) must resolve
 /// inside it, so a link there cannot point Nightly's writes at another app's data.
 fn entries_stay_inside(root: &Path) -> Result<(), String> {
     let entries = match std::fs::read_dir(root) {
@@ -613,10 +613,10 @@ mod tests {
     #[test]
     fn any_profile_entry_alias_must_stay_inside_the_profile() {
         let fixture = Fixture::new();
-        let stable = fixture.home().join(".config/DESIGN-S/Plugins");
+        let stable = fixture.home().join(".config/DESIGN-S/logs");
         std::fs::create_dir_all(&stable).unwrap();
-        std::fs::write(stable.join("stable-plugin"), b"stable plugin bytes").unwrap();
-        for name in ["Plugins", "logs", "state.json"] {
+        std::fs::write(stable.join("stable-log"), b"stable log bytes").unwrap();
+        for name in ["logs", "settings", "state.json"] {
             let private = fixture.root.join(format!("nightly-{name}"));
             std::fs::create_dir(&private).unwrap();
             std::os::unix::fs::symlink(&stable, private.join(name)).unwrap();
@@ -635,11 +635,11 @@ mod tests {
             assert!(!probed.get());
         }
         let private = fixture.root.join("nightly-inside");
-        std::fs::create_dir_all(private.join("real-plugins")).unwrap();
+        std::fs::create_dir_all(private.join("real-logs")).unwrap();
         std::fs::write(private.join("state.json"), b"{}").unwrap();
-        std::os::unix::fs::symlink(private.join("real-plugins"), private.join("Plugins")).unwrap();
+        std::os::unix::fs::symlink(private.join("real-logs"), private.join("logs")).unwrap();
         assert!(fixture.check(Platform::Linux, &private).is_ok(), "regular files and links that stay inside are fine");
-        assert_eq!(std::fs::read(stable.join("stable-plugin")).unwrap(), b"stable plugin bytes");
+        assert_eq!(std::fs::read(stable.join("stable-log")).unwrap(), b"stable log bytes");
     }
 
     #[test]

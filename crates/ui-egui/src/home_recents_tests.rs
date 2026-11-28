@@ -484,24 +484,6 @@ fn texts_at(shapes: &[Shape], s: &str) -> Vec<Pos2> {
 }
 
 #[test]
-fn ui_set_switches_the_view_and_the_sort() {
-    let (mut u, _, _) = home("uiset");
-    let ctx = u.ctx.clone();
-    crate::control::handle(&mut u.app, &ctx, "ui.set", &json!({"homeRecentsView": "list", "homeRecentsSort": "name", "homeRecentsOrder": "desc"}))
-        .unwrap();
-    let r = recents(&u);
-    assert_eq!((r["view"].as_str(), r["sort"].as_str(), r["order"].as_str()), (Some("list"), Some("name"), Some("desc")));
-    // Unknown values change nothing.
-    crate::control::handle(&mut u.app, &ctx, "ui.set", &json!({"homeRecentsView": "tiles", "homeRecentsSort": "size", "homeRecentsOrder": "up"}))
-        .unwrap();
-    let r = recents(&u);
-    assert_eq!((r["view"].as_str(), r["sort"].as_str(), r["order"].as_str()), (Some("list"), Some("name"), Some("desc")));
-    crate::control::handle(&mut u.app, &ctx, "ui.set", &json!({"homeRecentsView": "grid", "homeRecentsSort": "modified"})).unwrap();
-    let r = recents(&u);
-    assert_eq!((r["view"].as_str(), r["sort"].as_str(), r["order"].as_str()), (Some("grid"), Some("modified"), Some("desc")));
-}
-
-#[test]
 fn a_missing_file_still_opens_as_before() {
     let (mut u, paths, _) = home("missing");
     let s = settle(&mut u);

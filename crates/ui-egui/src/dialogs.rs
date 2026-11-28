@@ -34,7 +34,6 @@ pub mod credits;
 pub mod import_report;
 pub mod missing_fonts;
 pub mod new_project;
-pub mod plugins_ui;
 pub mod sampled_color;
 pub mod variables_panel;
 
@@ -215,7 +214,7 @@ pub(crate) fn open(u: &crate::UiState) -> bool {
 
 /// Draw the app's dialogs and cards: pending opens/imports/missing fonts, About,
 /// Preferences, shortcuts, find/replace, batch rename, menu input, variables, dev compare,
-/// branch, export preview, colour profile, plugin and close confirmation.
+/// branch, export preview, colour profile and close confirmation.
 pub fn show(app: &mut FigApp, ctx: &Context) {
     // Dropped files waiting to open: their card, then (once it has shown) the files.
     crate::pending_open::pending_opens(app, ctx);
@@ -403,7 +402,6 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
         export_dialog(app, ctx);
     }
     color_profile_dialog(app, ctx);
-    crate::plugins_ui::show(app, ctx);
     crate::windows::confirm_close(app, ctx);
     crate::windows::confirm_close_tab(app, ctx);
 }

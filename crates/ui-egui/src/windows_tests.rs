@@ -1,13 +1,10 @@
 //! Several windows: a window holds its own tabs; closing it closes its files, asking first when
 //! one has unsaved changes, and the main window takes over another window instead of quitting.
 
-use std::sync::mpsc::{Receiver, channel};
-
 use egui::{RawInput, ViewportEvent, ViewportId, ViewportInfo};
 use figcraft_engine::Session;
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::control::{ControlReply, ControlRequest};
 use crate::{FigApp, NoServices};
 
 /// One main-window frame, as the desktop app runs it; `close` asks the window to close. Returns
@@ -24,23 +21,6 @@ fn frame(ctx: &egui::Context, app: &mut FigApp, close: bool) -> Vec<egui::Viewpo
     });
     out.textures_delta.clear();
     out.viewport_output.remove(&ViewportId::ROOT).map(|v| v.commands).unwrap_or_default()
-}
-
-/// A control request queued for the UI, and where its reply arrives.
-fn request(app: &mut FigApp, method: &str, params: Value) -> Receiver<ControlReply> {
-    let (reply, rx) = channel();
-    app.control_queue.push(ControlRequest { id: json!(1), method: method.into(), params, reply, state: Default::default() });
-    rx
-}
-
-/// The desktop app's logic as eframe runs it for the main window, with each window's visibility
-/// (`hidden`: minimised or covered). While the main window is hidden too this is all that runs.
-fn logic(ctx: &egui::Context, app: &mut FigApp, hidden: &[ViewportId]) {
-    let mut input = RawInput::default();
-    for id in std::iter::once(ViewportId::ROOT).chain(app.windows.list.iter().map(|w| crate::windows::viewport(w.id))) {
-        input.viewports.insert(id, ViewportInfo { minimized: Some(false), occluded: Some(hidden.contains(&id)), ..Default::default() });
-    }
-    let _ = ctx.run_logic(&input, |ctx| crate::control::background(app, ctx));
 }
 
 fn names(app: &FigApp) -> Vec<String> {
@@ -79,14 +59,14 @@ fn windows_hold_tabs_and_close_with_their_files() {
     ctx.set_embed_viewports(false);
     let mut app = FigApp::new(s, Box::new(NoServices));
     frame(&ctx, &mut app, false);
-    let w = crate::control::handle(&mut app, &ctx, "window.new", &json!({"index": 0})).unwrap()["window"].as_u64().unwrap();
+    let w = crate::windows::open(&mut app, &ctx, Some(0), None, None).unwrap();
     frame(&ctx, &mut app, false);
     let list = crate::windows::list(&app);
     assert_eq!(list[0]["files"], json!(["B", "C"]));
     assert_eq!(list[1]["files"], json!(["A"]));
     assert_eq!(list[1]["id"], json!(w));
     assert!(app.session.ds().unwrap().doc.name != "A", "the main window shows its own files");
-    assert!(crate::control::handle(&mut app, &ctx, "window.focus", &json!({"id": 99})).is_err());
+    assert!(crate::windows::focus(&mut app, &ctx, 99).is_err());
 
     // Unsaved changes: the window stays and asks.
     let b = app.session.docs.iter().position(|d| d.doc.name == "B").unwrap();
@@ -108,86 +88,6 @@ fn windows_hold_tabs_and_close_with_their_files() {
     assert_eq!(app.session.ds().unwrap().doc.name, "A");
 }
 
-/// Asserts a hidden other window answers edits and inspection in its own file while the main
-/// window keeps its file, and a capture parks with a deadline and times out once.
-#[test]
-fn another_hidden_window_answers_requests_that_need_no_frame_in_its_own_file() {
-    let mut s = Session::empty();
-    for n in ["A", "B"] {
-        s.execute("file.new", &json!({"name": n})).unwrap();
-    }
-    let ctx = crate::framework::headless_context();
-    ctx.set_embed_viewports(false);
-    let mut app = FigApp::new(s, Box::new(NoServices));
-    frame(&ctx, &mut app, false);
-    let w = crate::control::handle(&mut app, &ctx, "window.new", &json!({"index": 0})).unwrap()["window"].as_u64().unwrap();
-    frame(&ctx, &mut app, false);
-    let other = crate::windows::viewport(w);
-    let rect = |size: u32| json!({"window": w, "command": "shape.rectangle", "params": {"x": 0, "y": 0, "width": size, "height": size}});
-    let dirty = |app: &FigApp, name: &str| app.session.docs.iter().find(|d| d.doc.name == name).unwrap().is_dirty();
-
-    // The main window is on screen, the other one covered: the request to it is answered in its
-    // file (A), and the main window keeps showing its own (B).
-    let edit = request(&mut app, "engine.execute", rect(10));
-    logic(&ctx, &mut app, &[other]);
-    assert!(edit.try_recv().expect("answered without the other window's frame").result.is_ok());
-    assert!(dirty(&app, "A") && !dirty(&app, "B"), "in the other window's file");
-    assert_eq!(app.session.ds().unwrap().doc.name, "B");
-    assert_eq!(app.windows.current, 0);
-
-    // Both hidden: still answered, and inspection sees the other window's file.
-    let inspect = request(&mut app, "document.inspect", json!({"window": w, "depth": 0}));
-    logic(&ctx, &mut app, &[ViewportId::ROOT, other]);
-    assert_eq!(inspect.try_recv().expect("answered").result.unwrap()["name"], json!("A"));
-    assert_eq!(app.session.ds().unwrap().doc.name, "B");
-
-    // A capture that needs a frame is admitted and asks the hidden window to paint, rather than
-    // failing at once; only its deadline expires it (once).
-    // Model a request admitted long after startup, without waiting in real time.
-    app.clock.set_test_now(Some(120.0));
-    let shot = request(&mut app, "ui.screenshot", json!({"window": w, "path": "unused.png"}));
-    let unknown = request(&mut app, "window.list", json!({"window": 99}));
-    logic(&ctx, &mut app, &[ViewportId::ROOT, other]);
-    assert!(shot.try_recv().is_err(), "waits for a forced hidden paint");
-    assert_eq!(app.capture.shots.len(), 1, "one admitted capture");
-    assert!(unknown.try_recv().expect("answered").result.unwrap_err().contains("no window 99"));
-    assert!(app.control_queue.is_empty());
-    // The whole request lifetime is over: one timeout reply, and nothing retained.
-    app.clock.set_test_now(Some(app.clock.now() + crate::control::SHOT_TIMEOUT + 1.0));
-    logic(&ctx, &mut app, &[ViewportId::ROOT, other]);
-    assert!(shot.try_recv().expect("answered").result.unwrap_err().contains("didn't deliver a screenshot"));
-    assert!(app.capture.shots.is_empty(), "released after its deadline");
-    app.clock.set_test_now(None);
-}
-
-#[test]
-fn a_request_for_a_window_on_screen_wakes_it_while_the_main_window_is_hidden() {
-    let mut s = Session::empty();
-    for n in ["A", "B"] {
-        s.execute("file.new", &json!({"name": n})).unwrap();
-    }
-    let ctx = crate::framework::headless_context();
-    ctx.set_embed_viewports(false);
-    let mut app = FigApp::new(s, Box::new(NoServices));
-    frame(&ctx, &mut app, false);
-    let w = crate::control::handle(&mut app, &ctx, "window.new", &json!({"index": 0})).unwrap()["window"].as_u64().unwrap();
-    frame(&ctx, &mut app, false);
-    let other = crate::windows::viewport(w);
-    // Which windows are asked to draw from now on (an idle window draws no frames until asked).
-    let woken = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let log = woken.clone();
-    ctx.set_request_repaint_callback(move |info| log.lock().unwrap().push(info.viewport_id));
-
-    // Only the main window's logic runs while it is hidden: the request for the other window,
-    // which is on screen, waits for that window's frame, and that window is asked to draw it.
-    let ui = request(&mut app, "ui.inspect", json!({"window": w}));
-    logic(&ctx, &mut app, &[ViewportId::ROOT]);
-    assert!(ui.try_recv().is_err(), "answered in the other window's frame");
-    assert!(woken.lock().unwrap().contains(&other), "the other window is asked to draw: {:?}", woken.lock().unwrap());
-}
-
-/// Asserts every direct UI frame clears the logic-tick marker so background work runs each
-/// frame.
 #[test]
 fn every_direct_ui_frame_runs_background_work() {
     // Direct `App::ui` harnesses never call `App::logic`: the tick marker the UI pass consumes
@@ -198,56 +98,6 @@ fn every_direct_ui_frame_runs_background_work() {
         frame(&ctx, &mut app, false);
         assert!(!app.logic_ticked, "the next direct frame ticks for itself");
     }
-}
-
-/// Asserts synthetic input for a child window reaches the pane that draws it, leaving the
-/// main window's pane untouched.
-#[test]
-fn synthetic_input_for_a_child_window_reaches_the_pane_that_draws_it() {
-    let mut s = Session::empty();
-    for n in ["A", "B"] {
-        s.execute("file.new", &json!({"name": n})).unwrap();
-    }
-    let ctx = crate::framework::headless_context();
-    ctx.set_embed_viewports(false);
-    let mut app = FigApp::new(s, Box::new(NoServices));
-    frame(&ctx, &mut app, false);
-    let w = crate::control::handle(&mut app, &ctx, "window.new", &json!({"index": 0})).unwrap()["window"].as_u64().unwrap();
-    frame(&ctx, &mut app, false);
-    let other = crate::windows::viewport(w);
-    let events = vec![egui::Event::PointerMoved(egui::pos2(10.0, 10.0))];
-    // A request applied while the child draws must go to the live pane, not the swapped-out
-    // default `Pane` that `enter` took out (which `leave` would overwrite).
-    let pushed = crate::windows::as_window(&mut app, w, |app| app.push_control_input(events.clone()));
-    assert_eq!(pushed, Some(true));
-    assert!(app.control_input.is_empty(), "the main window's pane is untouched");
-    assert_eq!(crate::windows::take_input(&mut app, other), events, "the child's next frame takes its batch");
-}
-
-/// Asserts a child raw-input hook with no batch does not error or drain the root window's
-/// pending acknowledgement.
-#[test]
-fn a_frame_without_a_batch_does_not_error_another_windows_acknowledgement() {
-    let mut s = Session::empty();
-    for n in ["A", "B"] {
-        s.execute("file.new", &json!({"name": n})).unwrap();
-    }
-    let ctx = crate::framework::headless_context();
-    ctx.set_embed_viewports(false);
-    let mut app = FigApp::new(s, Box::new(NoServices));
-    frame(&ctx, &mut app, false);
-    let w = crate::control::handle(&mut app, &ctx, "window.new", &json!({"index": 0})).unwrap()["window"].as_u64().unwrap();
-    frame(&ctx, &mut app, false);
-    // The root's batch awaits the pass that presents it.
-    let (tx, rx) = channel();
-    app.input_acks.push(crate::PendingAck { viewport: ViewportId::ROOT, tx, reply: ControlReply { id: json!(5), result: Ok(json!({})) } });
-    // The child's raw-input hook runs first in the same frame and has no batch of its own: that
-    // is not a document change, so the root's acknowledgement must neither be errored nor drained.
-    let events = crate::windows::take_input(&mut app, crate::windows::viewport(w));
-    assert!(events.is_empty());
-    assert!(rx.try_recv().is_err(), "no bogus document-change reply");
-    assert_eq!(app.input_acks.len(), 1, "the root's ack still waits for its own batch");
-    assert_eq!(app.input_acks[0].reply.id, json!(5));
 }
 
 /// Asserts a child window runs `viewport_setup` and its pane keeps the dark theme after the
@@ -264,7 +114,7 @@ fn a_child_window_runs_the_ui_setup_the_main_window_does() {
     ctx.set_embed_viewports(false);
     let mut app = FigApp::new(s, Box::new(NoServices));
     frame(&ctx, &mut app, false);
-    let w = crate::control::handle(&mut app, &ctx, "window.new", &json!({"index": 0})).unwrap()["window"].as_u64().unwrap();
+    let w = crate::windows::open(&mut app, &ctx, Some(0), None, None).unwrap();
     frame(&ctx, &mut app, false);
     app.session.prefs.theme = "dark".into();
     let dark = crate::windows::as_window(&mut app, w, |app| {
@@ -294,7 +144,7 @@ fn an_emptied_window_forgets_its_ime_context() {
     ctx.set_embed_viewports(false);
     let mut app = FigApp::new(s, Box::new(NoServices));
     frame(&ctx, &mut app, false);
-    let w = crate::control::handle(&mut app, &ctx, "window.new", &json!({"index": 0})).unwrap()["window"].as_u64().unwrap();
+    let w = crate::windows::open(&mut app, &ctx, Some(0), None, None).unwrap();
     frame(&ctx, &mut app, false);
     let vp = crate::windows::viewport(w);
     let target = ImeTarget::new(Id::unique("figcraft.test.ime"), 3);
@@ -540,7 +390,7 @@ fn quitting_twice_before_the_window_draws_closes_it_once() {
     ctx.set_embed_viewports(false);
     let mut app = FigApp::new(s, Box::new(NoServices));
     frame(&ctx, &mut app, false);
-    crate::control::handle(&mut app, &ctx, "window.new", &json!({"index": 0})).unwrap();
+    crate::windows::open(&mut app, &ctx, Some(0), None, None).unwrap();
     frame(&ctx, &mut app, false);
     // A, in the other window, has unsaved changes; B, in the main window, has none.
     let a = app.session.docs.iter().position(|d| d.doc.name == "A").unwrap();
@@ -584,7 +434,7 @@ impl Desk {
         ctx.set_embed_viewports(false);
         let mut app = FigApp::new(s, Box::new(NoServices));
         frame(&ctx, &mut app, false);
-        let w = crate::control::handle(&mut app, &ctx, "window.new", &json!({"index": 0})).unwrap()["window"].as_u64().unwrap();
+        let w = crate::windows::open(&mut app, &ctx, Some(0), None, None).unwrap();
         if dirty {
             let drawn = crate::windows::as_window(&mut app, w, |app| {
                 app.session.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 10, "height": 10})).is_ok()

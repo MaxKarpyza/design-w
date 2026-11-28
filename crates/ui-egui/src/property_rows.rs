@@ -11,9 +11,8 @@
 //! or in place of their highlighted row when it is of the same kind. A copy keeps its kind: a
 //! stroke never lands in the fills, whatever row is highlighted.
 //!
-//! A programmatic copy (the control channel) never writes the system clipboard, so it has no
-//! mirror there: a programmatic paste takes it from the engine clipboard, while a user's paste
-//! goes by what the system clipboard holds, as it does for copied layers.
+//! A copy mirrors to the system clipboard, so a paste knows whether a newer copy happened
+//! elsewhere.
 
 use egui::{Color32, Context, Rect, Response};
 use figcraft_doc::NodeId;
@@ -192,27 +191,18 @@ pub(crate) fn copy_highlighted(app: &mut FigApp) -> bool {
 pub(crate) fn copy(app: &mut FigApp, kind: PropertyKind, index: usize, ids: &[NodeId]) {
     let Some(copied) = app.run(kind.copy_command(), json!({"ids": ids, "index": index})) else { return };
     let layers_generation = app.session.clipboard.layers_generation;
-    let mirror = if app.control_synthetic {
-        // The engine's copy is no longer what the system clipboard mirrors: a user's paste must
-        // not take that text for this copy (`menus::paste` would paste stale layers).
-        if app.ui.property_copy.as_ref().is_some_and(|c| c.mirror.is_some() && c.mirror == app.ui.last_copy) {
-            app.ui.last_copy = None;
+    let text = match kind {
+        PropertyKind::Effect => None,
+        PropertyKind::Fill | PropertyKind::Stroke => {
+            serde_json::from_value::<figcraft_color::Paint>(copied).ok().and_then(|p| p.solid_color()).map(figcraft_color::Color::to_css_hex)
         }
-        None
-    } else {
-        let text = match kind {
-            PropertyKind::Effect => None,
-            PropertyKind::Fill | PropertyKind::Stroke => {
-                serde_json::from_value::<figcraft_color::Paint>(copied).ok().and_then(|p| p.solid_color()).map(figcraft_color::Color::to_css_hex)
-            }
-        }
-        .unwrap_or_else(|| kind.marker().to_string());
-        app.clipboard_set_text(&text);
-        // The system clipboard holds our copy now: a paste reads it as ours (`menus::paste`).
-        app.ui.last_copy = Some(text.clone());
-        app.ui.last_copy_generation = layers_generation;
-        Some(text)
-    };
+    }
+    .unwrap_or_else(|| kind.marker().to_string());
+    app.clipboard_set_text(&text);
+    // The system clipboard holds our copy now: a paste reads it as ours (`menus::paste`).
+    app.ui.last_copy = Some(text.clone());
+    app.ui.last_copy_generation = layers_generation;
+    let mirror = Some(text);
     app.ui.property_copy = Some(Copied { kind, layers_generation, mirror });
 }
 
@@ -222,18 +212,16 @@ pub(crate) fn copy(app: &mut FigApp, kind: PropertyKind, index: usize, ids: &[No
 /// the paste to the copied layers.
 pub(crate) fn paste(app: &mut FigApp) -> bool {
     let Some(c) = app.ui.property_copy.clone() else { return false };
+    // A user's paste: the system clipboard must still be what this copy put there.
     let still_last = c.layers_generation == app.session.clipboard.layers_generation
         && c.kind.on_clipboard(app)
-        // A user's paste: the system clipboard must still be what this copy put there. A
-        // programmatic paste reads only the engine clipboard.
-        && (app.control_synthetic || (c.mirror.is_some() && app.ui.last_copy == c.mirror));
+        && c.mirror.is_some()
+        && app.ui.last_copy == c.mirror;
     if !still_last {
         // No layers were copied since this copy, but the engine's copy of it is gone (a command
         // copied a paint or effect of another kind since): nothing to paste, rather than the
-        // layers copied before it. For a user's paste, only while the system clipboard still
-        // holds this copy's mirror; a programmatic paste reads only the engine clipboard.
-        let ours = app.control_synthetic
-            || (c.mirror.is_some() && app.ui.last_copy == c.mirror && app.ui.last_copy_generation == app.session.clipboard.layers_generation);
+        // layers copied before it.
+        let ours = c.mirror.is_some() && app.ui.last_copy == c.mirror && app.ui.last_copy_generation == app.session.clipboard.layers_generation;
         return ours && c.layers_generation == app.session.clipboard.layers_generation;
     }
     let ids = app.session.selection();

@@ -31,7 +31,6 @@ figcraft-tools = { path = "crates/tools" }
 figcraft-engine = { path = "crates/engine" }
 figcraft-agent = { path = "crates/agent" }
 figcraft-ui-egui = { path = "crates/ui-egui" }
-figcraft-plugin = { path = "crates/plugin" }
 
 # Keep every craft-libs crate on one rev.
 # Which paths stored in a document may be followed (craft-libs).
@@ -120,10 +119,7 @@ sha2 = "0.10"
 base64 = "0.22"
 crc32fast = "1"
 
-# plugins: a pure-Rust, metered WebAssembly interpreter (no JIT; also runs in the web build). The
-# portable dispatch loop: tail-call dispatch relies on an LLVM optimisation that unoptimised and
-# debug builds may not do, and then a long-running plugin overflows the native stack.
-wasmi = { version = "2", default-features = false, features = ["std", "stable", "validate", "portable-dispatch"] }
+# Test fixtures assemble WebAssembly modules from WAT text.
 wat = "1.261"
 
 # ui

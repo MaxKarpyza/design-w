@@ -4,7 +4,7 @@
 //! Keys are the English text as written in the code: `tr("Fill")`,
 //! `trf("Delete {name}", &[("name", &name)])`, `trn("{n} layers", count)`. A key a catalog lacks
 //! shows its English text, so the UI never shows a raw key. Command labels are looked up by command
-//! id ([`command`]): ids, the CLI, MCP and the control channel stay English.
+//! id ([`command`]): ids, the CLI and MCP stay English.
 
 use std::borrow::Cow;
 use std::fmt::Display;

@@ -21,7 +21,6 @@ mod open;
 mod save;
 mod version;
 
-pub(crate) use export::FORBIDDEN_FILE_NAME_CHARS;
 #[cfg(test)]
 use export::add_member;
 pub(super) use export::export_setting;
@@ -328,7 +327,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "doc.list",
             "List documents",
-            "{}  → [{index, id, name, path?, dirty, active}]: `id` names the file in a control or MCP call's `document`; `path` only for the user's own scripts, not AI agents or plugins",
+            "{}  → [{index, id, name, path?, dirty, active}]: `id` names the file in an MCP call's `document`; `path` only for the user's own scripts, not AI agents",
             false,
             |s, _| {
                 // Where the files are on disk is the user's: an agent gets their names (#1117).

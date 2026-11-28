@@ -132,7 +132,6 @@ fn help_after_a_subcommand_prints_the_usage() {
         &["render", "--help"],
         &["run", "--help"],
         &["commands", "--help"],
-        &["plugin", "publish", "--help"],
         &["perf", "--help"],
     ] {
         let out = bin().args(args).stdin(Stdio::null()).output().unwrap();

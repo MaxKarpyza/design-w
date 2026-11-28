@@ -4,10 +4,13 @@
 //! graphics adapter, a surface or device the driver refuses) went to a standard error nobody sees
 //! and the app quit without a word (#261). Now it is logged and shown in a message box.
 
-/// Log the failure and, unless `quiet` (started for an agent with `--control`: a modal box would
-/// keep the caller waiting, and it reads standard error), show it in a message box. `tried`: the
-/// graphics APIs the app started again with before this failure ([`crate::graphics::Plan::finish`]).
+/// Log the failure and, unless `quiet` (tests: a message box would block the run), show it in a
+/// message box. `tried`: the graphics APIs the app started again with before this failure
+/// ([`crate::graphics::Plan::finish`]).
 pub fn failed(error: &eframe::Error, quiet: bool, tried: Option<&str>) {
+    if quiet {
+        return;
+    }
     // In the interface language: the text and its catalog entries are the UI crate's.
     let text = figcraft_ui_egui::dialogs::window_failed(&error.to_string(), std::env::var_os("WGPU_BACKEND").is_some(), tried);
     // Standard error even when RUST_LOG turned errors off.
@@ -15,9 +18,6 @@ pub fn failed(error: &eframe::Error, quiet: bool, tried: Option<&str>) {
         log::error!("{text}");
     } else {
         eprintln!("figcraft: {text}");
-    }
-    if quiet {
-        return;
     }
     let _ = rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)

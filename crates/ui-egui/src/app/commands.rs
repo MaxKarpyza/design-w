@@ -1,6 +1,6 @@
 use super::{
     Done, FigApp, LeftTab, MobilePanel, NodeId, PANEL_DEFAULT, RightTab, Value, comments, dev_compare, dialogs, home, import_report, json, layers,
-    menus, missing_fonts, plugins_ui, present, tabs, versions,
+    menus, missing_fonts, present, tabs, versions,
 };
 
 impl FigApp {
@@ -13,15 +13,9 @@ impl FigApp {
 
     /// Run a command, surfacing errors as a toast. Returns the result.
     pub fn run(&mut self, id: &str, params: Value) -> Option<Value> {
-        let layers_generation = self.session.clipboard.layers_generation;
         let r = self.session.execute(id, &params);
         self.clear_comment_draft_after_tool_set(id, r.is_ok());
         self.handle_ui_requests();
-        self.invalidate_synthetic_copy(layers_generation);
-        // A command may change the file the window shows (`doc.switch`, `doc.nextTab`,
-        // `file.open`/`file.close`). Record that presentation before returning, so an in-flight
-        // screenshot admitted on the old file cannot accept pixels from the new one.
-        self.observe_presentation();
         if let Ok(v) = &r {
             self.note_snapping(id, v);
         }
@@ -39,22 +33,6 @@ impl FigApp {
         self.toast(msg);
     }
 
-    /// A programmatic command that changed the engine clipboard never wrote the system clipboard:
-    /// forget the old system mirror so a later user paste does not trust it as our own copy.
-    /// `before` is the layers generation captured before the command ran.
-    pub(crate) fn invalidate_synthetic_copy(&mut self, before: u64) {
-        if self.control_synthetic && self.session.clipboard.layers_generation != before {
-            self.ui.last_copy = None;
-        }
-    }
-
-    /// Record the file the window drawing now shows, with a monotonic generation that changes on
-    /// every switch (an A→B→A switch is two generations, never the admitted one again).
-    pub(crate) fn observe_presentation(&mut self) {
-        let window = self.windows.current;
-        self.windows.presentation(&self.session, window);
-    }
-
     /// [`run`](Self::run) for something the user did (a dialog, a drop, a paste, a recent file):
     /// a file it imports shows its import report. Programmatic calls use `run` and never open one.
     pub fn run_user(&mut self, id: &str, params: Value) -> Option<Value> {
@@ -69,7 +47,7 @@ impl FigApp {
     /// Show command `id`'s error.
     pub(crate) fn failed(&mut self, id: &str, e: &figcraft_engine::EngineError) {
         let msg = e.to_string();
-        // A plugin's failure text may carry CR or terminal controls: log it escaped.
+        // A command's failure text may carry CR or terminal controls: log it escaped.
         log::warn!("{id}: {}", msg.escape_debug());
         self.show_error(msg);
     }
@@ -289,8 +267,6 @@ impl FigApp {
                         self.ui.close_tab = Some(crate::windows::TabClose::Ask(d.uid));
                     }
                 }
-                "dialog.plugins" => self.ui.plugins_window = true,
-                "dialog.pluginSave" => plugins_ui::save_file(self, &r.data),
                 "window.new" | "window.focus" | "window.fullscreen" => self.window_requests.push(r),
                 _ => {}
             }
@@ -301,11 +277,9 @@ impl FigApp {
     }
 
     /// Work safe from a logic-only callback (`App::logic`, which also runs while hidden) and from
-    /// a normal UI pass: consumed control work, background completions, autosave and
-    /// recovery deadlines. It never reads UI input, so it must not scan events, run shortcuts or
-    /// lay out anything.
+    /// a normal UI pass: background completions, autosave and recovery deadlines. It never reads
+    /// UI input, so it must not scan events, run shortcuts or lay out anything.
     pub fn background_tick(&mut self, ctx: &egui::Context) {
-        crate::control::background(self, ctx);
         self.background_done(ctx);
         // Files that arrived without a command (recovered) take the kept View toggles too.
         self.session.apply_view_prefs();

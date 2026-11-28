@@ -579,27 +579,11 @@ fn cmd_enter_is_the_mind_maps_only_on_a_mind_map_node() {
     press(&mut d, Key::Enter, Modifiers::COMMAND);
     assert!(d.app.session.ds().unwrap().text_edit.is_none());
     assert_eq!(d.app.ui.last_error, None);
-    // The control channel's key.
-    let key = json!({"key": "Enter", "cmd": true});
-    let ctx = u.ctx.clone();
-    select(&mut u, &[st]);
-    let count = u.app.session.doc().unwrap().ids().count();
-    let r = crate::control::handle(&mut u.app, &ctx, "ui.key", &key);
-    assert!(!format!("{r:?}").contains("board.mindMapAdd"), "{r:?}");
-    assert_eq!(u.app.session.doc().unwrap().ids().count(), count);
-    assert_eq!(u.app.ui.last_error, None);
-    press(&mut u, Key::Enter, Modifiers::NONE);
-    assert_eq!(typing_in(&u), Some(st));
-    let r = crate::control::handle(&mut u.app, &ctx, "ui.key", &key);
-    assert!(!format!("{r:?}").contains("board.mindMapAdd"), "{r:?}");
-    assert_eq!(u.app.session.doc().unwrap().ids().count(), count);
-    assert_eq!(u.app.ui.last_error, None);
     // On a mind map node it is the child.
     press(&mut u, Key::Escape, Modifiers::NONE);
     let (_, [c0, ..], _) = mind_map(&mut u);
     select(&mut u, &[c0]);
-    let r = crate::control::handle(&mut u.app, &ctx, "ui.key", &key).unwrap();
-    assert_eq!(r, json!({"command": "board.mindMapAdd"}));
+    press(&mut u, Key::Enter, Modifiers::COMMAND);
     let g = typing_in(&u).expect("typing in the new child");
     assert_eq!(parent(&u, g), Some(c0));
 }

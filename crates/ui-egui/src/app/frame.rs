@@ -111,8 +111,8 @@ impl FigApp {
     }
 
     /// Leaving Design ends a pen path as Escape does and goes back to Move: Prototype and Inspect
-    /// don't draw (#307). Checked as the frame starts (the control channel) and after the panels
-    /// and shortcuts (the mode switcher, the tabs, Shift+E/Shift+D), before the canvas sees more.
+    /// don't draw (#307). Checked as the frame starts and after the panels and shortcuts (the mode
+    /// switcher, the tabs, Shift+E/Shift+D), before the canvas sees more.
     pub(super) fn end_pen_outside_design(&mut self) {
         if self.ui.right_tab == self.ui.last_right_tab {
             return;
@@ -130,27 +130,8 @@ impl FigApp {
         }
     }
 
-    /// Finish the frame that applies an injected batch: acknowledge it once the pass is presented,
-    /// and stop fencing the system clipboard. Only the viewport whose batch this frame took acts.
-    pub(crate) fn end_input_frame(&mut self, ctx: &egui::Context) {
-        if self.applied_frame != Some(ctx.viewport_id()) {
-            return;
-        }
-        self.applied_input = None;
-        if ctx.will_discard() {
-            // Keep `applied_frame`/`applied_acks`: the rerun pass must present (and acknowledge)
-            // the same frame without replaying the input.
-            return;
-        }
-        self.applied_frame = None;
-        for ack in self.applied_acks.drain(..) {
-            let _ = ack.tx.send(ack.reply);
-        }
-        self.control_synthetic = false;
-    }
-
     /// The app's monotonic clock in seconds, also usable from logic-only callbacks (recovery,
-    /// control deadlines). Never `ctx.input(i.time)`, which is stale there.
+    /// autosave deadlines). Never `ctx.input(i.time)`, which is stale there.
     pub fn now_secs(&self) -> f64 {
         self.clock.now()
     }

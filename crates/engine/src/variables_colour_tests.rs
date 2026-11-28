@@ -10,10 +10,22 @@ use crate::Session;
 use crate::components::tests::{ex, idv};
 use crate::error::EngineError;
 use crate::paint_tests::fill;
-use crate::plugins_tests::rect;
 use crate::variables_behaviour_tests::vid;
-use crate::widgets_tests::err;
 use figcraft_color::Color;
+
+fn rect(s: &mut Session, x: f64) -> figcraft_doc::NodeId {
+    idv(&ex(s, "shape.rectangle", json!({"x": x, "y": 0, "width": 10, "height": 10})))
+}
+
+fn err(s: &mut Session, cmd: &str, p: Value) -> String {
+    match s.execute(cmd, &p) {
+        Ok(v) => panic!("{cmd} accepted {p}: {v}"),
+        Err(e) => {
+            assert!(!matches!(e, EngineError::Internal { .. }), "{e}");
+            e.to_string()
+        }
+    }
+}
 
 /// A "C" collection (modes M) with `ink` #FF0000 and `edge` #00FF00 (the error-case set's seeds).
 fn seeds() -> Session {

@@ -324,7 +324,7 @@ fn inspected_json_reports_the_layer() {
     let mut s = Session::new();
     let r = rect(&mut s, 10.0, 20.0, 80.0, 40.0, None);
     set(&mut s, &[r], json!({"rotation": 15, "opacity": 0.25, "blend": "screen", "cornerRadius": 6}));
-    // What `inspect_document` and the control channel return for a layer.
+    // What `inspect_document` returns for a layer.
     let n = crate::inspect::node_json(s.doc().unwrap(), r, 0);
     // (field, value, derivation)
     let rows: [(&str, Value, &str); 6] = [

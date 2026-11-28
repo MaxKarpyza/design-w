@@ -78,7 +78,7 @@ impl Session {
         // A frame's name label picks the frame itself. The background of a top-level frame with
         // layers in it is like the canvas (a press starts a marquee inside it) unless the frame is
         // selected; stepping out from a selected descendant is handled by the marquee below.
-        // An empty frame (or a widget, or a board object such as a sticky) is picked and dragged.
+        // An empty frame (or a board object such as a sticky) is picked and dragged.
         let in_section = |n: &figcraft_doc::Node| n.parent.and_then(|p| doc.node(p)).is_some_and(|p| matches!(p.kind, NodeKind::Section { .. }));
         let board_background = |leaf: NodeId| {
             (ev.cmd || !sel.contains(&leaf))
@@ -87,7 +87,7 @@ impl Session {
                         NodeKind::Section { contents_hidden } => !contents_hidden,
                         ref k => k.is_frame_like() && (n.parent == Some(page) || in_section(n)),
                     };
-                    board && !n.children.is_empty() && !crate::widgets::is_widget(n) && !n.is_board_atom()
+                    board && !n.children.is_empty() && !n.is_board_atom()
                 })
         };
         let label = label_at(&doc, page, &self.tool.labels, ev.p());

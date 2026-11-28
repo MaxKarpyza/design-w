@@ -102,7 +102,7 @@ fn without_a_platform_folder_there_are_no_settings() {
 }
 
 /// A Nightly keeps every part of its user state in the profile the Launcher validated, whatever
-/// the stable rules would say: the preferences, the recovery copies and the plugins all hang off
+/// the stable rules would say: the preferences and the recovery copies all hang off
 /// this one folder (`config_dir`), so the stable app's folder is never read or written.
 #[test]
 fn a_nightly_profile_replaces_every_stable_data_root() {

@@ -144,7 +144,7 @@ impl Nav {
         });
     }
 
-    /// Give `region` the keyboard (control channel `ui.set {focusRegion}`).
+    /// Give `region` the keyboard (a command's `focusRegion`).
     pub fn go(&mut self, region: Region) {
         self.pending = Some(Move::To(region));
     }

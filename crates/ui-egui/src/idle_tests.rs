@@ -1,7 +1,7 @@
 //! An idle window draws no frames: once renders and animations settle, the whole UI (driven
 //! headless through egui) asks for no further immediate repaint, only far-off deadlines (the
 //! autosave checkpoint, a toast going away). What does need a frame wakes the UI: a finished
-//! background render, a screenshot on its way, a control request.
+//! background render or a pending open.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -12,7 +12,7 @@ use figcraft_engine::Session;
 use serde_json::{Value, json};
 
 use crate::present_tests::id;
-use crate::{ControlRequest, FigApp, NoServices};
+use crate::{FigApp, NoServices};
 
 /// The shortest repaint delay that counts as idle (a blinking caret wakes twice a second; nothing
 /// here edits text).
@@ -250,45 +250,6 @@ fn a_finished_background_render_wakes_the_ui() {
     assert!(worker.poll().is_some(), "the woken frame finds the image");
 }
 
-/// Asserts a control request wakes an idle UI and is answered, and screenshots keep frames
-/// coming until delivered before the UI rests again.
-#[test]
-fn control_requests_and_screenshots_wake_an_idle_ui() {
-    let (mut h, _) = document();
-    h.settle();
-    // A request is answered in the next frame, which asks for one more to show its effect.
-    let (tx, rx) = std::sync::mpsc::channel();
-    h.app.control_queue.push(ControlRequest {
-        id: json!(1),
-        method: "ui.inspect".into(),
-        params: json!({}),
-        reply: tx.clone(),
-        state: Default::default(),
-    });
-    assert_eq!(h.frame(vec![]), Duration::ZERO);
-    assert!(rx.try_recv().unwrap().result.is_ok());
-    h.assert_idle("after a control request");
-    // A screenshot keeps frames coming until the window delivers it, then the UI rests again.
-    let path = std::env::temp_dir().join(format!("figcraft-idle-shot-{}.png", std::process::id()));
-    let params = json!({"path": path.to_string_lossy()});
-    h.app.control_queue.push(ControlRequest { id: json!(2), method: "ui.screenshot".into(), params, reply: tx, state: Default::default() });
-    for _ in 0..5 {
-        let delay = h.frame(vec![]);
-        assert!(delay <= Duration::from_secs_f64(crate::control::SHOT_TIMEOUT), "waiting for the screenshot");
-    }
-    assert!(rx.try_recv().is_err(), "not delivered yet");
-    // The settled UI issued the viewport capture command; the renderer completes its one-shot
-    // slot, and the next UI pass writes the reply.
-    let spec = h.app.capture.shots.first().and_then(|r| r.spec).expect("admitted against real geometry");
-    let slot = h.app.capture.shots.first().and_then(|r| r.slot.clone()).expect("issued after settling");
-    slot.complete(Arc::new(egui::ColorImage::filled(spec.size_px, egui::Color32::RED)));
-    h.frame(vec![]);
-    let reply = rx.try_recv().unwrap();
-    assert_eq!(reply.result.unwrap()["width"], json!(spec.size_px[0]));
-    let _ = std::fs::remove_file(&path);
-    h.assert_idle("after a screenshot");
-}
-
 /// A synthetic animated GIF: red, then green, 100 ms each.
 fn animated_gif() -> String {
     use base64::Engine as _;
@@ -343,143 +304,6 @@ fn cjk_names_are_looked_for_in_edits_not_on_every_pan() {
     // An edit is read: the layers it changed.
     h.run("node.set", json!({"id": b, "name": "한국어"}));
     assert_eq!(h.app.cjk_needed(&ctx, 0), crate::cjk::HANGUL);
-}
-
-/// #1673: the UI runs a queued request only if the transport hasn't given up on it, and marks it
-/// started first, so a timeout can tell "not applied" from "still running". Both from a frame and
-/// from a hidden window's logic pass.
-#[test]
-fn a_request_the_transport_gave_up_on_is_never_applied() {
-    let (mut h, text) = document();
-    h.settle();
-    let (tx, rx) = std::sync::mpsc::channel();
-    let rename = |id: u64, name: &str| ControlRequest {
-        id: json!(id),
-        method: "engine.execute".into(),
-        params: json!({"command": "node.set", "params": {"ids": [text.clone()], "props": {"name": name}}}),
-        reply: tx.clone(),
-        state: Default::default(),
-    };
-    let node = figcraft_doc::NodeId(text.as_u64().unwrap());
-    let name = |h: &Harness| h.app.session.doc().unwrap().node(node).unwrap().name.clone();
-    let before = name(&h);
-    let mut hidden = RawInput::default();
-    hidden.viewports.insert(ViewportId::ROOT, egui::ViewportInfo { minimized: Some(true), ..Default::default() });
-    for on_screen in [true, false] {
-        let gave_up = rename(1, "late");
-        gave_up.state.cancel_if_open();
-        let wanted = rename(2, "wanted");
-        let gate = wanted.state.clone();
-        h.app.control_queue.extend([gave_up, wanted]);
-        if on_screen {
-            h.frame(vec![]);
-        } else {
-            let ctx = h.ctx.clone();
-            let _ = ctx.run_logic(&hidden, |ctx| crate::control::background(&mut h.app, ctx));
-        }
-        let reply = rx.try_recv().expect("the wanted request is answered");
-        assert_eq!(reply.id, json!(2), "on screen: {on_screen}");
-        assert!(rx.try_recv().is_err(), "nothing answers the cancelled one");
-        assert_eq!(gate.state(), crate::RequestState::Running, "started before it ran");
-        assert_eq!(name(&h), "wanted");
-        h.app.session.execute("node.set", &json!({"ids": [text.clone()], "props": {"name": before.clone()}})).unwrap();
-    }
-}
-
-/// Asserts a hidden window answers edits and inspection at once, while a screenshot is
-/// parked with a deadline and times out once instead of waiting for a frame.
-#[test]
-fn a_hidden_window_answers_at_once() {
-    // #269, #720: minimised or covered, the window draws no frames, but the app's logic still runs:
-    // it answers edits, inspection, saves and the interface's state; what needs a frame (a capture
-    // of the window) queues for a forced hidden paint and otherwise expires at its deadline.
-    let dir = std::env::temp_dir().join(format!("figcraft-hidden-save-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("hidden.figcraft");
-    let (mut h, _) = document();
-    h.settle();
-    // Exercise admission well after startup, independently of settling speed.
-    h.time += 120.0;
-    h.app.clock.set_test_now(Some(h.time));
-    let (tx, rx) = std::sync::mpsc::channel();
-    let request = |id: u64, method: &str, params: Value| ControlRequest {
-        id: json!(id),
-        method: method.into(),
-        params,
-        reply: tx.clone(),
-        state: Default::default(),
-    };
-    h.app.control_queue.push(request(1, "engine.execute", json!({"command": "file.save", "params": {"path": path.to_string_lossy()}})));
-    h.app.control_queue.push(request(2, "ui.inspect", json!({})));
-    h.app.control_queue.push(request(3, "ui.screenshot", json!({"path": dir.join("shot.png").to_string_lossy()})));
-    let mut hidden = RawInput::default();
-    hidden.viewports.insert(ViewportId::ROOT, egui::ViewportInfo { minimized: Some(true), ..Default::default() });
-    let ctx = h.ctx.clone();
-    let _ = ctx.run_logic(&hidden, |ctx| crate::control::background(&mut h.app, ctx));
-    let saved = rx.try_recv().unwrap();
-    assert_eq!(saved.id, json!(1));
-    assert!(saved.result.is_ok() && path.exists(), "saved while hidden: {:?}", saved.result);
-    let inspected = rx.try_recv().unwrap();
-    assert_eq!(inspected.id, json!(2));
-    assert!(inspected.result.is_ok(), "the interface's state: {:?}", inspected.result);
-    assert!(rx.try_recv().is_err(), "a capture queues for a forced hidden paint");
-    assert_eq!(h.app.capture.shots.len(), 1, "one admitted capture");
-    assert!(h.app.control_queue.is_empty(), "nothing waits for the window");
-    // Its deadline expires it once, with the same error the transport used to get.
-    h.app.clock.set_test_now(Some(h.time + crate::control::SHOT_TIMEOUT + 1.0));
-    let _ = ctx.run_logic(&hidden, |ctx| crate::control::background(&mut h.app, ctx));
-    let shot = rx.try_recv().expect("expired");
-    assert_eq!(shot.id, json!(3));
-    assert!(shot.result.unwrap_err().contains("didn't deliver a screenshot"), "a capture needs paint");
-    assert!(h.app.capture.shots.is_empty(), "released after its deadline");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// #1906: under Wayland a minimised window still reports itself visible (no `minimized`, no
-/// `occluded`) and draws no frames; eframe runs only its logic. A request waiting for that
-/// window's frame is answered from the logic passes once the window has drawn nothing for
-/// [`crate::control::NOT_DRAWING_AFTER`], instead of timing out after 60 s. A window that draws
-/// keeps answering from its frame.
-#[test]
-fn a_window_that_stopped_drawing_answers_from_its_logic_passes() {
-    let (mut h, text) = document();
-    h.settle();
-    h.time += 120.0;
-    h.app.clock.set_test_now(Some(h.time));
-    let (tx, rx) = std::sync::mpsc::channel();
-    let rename = |id: u64, name: &str| ControlRequest {
-        id: json!(id),
-        method: "engine.execute".into(),
-        params: json!({"command": "node.set", "params": {"ids": [text.clone()], "props": {"name": name}}}),
-        reply: tx.clone(),
-        state: Default::default(),
-    };
-    let node = figcraft_doc::NodeId(text.as_u64().unwrap());
-    let name = |h: &Harness| h.app.session.doc().unwrap().node(node).unwrap().name.clone();
-    // What Wayland reports for a minimised window: nothing about its visibility.
-    let unknown = RawInput::default();
-    let ctx = h.ctx.clone();
-    h.app.control_queue.push(rename(1, "while minimised"));
-    let _ = ctx.run_logic(&unknown, |ctx| crate::control::background(&mut h.app, ctx));
-    assert!(rx.try_recv().is_err(), "a window that may still draw answers from its frame");
-    assert_eq!(h.app.control_queue.len(), 1);
-    // No frame comes: the next logic pass answers.
-    h.app.clock.set_test_now(Some(h.time + crate::control::NOT_DRAWING_AFTER + 0.05));
-    let _ = ctx.run_logic(&unknown, |ctx| crate::control::background(&mut h.app, ctx));
-    let reply = rx.try_recv().expect("answered while the window draws nothing");
-    assert_eq!(reply.id, json!(1));
-    assert!(reply.result.is_ok(), "{:?}", reply.result);
-    assert_eq!(name(&h), "while minimised");
-    assert!(h.app.control_queue.is_empty(), "nothing waits for the window");
-    // Back on screen: a frame drawn after the wait began starts it again, and the frame answers.
-    h.time += 1.0;
-    h.app.clock.set_test_now(Some(h.time));
-    h.app.control_queue.push(rename(2, "on screen"));
-    let _ = ctx.run_logic(&unknown, |ctx| crate::control::background(&mut h.app, ctx));
-    h.app.clock.set_test_now(Some(h.time + crate::control::NOT_DRAWING_AFTER + 0.05));
-    h.frame(vec![]);
-    let reply = rx.try_recv().expect("the frame answers");
-    assert_eq!((reply.id, name(&h)), (json!(2), "on screen".to_string()));
 }
 
 #[test]

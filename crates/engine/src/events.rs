@@ -1,7 +1,7 @@
 //! In-memory events for agents watching a live document.
 //!
 //! Comments are the feedback queue: `comment.add`, `reply`, `resolve` and the other mutating
-//! `comment.*` commands append an event. The control channel's `events.poll` long-polls this log,
+//! `comment.*` commands append an event; the UI reads them for live comment changes.
 //! and the MCP server exposes it as `wait_for_changes`. Nothing here touches the file system, the
 //! document format or the undo history.
 
@@ -45,7 +45,7 @@ struct Log {
     events: VecDeque<Event>,
 }
 
-/// A bounded, thread-safe log. The UI thread appends; control-channel workers wait.
+/// A bounded, thread-safe log. The UI thread appends; agent workers wait.
 #[derive(Default)]
 pub struct EventLog {
     log: Mutex<Log>,

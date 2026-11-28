@@ -131,7 +131,7 @@ fn f6_cycles_the_regions_and_lands_on_the_active_tool_and_the_selected_row() {
     // Shift+F6 goes back.
     f6(&mut u, true);
     assert_eq!(region(&u), Region::Layers);
-    // The commands do the same (menus, the control channel, MCP).
+    // The commands do the same (menus, MCP).
     u.app.run("view.previousRegion", json!({}));
     u.frame(vec![]);
     assert_eq!(region(&u), Region::Toolbar);
@@ -374,19 +374,6 @@ fn tab_after_a_click_turns_keyboard_mode_on_and_a_click_into_a_field_leaves_it_o
     u.frame(vec![]);
     assert_eq!(name(&u), "Height");
     assert!(u.app.ui.nav.keyboard, "Tab from the field");
-}
-
-#[test]
-fn focus_region_from_the_control_channel() {
-    let (mut u, ..) = setup();
-    let ctx = u.ctx.clone();
-    crate::control::handle(&mut u.app, &ctx, "ui.set", &json!({"focusRegion": "layers"})).unwrap();
-    u.frame(vec![]);
-    let v = crate::control::handle(&mut u.app, &ctx, "ui.inspect", &json!({})).unwrap();
-    assert_eq!(v["focus"]["region"], "layers");
-    assert_eq!(v["focus"]["keyboard"], true);
-    assert_eq!(v["focus"]["control"], "Rect A");
-    assert!(crate::control::handle(&mut u.app, &ctx, "ui.set", &json!({"focusRegion": "nowhere"})).is_err());
 }
 
 #[test]

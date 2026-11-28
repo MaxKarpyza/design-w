@@ -272,7 +272,9 @@ fn scrolling_keeps_its_momentum_and_springs_back_from_the_ends() {
     assert_eq!(u.scroll_y(), caught);
     u.button(c, false);
     // Dragged past the top it stretches while held, and springs back to it when let go.
-    crate::control::handle(&mut u.app, &u.ctx, "ui.set", &json!({"presentScroll": [0, 0]})).unwrap();
+    u.run("proto.closePreview", json!({}));
+    u.run("proto.preview", json!({"start": a}));
+    let c = u.pane().center();
     u.button(c, true);
     for k in 1..=10 {
         u.frame(vec![Event::PointerMoved(c + vec2(0.0, 12.0 * k as f32))]);

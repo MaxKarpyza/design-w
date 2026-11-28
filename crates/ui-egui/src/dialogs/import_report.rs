@@ -117,7 +117,7 @@ pub(crate) fn note_text(note: &str) -> String {
 }
 
 /// Show the report for a file the user opened or imported (menus, drops, pastes, recents, the
-/// system's open event); commands from the control channel, MCP or scripts never call this.
+/// system's open event); commands from MCP or scripts never call this.
 pub fn capture(app: &mut FigApp, command: &str, params: &Value, result: &Value) {
     if let Some(mut report) = Report::from_result(command, params, result) {
         report.uid = app.session.ds().map_or(0, |d| d.uid);

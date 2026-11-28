@@ -367,20 +367,6 @@ fn a_row_menu_copy_is_pasted_by_the_keyboard() {
 }
 
 #[test]
-fn programmatic_copy_and_paste_of_a_row_leave_the_system_clipboard_alone() {
-    let (mut u, a, b, clip) = setup();
-    *clip.borrow_mut() = Some("the user's text".into());
-    let doc = u.app.session.ds().unwrap().uid;
-    u.app.ui.property_row = Some(Highlight { kind: PropertyKind::Fill, index: 0, ids: vec![a], doc, rect: None });
-    u.app.control_synthetic = true;
-    crate::menus::invoke(&mut u.app, "edit.copy");
-    assert_eq!(clip.borrow().as_deref(), Some("the user's text"), "never written");
-    u.app.run("select.set", json!({"ids": [b]}));
-    crate::menus::paste(&mut u.app, None, None);
-    assert_eq!(fills(&u, b), ["00FF00", "FF0000"]);
-}
-
-#[test]
 fn a_property_copy_whose_engine_copy_is_gone_pastes_no_stale_layers() {
     let (mut u, a, b, clip) = setup();
     // A layer copy first, then the fill row's.
@@ -446,24 +432,6 @@ fn a_click_on_a_rows_grip_highlights_that_row_for_the_selection() {
 }
 
 #[test]
-fn a_programmatic_paste_after_a_property_copy_whose_engine_copy_is_gone_pastes_no_stale_layers() {
-    let (mut u, a, b, _) = setup();
-    u.app.control_synthetic = true;
-    // A layer copy first, then the fill row's, both programmatic.
-    crate::menus::invoke(&mut u.app, "edit.copy");
-    assert_eq!(u.app.session.clipboard.nodes.len(), 1, "A was copied");
-    crate::property_rows::copy(&mut u.app, PropertyKind::Fill, 0, &[a]);
-    // A stroke copied without its row: the fill is no longer on the clipboard.
-    u.app.run("stroke.copy", json!({"id": a}));
-    u.app.run("select.set", json!({"ids": [b]}));
-    let layers = u.app.session.doc().unwrap().node_count();
-    crate::menus::paste(&mut u.app, None, None);
-    assert_eq!(u.app.session.doc().unwrap().node_count(), layers, "the layer copied before wasn't pasted");
-    assert_eq!(fills(&u, b), ["00FF00"]);
-    assert!(u.app.session.doc().unwrap().node(b).unwrap().strokes.is_empty());
-}
-
-#[test]
 fn an_effect_paste_replaces_the_highlighted_effect_above_the_bottom_one() {
     let (mut u, a, b, clip) = setup();
     u.app.run("effect.add", json!({"ids": [b], "type": "innerShadow"}));
@@ -495,7 +463,7 @@ fn a_property_copied_in_one_window_pastes_in_another_and_the_highlight_stays_in_
     app.before_input(&ctx);
     ctx.run_ui(egui::RawInput::default(), |ui| app.ui(ui)).textures_delta.clear();
     // File A goes to a window of its own; the main window shows B.
-    let w = crate::control::handle(&mut app, &ctx, "window.new", &json!({"index": 0})).unwrap()["window"].as_u64().unwrap();
+    let w = crate::windows::open(&mut app, &ctx, Some(0), None, None).unwrap();
     app.run("select.set", json!({"ids": [b]}));
     let doc = app.session.ds().unwrap().uid;
     app.ui.property_row = Some(Highlight { kind: PropertyKind::Fill, index: 0, ids: vec![b], doc, rect: None });

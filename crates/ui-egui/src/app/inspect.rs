@@ -1,42 +1,7 @@
-use super::{FigApp, PendingAck, Value, cursors, dev_compare, home_recents, import_report, json, missing_fonts, present, tabs, windows};
+use super::{FigApp, Value, cursors, dev_compare, home_recents, import_report, json, missing_fonts, present, tabs, windows};
 
 impl FigApp {
-    /// Queue raw input injected through the control channel for the window drawing next, tagged
-    /// with the document it belongs to (a batch is dropped if another file is active by then).
-    pub(crate) fn push_control_input(&mut self, events: Vec<egui::Event>) -> bool {
-        if events.is_empty() {
-            return false;
-        }
-        let doc = self.session.docs.get(self.session.active).map(|d| d.uid);
-        if !self.control_input.is_empty() && self.control_input_doc != doc {
-            // A queued batch belongs to the file that was open when it was injected; it cannot be
-            // merged with one for the file showing now. Its acknowledgement says so.
-            self.control_input.clear();
-            let viewport = crate::windows::viewport(self.windows.current);
-            crate::windows::fail_input_acks(self, viewport);
-        }
-        // Always the live pane vector: while a child window draws, `windows::enter` has swapped
-        // its pane into the app, and `leave` swaps these events back into that pane.
-        self.control_input.extend(events);
-        self.control_input_doc = doc;
-        self.control_synthetic = true;
-        true
-    }
-
-    /// The acknowledgements waiting for `viewport`'s input batch (other windows keep theirs).
-    pub(crate) fn take_input_acks(&mut self, viewport: egui::ViewportId) -> Vec<PendingAck> {
-        let mut mine = Vec::new();
-        for ack in std::mem::take(&mut self.input_acks) {
-            if ack.viewport == viewport {
-                mine.push(ack);
-            } else {
-                self.input_acks.push(ack);
-            }
-        }
-        mine
-    }
-
-    /// UI state as JSON (control channel `ui.inspect`).
+    /// UI state as JSON, for diagnostics and tests.
     pub fn inspect(&self) -> Value {
         let mut state = json!({
             "rightTab": self.ui.right_tab,
