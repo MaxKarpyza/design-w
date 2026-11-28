@@ -149,6 +149,8 @@ impl AgentRuntime {
 struct UiToolHost {
     tool_tx: mpsc::Sender<ToolRequest>,
     event_tx: mpsc::Sender<UiEvent>,
+    /// Wakes the app so a tool request is drained even when the panel window is closed.
+    ctx: egui::Context,
     state: Arc<Mutex<Option<DesignState>>>,
     /// Commands that changed the document, for undoing the whole turn.
     steps: usize,
@@ -157,6 +159,7 @@ struct UiToolHost {
 impl ToolHost for UiToolHost {
     fn call(&mut self, name: &str, args: &Value) -> ToolEnvelope {
         let _ = self.event_tx.send(UiEvent::ToolCall { name: name.to_string(), args: args.clone() });
+        self.ctx.request_repaint();
         let (reply, answer) = mpsc::sync_channel(1);
         if self.tool_tx.send(ToolRequest { name: name.to_string(), args: args.clone(), reply }).is_err() {
             return ToolEnvelope::err("no_ui", "the app is not answering tool calls");
@@ -169,6 +172,7 @@ impl ToolHost for UiToolHost {
             self.steps += 1;
         }
         let _ = self.event_tx.send(UiEvent::ToolResult { name: name.to_string(), ok: envelope.ok, text: envelope.to_text() });
+        self.ctx.request_repaint();
         envelope
     }
 
@@ -278,7 +282,7 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context) {
         }
     }
     if actions.run {
-        start_run(app);
+        start_run(app, ctx);
     }
 }
 
@@ -450,7 +454,7 @@ fn save_history(app: &mut FigApp, prompt: &str, added: &[Message], outcome: &Run
     let _ = HistoryStore::new(dir.join("history")).append(std::path::Path::new(&path), &record);
 }
 
-fn start_run(app: &mut FigApp) {
+fn start_run(app: &mut FigApp, ctx: &egui::Context) {
     let prompt = app.agent.prompt.trim().to_string();
     if prompt.is_empty() && app.agent.attachments.is_empty() {
         app.agent.status = "Write what the agent should do".into();
@@ -499,10 +503,11 @@ fn start_run(app: &mut FigApp) {
     let worker_state = state.clone();
     let worker_stop = stop.clone();
     let worker_events = event_tx.clone();
+    let worker_ctx = ctx.clone();
     std::thread::spawn(move || {
         let provider = OpenAiProvider::new(worker_profile.base_url.clone(), worker_profile.api_key.clone());
         let tee = TeeProvider { inner: &provider, tx: worker_events.clone() };
-        let mut host = UiToolHost { tool_tx, event_tx: worker_events.clone(), state: worker_state, steps: 0 };
+        let mut host = UiToolHost { tool_tx, event_tx: worker_events.clone(), ctx: worker_ctx.clone(), state: worker_state, steps: 0 };
         let library = SkillLibrary::embedded();
         let mut system = system_with_skills(&library, &worker_prompt);
         system.push_str("\n\n");
@@ -536,6 +541,7 @@ fn start_run(app: &mut FigApp) {
             let outcome = agent.run();
             if let RunOutcome::CostApproval { cost_usd, .. } = &outcome {
                 let _ = worker_events.send(UiEvent::CostApproval { cost: *cost_usd });
+                worker_ctx.request_repaint();
                 if approval_rx.recv().is_err() {
                     break outcome;
                 }
@@ -550,6 +556,7 @@ fn start_run(app: &mut FigApp) {
         drop(agent);
         let steps = host.steps;
         let _ = worker_events.send(UiEvent::Done { outcome, added, cost, steps, tokens });
+        worker_ctx.request_repaint();
     });
 
     let rt = &mut app.agent;

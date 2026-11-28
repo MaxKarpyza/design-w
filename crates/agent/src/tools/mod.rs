@@ -135,7 +135,7 @@ fn redact_images(value: &mut Value) {
             if let Some(Value::Object(image)) = map.get_mut("image")
                 && let Some(data) = image.get_mut("data")
                 && let Some(text) = data.as_str()
-                && text.len() > 512
+                && !text.is_empty()
             {
                 *data = Value::String(format!("<{} base64 characters; sent separately>", text.len()));
             }
