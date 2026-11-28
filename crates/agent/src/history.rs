@@ -185,16 +185,37 @@ impl HistoryStore {
             let Ok(text) = std::fs::read_to_string(&path) else {
                 continue;
             };
-            let last = text.lines().rev().find(|l| !l.trim().is_empty())?;
+            let Some(last) = text.lines().rev().find(|l| !l.trim().is_empty()) else {
+                continue;
+            };
             let Ok(value) = serde_json::from_str::<serde_json::Value>(last) else {
                 continue;
             };
             if value.get("fingerprint").and_then(|f| f.as_str()) == Some(fingerprint) {
-                let document = self.document_of(&path)?;
+                let Some(document) = self.document_of(&path) else {
+                    continue;
+                };
                 return Some((document, path));
             }
         }
         None
+    }
+
+    /// Continues a conversation under another path (R11): copies `from`'s records into `to`.
+    ///
+    /// Only an empty target takes them, so running it again (or on the same file) copies nothing
+    /// and returns 0. Records keep their fingerprints and lose their image bytes, as in [`Self::append`].
+    pub fn adopt(&self, from: &Path, to: &Path) -> std::io::Result<usize> {
+        let source = self.file_for(from);
+        let target = self.file_for(to);
+        if source == target || !self.load(to).is_empty() {
+            return Ok(0);
+        }
+        let records = self.load(from);
+        for record in &records {
+            self.append(to, record)?;
+        }
+        Ok(records.len())
     }
 
     /// Deletes histories whose file was last written more than `self.retention_days` before `now`.
@@ -340,6 +361,49 @@ mod tests {
         let (found_doc, _file) = store.find_by_fingerprint("abc123").expect("a match");
         assert_eq!(found_doc, doc);
         assert!(store.find_by_fingerprint("other").is_none());
+    }
+
+    #[test]
+    fn an_empty_file_does_not_stop_the_fingerprint_search() {
+        let temp = Temp::new("fingerprint-empty");
+        let store = HistoryStore::new(temp.path());
+        std::fs::write(store.dir().join("empty.jsonl"), "").expect("empty file");
+        let doc = temp.path().join("a.figcraft");
+        store.append(&doc, &record("x", "y").with_fingerprint(Some("abc123".into()))).expect("append");
+        assert_eq!(store.find_by_fingerprint("abc123").map(|(doc, _)| doc), Some(doc));
+    }
+
+    #[test]
+    fn adopt_copies_records_and_their_fingerprints() {
+        let temp = Temp::new("adopt");
+        let store = HistoryStore::new(temp.path());
+        let old = temp.path().join("old.figcraft");
+        let new = temp.path().join("new.figcraft");
+        store.append(&old, &record("one", "first").with_fingerprint(Some("fp".into()))).expect("append");
+        store.append(&old, &record("two", "second").with_fingerprint(Some("fp".into()))).expect("append");
+        assert_eq!(store.adopt(&old, &new).expect("adopt"), 2);
+        let loaded = store.load(&new);
+        assert_eq!(loaded.len(), 2);
+        assert_eq!(loaded[0].prompt, "one");
+        assert_eq!(loaded[1].prompt, "two");
+        assert!(loaded.iter().all(|r| r.fingerprint.as_deref() == Some("fp")));
+        assert_eq!(store.document_of(&store.file_for(&new)), Some(new.clone()));
+        // Adopting is a copy: the source stays as it was.
+        assert_eq!(store.load(&old).len(), 2);
+    }
+
+    #[test]
+    fn adopt_into_a_used_or_the_same_history_is_a_no_op() {
+        let temp = Temp::new("adopt-idempotent");
+        let store = HistoryStore::new(temp.path());
+        let old = temp.path().join("old.figcraft");
+        let new = temp.path().join("new.figcraft");
+        store.append(&old, &record("one", "first")).expect("append");
+        assert_eq!(store.adopt(&old, &new).expect("adopt"), 1);
+        assert_eq!(store.adopt(&old, &new).expect("adopt again"), 0);
+        assert_eq!(store.load(&new).len(), 1);
+        assert_eq!(store.adopt(&old, &old).expect("adopt itself"), 0);
+        assert_eq!(store.load(&old).len(), 1);
     }
 
     #[test]
