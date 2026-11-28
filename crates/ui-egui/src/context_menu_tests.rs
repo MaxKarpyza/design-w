@@ -236,7 +236,7 @@ fn cmd_l_copies_the_link_of_the_selected_frame() {
     let mut u = Ui::new(s);
     u.app.services = Box::new(Copied(copied.clone()));
     u.frame(vec![]);
-    let held = egui::Modifiers { command: true, mac_cmd: cfg!(target_os = "macos"), ctrl: !cfg!(target_os = "macos"), ..egui::Modifiers::NONE };
+    let held = egui::Modifiers { command: true, ctrl: true, ..egui::Modifiers::NONE };
     let l = |pressed| egui::Event::Key { key: egui::Key::L, physical_key: Some(egui::Key::L), pressed, repeat: false, modifiers: held };
     u.frame_with(vec![l(true), l(false)], held);
     assert_eq!(copied.lock().unwrap().last().cloned(), Some(format!("design-s://node/{}", frame.0)));

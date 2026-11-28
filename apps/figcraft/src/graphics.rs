@@ -9,19 +9,18 @@
 //! Two shader compilers lost the device before the window opened ("Parent device is lost", #965,
 //! #1438), both on wgpu's indirect-call validation shaders, which wgpu compiles with every device:
 //! Direct3D 12 took the first `dxcompiler.dll` on the search path, another program's, and failed
-//! on the missing `dxil.dll` beside it; Metal's Intel compiler aborts on them on older Macs. So
-//! Direct3D 12 compiles with FXC, which is part of Windows, and the validation shaders are left
-//! out: FigCraft draws nothing indirectly, so they would check nothing.
+//! on the missing `dxil.dll` beside it. So Direct3D 12 compiles with FXC, which is part of Windows,
+//! and the validation shaders are left out: FigCraft draws nothing indirectly, so they would check
+//! nothing.
 //!
 //! When the graphics still fail before the window's first frame, the app starts again with the
-//! next of its [`attempts`]: on Windows Vulkan, then OpenGL; elsewhere OpenGL; and last the first
-//! backends again with lower requirements on the power-saving GPU (macOS has no OpenGL in wgpu, so
-//! that is its only other try). The attempts are a fixed list, so this ends; the message the last
-//! one shows names what was tried.
+//! next of its [`attempts`]: Vulkan, then OpenGL, and last the first backends again with lower
+//! requirements on the power-saving GPU. The attempts are a fixed list, so this ends; the message
+//! the last one shows names what was tried.
 //!
-//! `WGPU_BACKEND` (`dx12`, `vulkan`, `gl`, `metal`) still names the backend on every system, and
-//! is then the one attempt. `WGPU_DX12_COMPILER` and `WGPU_VALIDATION_INDIRECT_CALL` still choose
-//! the compiler and the validation.
+//! `WGPU_BACKEND` (`dx12`, `vulkan`, `gl`) still names the backend, and is then the one attempt.
+//! `WGPU_DX12_COMPILER` and `WGPU_VALIDATION_INDIRECT_CALL` still choose the compiler and the
+//! validation.
 
 use std::sync::Arc;
 
@@ -39,8 +38,7 @@ pub const STARTUP_FRAMES: u64 = 2;
 const WINDOWS: Backends = Backends::DX12.union(Backends::GL);
 
 /// The graphics APIs by name, in the order the startup message lists them.
-const NAMES: [(Backends, &str); 4] =
-    [(Backends::DX12, "Direct3D 12"), (Backends::METAL, "Metal"), (Backends::VULKAN, "Vulkan"), (Backends::GL, "OpenGL")];
+const NAMES: [(Backends, &str); 3] = [(Backends::DX12, "Direct3D 12"), (Backends::VULKAN, "Vulkan"), (Backends::GL, "OpenGL")];
 
 /// One way of starting the graphics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,9 +50,9 @@ pub struct Attempt {
 }
 
 /// The ways to start, in order: only `WGPU_BACKEND`'s backends (`requested`) when it is set;
-/// otherwise [`WINDOWS`] on Windows, else eframe's `defaults`, then Vulkan on Windows, OpenGL
-/// except on macOS, and those first backends again with lower requirements.
-pub fn attempts(requested: Option<Backends>, windows: bool, macos: bool, defaults: Backends) -> Vec<Attempt> {
+/// otherwise [`WINDOWS`], then Vulkan, OpenGL, and those first backends again with lower
+/// requirements.
+pub fn attempts(requested: Option<Backends>, windows: bool, defaults: Backends) -> Vec<Attempt> {
     let normal = |backends| Attempt { backends, lower: false };
     if let Some(requested) = requested {
         return vec![normal(requested)];
@@ -64,7 +62,7 @@ pub fn attempts(requested: Option<Backends>, windows: bool, macos: bool, default
     if windows {
         list.push(normal(Backends::VULKAN));
     }
-    if !macos && first != Backends::GL {
+    if first != Backends::GL {
         list.push(normal(Backends::GL));
     }
     list.push(Attempt { backends: first, lower: true });
@@ -121,7 +119,7 @@ impl Plan {
             WgpuSetup::CreateNew(create) => create.instance_descriptor.backends,
             WgpuSetup::Existing(_) => Backends::all(),
         };
-        let attempts = attempts(Backends::from_env(), cfg!(windows), cfg!(target_os = "macos"), defaults);
+        let attempts = attempts(Backends::from_env(), cfg!(windows), defaults);
         let current = current(std::env::var(ATTEMPT_ENV).ok().as_deref(), attempts.len());
         if let Some(attempt) = attempts.get(current) {
             apply(options, *attempt);
@@ -159,18 +157,11 @@ impl Plan {
     }
 }
 
-/// Start the app again with the same arguments as attempt `attempt`. On Unix the new app replaces
-/// this process (an AppImage keeps its files mounted), and this returns only on failure; elsewhere
-/// it starts beside this one, which then exits.
+/// Start the app again with the same arguments as attempt `attempt`: it starts beside this one,
+/// which then exits.
 fn restart(attempt: usize) -> std::io::Result<()> {
     log::logger().flush();
     let mut command = std::process::Command::new(std::env::current_exe()?);
     command.args(std::env::args_os().skip(1)).env(ATTEMPT_ENV, attempt.to_string());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt as _;
-        Err(command.exec())
-    }
-    #[cfg(not(unix))]
     command.spawn().map(|_| ())
 }

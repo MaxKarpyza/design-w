@@ -7,12 +7,6 @@ fn dir(name: &str) -> std::path::PathBuf {
 }
 
 /// A symlink `from` → `to`; false when the platform won't make one (Windows needs privileges).
-#[cfg(unix)]
-fn symlink(from: &std::path::Path, to: &std::path::Path) -> bool {
-    std::os::unix::fs::symlink(to, from).is_ok()
-}
-
-#[cfg(windows)]
 fn symlink(from: &std::path::Path, to: &std::path::Path) -> bool {
     std::os::windows::fs::symlink_file(to, from).is_ok()
 }
@@ -91,29 +85,5 @@ fn a_failed_write_leaves_the_destination_alone_and_cleans_up() {
     // A missing parent directory fails without creating anything anywhere.
     assert!(write(&d.join("no").join("such.svg").to_string_lossy(), b"payload").is_err());
     assert!(!d.join("no").exists());
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        // A read-only directory refuses the staging file, and the old destination stays.
-        let ro = d.join("read-only");
-        std::fs::create_dir_all(&ro).unwrap();
-        let dest = ro.join("keep.svg");
-        std::fs::write(&dest, b"keep").unwrap();
-        let mut perms = std::fs::metadata(&ro).unwrap().permissions();
-        perms.set_mode(0o500);
-        std::fs::set_permissions(&ro, perms).unwrap();
-        // Running as root would defeat the read-only directory: skip instead of failing.
-        let probe = ro.join(".probe");
-        if std::fs::write(&probe, b"").is_ok() {
-            let _ = std::fs::remove_file(&probe);
-        } else {
-            assert!(write(&dest.to_string_lossy(), b"payload").is_err());
-            assert_eq!(std::fs::read(&dest).unwrap(), b"keep");
-            assert_eq!(std::fs::read_dir(&ro).unwrap().count(), 1, "no staging file left behind");
-        }
-        let mut perms = std::fs::metadata(&ro).unwrap().permissions();
-        perms.set_mode(0o700);
-        std::fs::set_permissions(&ro, perms).unwrap();
-    }
     let _ = std::fs::remove_dir_all(&d);
 }

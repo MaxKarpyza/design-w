@@ -164,12 +164,6 @@ fn nothing_is_written_outside_the_project() {
     let refused = confined(Some(&roots), || s.execute("file.exportAssets", &json!({"ids": [id], "dir": outside})));
     assert!(refused.unwrap_err().to_string().contains("automation path rejected"));
     assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(&outside, inside.join("out")).unwrap();
-        assert!(confined(Some(&roots), || s.execute("file.exportAssets", &json!({"ids": [id], "dir": inside.join("out/deep")}))).is_err());
-        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
-    }
     let ok = confined(Some(&roots), || s.execute("file.exportAssets", &json!({"ids": [id], "dir": inside.join("public/figcraft")})));
     assert_eq!(ok.unwrap()["written"], 1);
 }

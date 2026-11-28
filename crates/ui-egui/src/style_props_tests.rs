@@ -14,11 +14,7 @@ fn id(v: serde_json::Value) -> NodeId {
 
 /// The copy and paste keys of the platform the tests run on.
 fn chord() -> Modifiers {
-    if cfg!(target_os = "macos") {
-        Modifiers { alt: true, command: true, ..Default::default() }
-    } else {
-        Modifiers { alt: true, ctrl: true, command: true, ..Default::default() }
-    }
+    Modifiers { alt: true, ctrl: true, command: true, ..Default::default() }
 }
 
 /// Cmd/Ctrl+Alt+V: with Alt held the desktop shell delivers its press as for any other key.

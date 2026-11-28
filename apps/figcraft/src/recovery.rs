@@ -271,10 +271,6 @@ fn remove_kept(w: Waiting) {
 /// The extension of notes older versions wrote beside a copy (removed with it).
 const ONLINE: &str = "online";
 
-/// How long the startup waits, once, for folder locks that may free themselves (#334).
-#[cfg(unix)]
-const LOCK_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
-
 /// Lock the folder `dir` (`WouldBlock` while another process holds it).
 fn lock_folder(dir: &Path) -> Result<File, std::fs::TryLockError> {
     let lock = File::options().write(true).create(true).truncate(false).open(dir.join(LOCK)).map_err(std::fs::TryLockError::Error)?;
@@ -294,22 +290,9 @@ fn write_atomic(path: &Path, doc: &figcraft_engine::doc::Document, versions: &[V
     std::fs::rename(&tmp, path).is_ok()
 }
 
-/// Write `bytes` to `path`, created (or cut back) readable by its owner only on Unix.
+/// Write `bytes` to `path`.
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        let mut opts = std::fs::OpenOptions::new();
-        opts.write(true).create(true).truncate(true).mode(0o600);
-        let mut f = opts.open(path)?;
-        // `mode` applies to a new file only: one that was there keeps its mode unless set.
-        f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-        std::io::Write::write_all(&mut f, bytes)
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::write(path, bytes)
-    }
+    std::fs::write(path, bytes)
 }
 
 /// [`recover_all`], for a start that keeps nothing waiting: how many documents came back as
@@ -338,7 +321,7 @@ pub fn recover_all(root: &Path, s: &mut Session) -> Recovered {
             }
         }
     };
-    let (mut free, mut held) = (Vec::new(), Vec::new());
+    let mut free = Vec::new();
     for e in entries.flatten() {
         let path = e.path();
         if !path.is_dir() {
@@ -346,20 +329,9 @@ pub fn recover_all(root: &Path, s: &mut Session) -> Recovered {
             continue;
         }
         // Still running (another window of the app), or not ours to take.
-        match lock_folder(&path) {
-            Ok(lock) => free.push((path, lock)),
-            Err(std::fs::TryLockError::WouldBlock) => held.push(path),
-            Err(_) => {}
+        if let Ok(lock) = lock_folder(&path) {
+            free.push((path, lock));
         }
-    }
-    // A child between its `fork` and its `exec` shares the run's open descriptors, and a `flock`
-    // lasts while any of them is open, so an ended run's folder can look held for a moment. Wait
-    // once, however many folders are held, and try those again (#334). Windows doesn't pass the
-    // lock to child processes.
-    #[cfg(unix)]
-    if !held.is_empty() {
-        std::thread::sleep(LOCK_WAIT);
-        free.extend(held.into_iter().filter_map(|path| lock_folder(&path).ok().map(|lock| (path, lock))));
     }
     for (path, lock) in free {
         let lock = Arc::new(lock);

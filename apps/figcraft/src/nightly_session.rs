@@ -44,8 +44,6 @@ fn atomic_write_no_follow(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut file = options.open(&temporary)?;
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
@@ -256,40 +254,5 @@ mod tests {
         assert_eq!(fields, ["schema_version", "channel", "version", "commit"].into_iter().collect());
         assert!(data["commit"].is_null(), "missing provenance must not be invented");
         watch.complete().unwrap();
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn reserved_state_aliases_do_not_modify_external_files() {
-        let fixture = Fixture::new();
-        let external = fixture.0.join("stable-document");
-        std::fs::write(&external, b"stable bytes").unwrap();
-        for name in [LEASE, RECORD] {
-            let alias = fixture.0.join(name);
-            std::os::unix::fs::symlink(&external, &alias).unwrap();
-            assert!(Session::begin(Some(&fixture.0), "nightly", None).is_err());
-            assert_eq!(std::fs::read(&external).unwrap(), b"stable bytes");
-            std::fs::remove_file(alias).unwrap();
-        }
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn the_record_writer_refuses_links_at_the_destination_and_at_its_temporary_name() {
-        let fixture = Fixture::new();
-        let external = fixture.0.join("outside.json");
-        std::fs::write(&external, b"outside bytes").unwrap();
-        let destination = fixture.0.join(RECORD);
-        std::os::unix::fs::symlink(&external, &destination).unwrap();
-        atomic_write_no_follow(&destination, b"nightly bytes").unwrap();
-        assert_eq!(std::fs::read(&external).unwrap(), b"outside bytes", "the link's target is never written");
-        assert_eq!(std::fs::read(&destination).unwrap(), b"nightly bytes");
-
-        let mut temporary = destination.clone();
-        temporary.set_extension("json.tmp");
-        std::os::unix::fs::symlink(&external, &temporary).unwrap();
-        atomic_write_no_follow(&destination, b"next bytes").unwrap();
-        assert_eq!(std::fs::read(&external).unwrap(), b"outside bytes", "a planted temporary link is not followed");
-        assert_eq!(std::fs::read(&destination).unwrap(), b"next bytes");
     }
 }

@@ -589,7 +589,7 @@ fn the_save_shortcut_saves_from_a_field_with_what_was_typed() {
     // Cmd/Ctrl+S with the keyboard in a panel field saved nothing (#1157). It commits the field
     // first (as clicking away does), then saves; the field lets go of the keyboard.
     // Shift+Cmd/Ctrl+S does the same through Save as.
-    let cmd = if cfg!(target_os = "macos") { Modifiers::COMMAND } else { Modifiers::COMMAND.plus(Modifiers::CTRL) };
+    let cmd = Modifiers::COMMAND.plus(Modifiers::CTRL);
     let (mut u, a, _) = setup();
     let dir = std::env::temp_dir().join(format!("figcraft-save-from-field-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -1221,7 +1221,7 @@ fn a_deferred_field_save_keeps_its_document_when_the_next_input_switches_tabs() 
             assert_eq!(u.ctx.data(|d| d.get_temp::<String>(Id::unique("pos_x").with("editing"))), Some("77".into()), "raw text reached X's draft");
         }
         assert_eq!(geom(&u, a).0, 10.0, "the field has not committed before the shortcut");
-        let mut modifiers = if cfg!(target_os = "macos") { Modifiers::COMMAND } else { Modifiers::COMMAND.plus(Modifiers::CTRL) };
+        let mut modifiers = Modifiers::COMMAND.plus(Modifiers::CTRL);
         if save_as {
             modifiers = modifiers.plus(Modifiers::SHIFT);
         }
@@ -1300,7 +1300,7 @@ fn a_deferred_field_save_does_not_retarget_a_closed_moved_or_foreign_owner() {
             u.frame(vec![Event::Text("77".into())]);
             assert_eq!(u.ctx.data(|d| d.get_temp::<String>(Id::unique("pos_x").with("editing"))), Some("77".into()), "raw text reached X's draft");
             assert_eq!(geom(&u, a).0, 10.0, "typed field text is not committed before Save");
-            let mut modifiers = if cfg!(target_os = "macos") { Modifiers::COMMAND } else { Modifiers::COMMAND.plus(Modifiers::CTRL) };
+            let mut modifiers = Modifiers::COMMAND.plus(Modifiers::CTRL);
             if save_as {
                 modifiers = modifiers.plus(Modifiers::SHIFT);
             }

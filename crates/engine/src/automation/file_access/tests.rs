@@ -62,22 +62,10 @@ impl Drop for Fixture {
     }
 }
 
-#[cfg(unix)]
-fn symlink_dir(target: &Path, link: &Path) -> bool {
-    std::os::unix::fs::symlink(target, link).is_ok()
-}
-
-#[cfg(windows)]
 fn symlink_dir(target: &Path, link: &Path) -> bool {
     std::os::windows::fs::symlink_dir(target, link).is_ok()
 }
 
-#[cfg(unix)]
-fn symlink_file(target: &Path, link: &Path) -> bool {
-    std::os::unix::fs::symlink(target, link).is_ok()
-}
-
-#[cfg(windows)]
 fn symlink_file(target: &Path, link: &Path) -> bool {
     std::os::windows::fs::symlink_file(target, link).is_ok()
 }

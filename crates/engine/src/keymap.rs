@@ -18,9 +18,9 @@ pub enum Platform {
 }
 
 impl Platform {
-    /// The platform this build runs on (the web build asks the browser instead, in the UI).
+    /// The platform this build runs on.
     pub const fn current() -> Self {
-        if cfg!(target_os = "macos") { Self::Mac } else { Self::Other }
+        Self::Other
     }
 }
 

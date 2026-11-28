@@ -77,7 +77,7 @@ pub fn headless_context() -> egui::Context {
 pub(crate) fn host() -> Arc<Host> {
     let builder = Host::builder(AppInfo { id: "s.design.bazarow", name: "DESIGN-S", version: env!("CARGO_PKG_VERSION") });
     #[cfg(not(target_arch = "wasm32"))]
-    let builder = builder.icon_png(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/s.design.bazarow.png"));
+    let builder = builder.icon_png(include_bytes!("../../../assets/app-icon/design-s-128.png"));
     Arc::new(builder.build())
 }
 

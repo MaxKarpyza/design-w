@@ -9,8 +9,6 @@
 #[cfg(all(target_os = "windows", target_env = "gnu", not(windows_slim_errors)))]
 compile_error!("Windows GNU builds must set windows_slim_errors to keep UI Automation responsive");
 
-#[cfg(target_os = "macos")]
-mod apple_events;
 mod args;
 // The build script includes the same file for the icon and version it embeds.
 #[cfg(test)]
@@ -26,8 +24,6 @@ mod recovery;
 mod services;
 mod startup;
 
-#[cfg(all(test, target_os = "macos"))]
-mod apple_events_tests;
 #[cfg(test)]
 mod args_tests;
 #[cfg(test)]
@@ -57,11 +53,7 @@ struct App {
     title: String,
     /// Shared with the services, which write the copies after a panic.
     recovery: recovery::Shared,
-    /// Documents and quit requests from Finder, the Dock and Open With.
-    #[cfg(target_os = "macos")]
-    apple_events: fmv_macos_events::Inbox,
-    /// The Nightly session record this window owns: finished on the controlled exit, where macOS
-    /// ends the process and `run_native` never returns.
+    /// The Nightly session record this window owns: finished on the controlled exit.
     nightly: crate::nightly_session::Shared,
     /// Set once this window drew the interrupted-session notice in a frame.
     nightly_notice: Arc<std::sync::atomic::AtomicBool>,
@@ -86,8 +78,6 @@ impl eframe::App for App {
             // Phase-safe background work: autosave and recovery deadlines. It runs on logic-only
             // callbacks too, so it never reads UI input.
             figcraft_ui_egui::windows::guard(fig, ctx, |fig| fig.background_tick(ctx));
-            #[cfg(target_os = "macos")]
-            apple_events::poll(&self.apple_events, fig, ctx);
             fig.title()
         });
         // Window title follows the document.
@@ -138,17 +128,13 @@ impl eframe::App for App {
         // inside AppKit after `on_exit`), so the Nightly session record is finished here. The
         // call after `run_native` is the no-op fallback for a start that created no window.
         crate::nightly_session::finish_once(&self.nightly, self.nightly_notice.load(std::sync::atomic::Ordering::Relaxed));
-        // Everything is kept: end before the windows' teardown, where AppKit's Touch Bar support
-        // throws on the content view AccessKit restores (craft-libs#3, #781).
-        #[cfg(target_os = "macos")]
-        std::process::exit(0);
     }
 }
 
 /// The Windows taskbar identity of the Nightly: distinct from stable's, so both can be open.
 const NIGHTLY_WINDOW_ID: &str = "s.design.bazarow.nightly-v1";
 
-/// The window and Wayland/X11 app id: the Nightly's own, so its window is not the stable app's.
+/// The window app id: the Nightly's own, so its window is not the stable app's.
 fn window_app_id() -> &'static str {
     if launch_profile::current().is_nightly() { NIGHTLY_WINDOW_ID } else { "s.design.bazarow" }
 }
@@ -156,8 +142,6 @@ fn window_app_id() -> &'static str {
 /// Whether a desktop session can show a dialog (a headless run has no one to ask).
 fn desktop_session() -> bool {
     cfg!(windows)
-        || cfg!(target_os = "macos")
-        || (cfg!(target_os = "linux") && ["DISPLAY", "WAYLAND_DISPLAY"].into_iter().any(|key| std::env::var_os(key).is_some_and(|v| !v.is_empty())))
 }
 
 fn initialize_nightly_identity() -> Result<(), String> {
@@ -165,19 +149,16 @@ fn initialize_nightly_identity() -> Result<(), String> {
 }
 
 /// Whether a refusal may also open a native message box. Standard error always carries the reason;
-/// this only adds a box where one renders without the app's event loop. Never on macOS: rfd's alert
-/// there needs the AppKit run loop this start has not reached, so a refused nightly launch hung in
-/// an invisible modal instead of exiting (GridCraft Mac smoke, 2026-11-26).
-fn refusal_dialog(flavor: build_flavor::BuildFlavor, desktop_session: bool, macos: bool) -> bool {
-    build_flavor::needs_native_error(flavor, desktop_session) && !macos
+/// this only adds a box where one renders without the app's event loop.
+fn refusal_dialog(flavor: build_flavor::BuildFlavor, desktop_session: bool) -> bool {
+    build_flavor::needs_native_error(flavor, desktop_session)
 }
 
-/// Say why a launch profile was refused: in a dialog for a Nightly started from a Windows or
-/// X11/Wayland desktop (its release build has no console), and on standard error in every case (macOS
-/// included: a modal there before the event loop never appears). Always exits 2.
+/// Say why a launch profile was refused: in a dialog for a Nightly started from a Windows desktop
+/// (its release build has no console), and on standard error in every case. Always exits 2.
 fn report_launch_profile_error(error: &str) -> ! {
     eprintln!("DESIGN-S launch profile: {error}");
-    if refusal_dialog(build_flavor::COMPILED, desktop_session(), cfg!(target_os = "macos")) {
+    if refusal_dialog(build_flavor::COMPILED, desktop_session()) {
         if let Err(error) = initialize_nightly_identity() {
             eprintln!("DESIGN-S launch profile: {error}");
         } else {
@@ -394,12 +375,6 @@ fn main() -> eframe::Result {
     let nightly_record: nightly_session::Shared = Arc::new(Mutex::new(nightly_record));
     let exit_record = nightly_record.clone();
     let exit_notice = nightly_notice.clone();
-    // Registered before the event loop starts, so it catches the Finder event that launched the app
-    // as well as later ones. Lives until the event loop returns; the app creator only borrows it.
-    #[cfg(target_os = "macos")]
-    let apple_events = apple_events::AppleEvents::install();
-    #[cfg(target_os = "macos")]
-    let apple_events = &apple_events;
     let result = eframe::run_native(
         figcraft_ui_egui::channel::name(),
         options,
@@ -410,33 +385,13 @@ fn main() -> eframe::Result {
                 graphics.opened(&state.adapter.get_info());
             }
             with_app(|fig| fig.services.set_egui_context(&cc.egui_ctx));
-            // winit's own Quit (⌘Q) ends the process through `terminate:` without ever asking the
-            // app, so unsaved changes are lost with no warning (issue #857). This menu's Quit
-            // sends the root window a close request instead, and the unsaved-changes question
-            // asks just as it does for the close button. Failure keeps winit's menu: the app
-            // runs, but ⌘Q ends it without asking.
-            #[cfg(target_os = "macos")]
-            if let Err(e) = craft_menu::mac::install_app_menu(&cc.egui_ctx, figcraft_ui_egui::channel::name()) {
-                log::warn!("app menu: kept winit's Quit, which ends the app without asking: {e}");
-            }
-            Ok(Box::new(App {
-                ctx_slot,
-                title: String::new(),
-                recovery,
-                nightly: exit_record,
-                nightly_notice: exit_notice,
-                nightly_notice_pending,
-                #[cfg(target_os = "macos")]
-                apple_events: apple_events.connect(&cc.egui_ctx),
-            }))
+            Ok(Box::new(App { ctx_slot, title: String::new(), recovery, nightly: exit_record, nightly_notice: exit_notice, nightly_notice_pending }))
         }),
     );
     let frames = window.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().map_or(0, egui::Context::cumulative_frame_nr);
     // The fallback for a start that never reached `on_exit`; elsewhere the exit hook did it. It runs
-    // before the graphics handoff: on Unix the fallback `exec`s the restarted window from inside
-    // `graphics.finish`, so a record finished after it would never be written and the restarted
-    // window would report an unclean exit (and a Windows restart races the lease instead). A
-    // renderer handoff is a controlled completion (`nightly_session::complete`).
+    // before the graphics handoff: a Windows restart races the lease instead, and a renderer
+    // handoff is a controlled completion (`nightly_session::complete`).
     nightly_session::finish_once(&nightly_record, nightly_notice.load(std::sync::atomic::Ordering::Relaxed));
     // Start again on other graphics, or say why instead of quitting silently: release builds on
     // Windows have no console. A handoff start does not reach the window here.
@@ -451,9 +406,7 @@ fn reopens_files(first_run: bool, start_on_home: bool) -> bool {
 
 /// The title bar FigCraft starts with, decided by the shared craft-window crate so every Craft app
 /// agrees on who draws the frame per desktop. The override variable is `FIGCRAFT_TITLEBAR`
-/// (`app` / `system`). macOS keeps its inset traffic lights unchanged (craft-window returns the
-/// desktop frame there); Windows keeps the system frame; on Linux the compositor/window manager
-/// decides (KDE/Sway/Hyprland/COSMIC and X11 keep the native frame, GNOME gets the custom one).
+/// (`app` / `system`). Windows keeps the system frame.
 fn desktop_title_bar() -> figcraft_ui_egui::TitleBar {
     let choice = craft_window::Choice::probe(craft_window::Prefix::new("FIGCRAFT"));
     title_bar_for(choice.into_frame())
@@ -462,20 +415,14 @@ fn desktop_title_bar() -> figcraft_ui_egui::TitleBar {
 /// Map craft-window's [`craft_window::Frame`] onto FigCraft's own [`figcraft_ui_egui::TitleBar`].
 ///
 /// `Frame::App` means the app draws its own frame — FigCraft's custom title bar. `Frame::Desktop`
-/// means the desktop draws it, but FigCraft keeps each platform's existing look there:
-/// - macOS: the inset title bar with its traffic lights (`TitleBar::Inset`), unchanged.
-/// - Windows: FigCraft's own custom title bar (`TitleBar::Custom`), unchanged — Windows never used
-///   the plain native frame, and craft-window returning `Desktop` on Windows must not change that.
-/// - Linux and the BSDs: the compositor's native frame (`TitleBar::Native`). This is the only
-///   behaviour change: KDE and the other server-side-decoration compositors now keep their frame.
+/// means the desktop draws it, but FigCraft keeps its existing look there: FigCraft's own custom
+/// title bar (`TitleBar::Custom`), unchanged - Windows never used the plain native frame, and
+/// craft-window returning `Desktop` on Windows must not change that.
 fn title_bar_for(frame: craft_window::Frame) -> figcraft_ui_egui::TitleBar {
     use figcraft_ui_egui::TitleBar;
     match frame {
-        craft_window::Frame::Desktop if cfg!(target_os = "macos") => TitleBar::Inset,
-        // Windows kept FigCraft's own title bar before this change; keep it.
-        craft_window::Frame::Desktop if cfg!(target_os = "windows") => TitleBar::Custom,
-        craft_window::Frame::Desktop => TitleBar::Native,
-        // The app draws the frame (GNOME's Wayland session, or a `FIGCRAFT_TITLEBAR=app` override).
+        craft_window::Frame::Desktop => TitleBar::Custom,
+        // The app draws the frame (a `FIGCRAFT_TITLEBAR=app` override).
         craft_window::Frame::App(_) => TitleBar::Custom,
     }
 }
@@ -510,33 +457,12 @@ mod title_bar_tests {
     /// native frame. The Linux case is the only behaviour change: KDE and the other
     /// server-side-decoration compositors now keep their native frame.
     #[test]
-    fn the_desktop_frame_is_mapped_per_platform() {
+    fn the_desktop_frame_is_mapped_to_the_custom_title_bar() {
+        // Windows kept its own title bar before and must keep it now.
         let bar = super::title_bar_for(craft_window::Frame::Desktop);
-        if cfg!(target_os = "macos") {
-            assert_eq!(bar, TitleBar::Inset);
-        } else if cfg!(target_os = "windows") {
-            // Windows kept its own title bar before and must keep it now.
-            assert_eq!(bar, TitleBar::Custom);
-            let viewport = super::window_chrome(egui::ViewportBuilder::default(), bar);
-            assert_eq!(viewport.decorations, Some(false));
-        } else {
-            assert_eq!(bar, TitleBar::Native);
-            let viewport = super::window_chrome(egui::ViewportBuilder::default(), bar);
-            assert_eq!(viewport.decorations, Some(true));
-        }
-    }
-
-    /// macOS is untouched by this change: its inset title bar with the system traffic lights stays,
-    /// and `window_chrome` still asks for the full-size content view rather than toggling the
-    /// window decorations.
-    #[test]
-    #[cfg(target_os = "macos")]
-    fn macos_keeps_its_inset_title_bar() {
-        let bar = super::desktop_title_bar();
-        assert_eq!(bar, TitleBar::Inset);
+        assert_eq!(bar, TitleBar::Custom);
         let viewport = super::window_chrome(egui::ViewportBuilder::default(), bar);
-        assert_eq!(viewport.fullsize_content_view, Some(true));
-        assert_eq!(viewport.title_shown, Some(false));
+        assert_eq!(viewport.decorations, Some(false));
     }
 }
 
@@ -558,10 +484,9 @@ mod refusal_dialog_tests {
     use crate::build_flavor::BuildFlavor;
 
     #[test]
-    fn a_refusal_never_blocks_on_a_modal_before_the_event_loop_on_macos() {
-        assert!(refusal_dialog(BuildFlavor::NightlyV1, true, false), "a desktop refusal still shows the box where one renders");
-        assert!(!refusal_dialog(BuildFlavor::NightlyV1, true, true), "macOS has no run loop yet: the modal would hang");
-        assert!(!refusal_dialog(BuildFlavor::NightlyV1, false, false), "a headless session has no box");
-        assert!(!refusal_dialog(BuildFlavor::Stable, true, false), "only a nightly refusal explains itself in a box");
+    fn a_refusal_shows_a_modal_only_on_a_desktop_nightly_start() {
+        assert!(refusal_dialog(BuildFlavor::NightlyV1, true), "a desktop refusal still shows the box where one renders");
+        assert!(!refusal_dialog(BuildFlavor::NightlyV1, false), "a headless session has no box");
+        assert!(!refusal_dialog(BuildFlavor::Stable, true), "only a nightly refusal explains itself in a box");
     }
 }

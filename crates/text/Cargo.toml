@@ -42,7 +42,3 @@ craft-font-catalog = { workspace = true }
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 flate2 = { workspace = true }
 icu_segmenter = { workspace = true, features = ["lstm"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-core-text = { version = "=22.0.0", default-features = false, features = ["link"] }
-objc2 = "0.6"

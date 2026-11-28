@@ -131,20 +131,14 @@ fn commands(as_json: bool, filter: Option<&str>, io: &mut Io) {
     }
 }
 
-/// Where the CLI keeps a document's conversation: `FIGCRAFT_AGENT_HISTORY`, else the platform's
-/// app-data folder for DESIGN-S (R12: history never leaves the machine).
+/// Where the CLI keeps a document's conversation: `FIGCRAFT_AGENT_HISTORY`, else the app-data
+/// folder for DESIGN-S (R12: history never leaves the machine).
 fn agent_history_dir() -> std::path::PathBuf {
     if let Some(dir) = std::env::var_os("FIGCRAFT_AGENT_HISTORY").filter(|d| !d.is_empty()) {
         return std::path::PathBuf::from(dir);
     }
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
-    if cfg!(target_os = "macos") {
-        home.join("Library/Application Support/DESIGN-S/history")
-    } else if let Some(data) = std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty()) {
-        std::path::PathBuf::from(data).join("DESIGN-S/history")
-    } else {
-        home.join(".local/share/DESIGN-S/history")
-    }
+    let data = std::env::var_os("APPDATA").map(std::path::PathBuf::from).unwrap_or_default();
+    data.join("DESIGN-S/history")
 }
 
 /// Run one agent turn on a document, then save it.

@@ -121,7 +121,7 @@ fn cmd_r_renames_the_selection_and_opens_its_parents() {
     // comes without `command` and Ctrl+R isn't a shortcut.
     let cmd = Modifiers::MAC_CMD | Modifiers::COMMAND;
     let ctrl = Modifiers { ctrl: true, command: true, ..Default::default() };
-    let keys: &[Modifiers] = if cfg!(target_os = "macos") { &[cmd] } else { &[cmd, ctrl] };
+    let keys: &[Modifiers] = &[cmd, ctrl];
     for (k, &held) in keys.iter().enumerate() {
         let (mut u, _, frame, child, _) = setup();
         u.app.session.execute("select.set", &json!({"ids": [child]})).unwrap();

@@ -163,15 +163,6 @@ fn the_variables_are_declared_on_their_flags() {
     }
 }
 
-#[cfg(unix)]
-#[test]
-fn a_file_name_that_is_not_valid_unicode_is_a_usage_error() {
-    use std::os::unix::ffi::OsStringExt;
-    let got = invoke([OsString::from("info"), OsString::from_vec(b"caf\xe9.figcraft".to_vec())]);
-    assert_eq!((got.code, got.out.as_str()), (2, ""));
-    assert!(got.err.starts_with("error: "), "{}", got.err);
-}
-
 #[test]
 fn perf_prints_its_tables_on_stdout_and_its_progress_on_stderr() {
     let got = invoke(["perf", "--no-system-fonts", "--layers", "10", "--instances", "5"]);

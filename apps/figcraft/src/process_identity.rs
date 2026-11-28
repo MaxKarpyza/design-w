@@ -4,26 +4,17 @@
 use std::sync::OnceLock;
 
 pub fn initialize(nightly: bool, app_id: &str) -> Result<(), String> {
-    configure(nightly && cfg!(windows), app_id, |id| {
+    configure(nightly, app_id, |id| {
         static RESULT: OnceLock<Result<(), String>> = OnceLock::new();
         RESULT
             .get_or_init(|| {
-                #[cfg(windows)]
-                {
-                    winsafe::SetCurrentProcessExplicitAppUserModelID(id)
-                        .map_err(|error| format!("cannot set the nightly Windows identity: {error}"))?;
-                    let actual = winsafe::GetCurrentProcessExplicitAppUserModelID()
-                        .map_err(|error| format!("cannot read back the nightly Windows identity: {error}"))?;
-                    if actual != id {
-                        return Err("the native Windows identity did not match the selected nightly channel".into());
-                    }
-                    Ok(())
+                winsafe::SetCurrentProcessExplicitAppUserModelID(id).map_err(|error| format!("cannot set the nightly Windows identity: {error}"))?;
+                let actual = winsafe::GetCurrentProcessExplicitAppUserModelID()
+                    .map_err(|error| format!("cannot read back the nightly Windows identity: {error}"))?;
+                if actual != id {
+                    return Err("the native Windows identity did not match the selected nightly channel".into());
                 }
-                #[cfg(not(windows))]
-                {
-                    let _ = id;
-                    Ok(())
-                }
+                Ok(())
             })
             .clone()
     })

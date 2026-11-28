@@ -733,13 +733,7 @@ fn interact(ui: &Ui, resp: &Response, recents: &mut Recents, file: &Shown) -> Op
 
 /// The platform's name for showing a file in its folder.
 fn reveal_label() -> &'static str {
-    if cfg!(target_os = "macos") {
-        tr("Show in Finder")
-    } else if cfg!(windows) {
-        tr("Show in Explorer")
-    } else {
-        tr("Show in folder")
-    }
+    tr("Show in Explorer")
 }
 
 /// The arrow keys on the selected file: the one `step` away in `files` (wrapping at row ends,

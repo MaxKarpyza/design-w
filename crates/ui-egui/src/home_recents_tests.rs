@@ -388,13 +388,7 @@ fn the_context_menu_opens_shows_in_the_folder_and_removes() {
     click_with(&mut u, text_center(&s, "icon"), PointerButton::Secondary);
     let s = flat(&u.frame_output(vec![]).shapes);
     assert_eq!(file(&recents(&u), "icon")["selected"], true, "a right-click selects");
-    let reveal = if cfg!(target_os = "macos") {
-        "Show in Finder"
-    } else if cfg!(windows) {
-        "Show in Explorer"
-    } else {
-        "Show in folder"
-    };
+    let reveal = "Show in Explorer";
     for item in ["Open", reveal, "Remove from recents"] {
         assert!(has_text(&s, item), "{item}");
     }

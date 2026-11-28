@@ -48,18 +48,12 @@ pub(crate) fn config_dir_for(profile: &crate::launch_profile::Profile, probe: &c
 /// The platform's config folder, read from the environment as before: `%APPDATA%` on Windows,
 /// so a test's own `APPDATA` keeps the app away from the user's settings.
 fn platform_dir() -> Option<PathBuf> {
-    #[cfg(target_os = "macos")]
-    let base = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support"));
-    #[cfg(target_os = "windows")]
-    let base = std::env::var_os("APPDATA").map(PathBuf::from);
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
-    base
+    std::env::var_os("APPDATA").map(PathBuf::from)
 }
 
 /// The settings folder by the suite's rules (craft-settings), from what `probe` sees:
 /// `DESIGN_S_CONFIG_DIR` (set but empty: none, nothing read or written); a `portable` file next
-/// to the executable (next to the `.app` on macOS), which puts them in `config/` beside it; else
+/// to the executable, which puts them in `config/` beside it; else
 /// `DESIGN-S` in the platform folder. A portable folder without
 /// preferences yet starts with a copy of the platform folder's, so an existing copy that becomes
 /// portable keeps its settings; the original stays for an installed app. No platform folder: none.
@@ -124,168 +118,43 @@ impl Desktop {
         }
     }
 
-    /// winit reports no system theme on Linux and the BSDs: there the freedesktop colour scheme
-    /// answers instead, read once and then watched in the background, calling `wake` when it
-    /// changes (an idle window draws no frames). Elsewhere this does nothing.
+    /// Windows reads the colour scheme itself; this does nothing here and keeps the trait's
+    /// signature.
     pub fn follow_system_dark(&self, wake: impl Fn() + Send + 'static) {
-        #[cfg(all(unix, not(target_os = "macos")))]
-        if let Err(e) = std::thread::Builder::new().name("figcraft-theme".into()).spawn({
-            let dark = self.dark.clone();
-            move || watch_system_dark(&dark, &wake)
-        }) {
-            log::info!("colour scheme: can't start the watcher: {e}");
-        }
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
         let _ = wake;
     }
 }
 
 /// The system's preferred interface languages, most preferred first, comma-separated
-/// ("nl-NL,de-DE,en-US"): Windows' language list, macOS's AppleLanguages, `LANGUAGE` and the
-/// locale variables elsewhere. The UI shows the first language in the list that has a catalog.
-/// Windows keeps only its first preferred language (and English when it has no catalog): that
+/// ("nl-NL,de-DE,en-US"): Windows' language list. The UI shows the first language in the list
+/// that has a catalog. Windows keeps only its first preferred language (and English when it has
+/// no catalog): that
 /// list is also the input-language list, so a language added for a keyboard (Deutsch on a Polish
 /// system) must not decide the interface language.
 fn system_language() -> Option<String> {
-    #[cfg(target_os = "windows")]
-    {
-        windows::System::UserProfile::GlobalizationPreferences::Languages()
-            .and_then(|l| l.GetAt(0))
-            .map(|s| s.to_string())
-            .inspect_err(|e| log::info!("language: can't read the system languages: {e}"))
-            .ok()
-    }
-    // `defaults` prints a list: ( "es-ES", en ).
-    #[cfg(target_os = "macos")]
-    {
-        let out = std::process::Command::new("defaults").args(["read", "-g", "AppleLanguages"]).output().ok()?;
-        let list: Vec<String> = String::from_utf8_lossy(&out.stdout)
-            .split(['(', ',', ')'])
-            .map(|s| s.trim().trim_matches('"').to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
-        Some(list.join(","))
-    }
-    // gettext's `LANGUAGE` priority list ("fr:de"), then the locale ("fr_FR.UTF-8").
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty() && v != "C" && v != "POSIX");
-        let locale = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(var);
-        let list: Vec<String> = var("LANGUAGE").map(|l| l.replace(':', ",")).into_iter().chain(locale).collect();
-        (!list.is_empty()).then(|| list.join(","))
-    }
-    #[cfg(not(any(windows, unix)))]
-    {
-        None
-    }
+    windows::System::UserProfile::GlobalizationPreferences::Languages()
+        .and_then(|l| l.GetAt(0))
+        .map(|s| s.to_string())
+        .inspect_err(|e| log::info!("language: can't read the system languages: {e}"))
+        .ok()
 }
 
 /// Whether the system's accessibility settings ask for reduced motion: Windows' animation
 /// effects (`UISettings.AnimationsEnabled`), macOS's Reduce motion, GNOME's animations.
 fn system_reduce_motion() -> bool {
-    #[cfg(target_os = "windows")]
-    {
-        match windows::UI::ViewManagement::UISettings::new().and_then(|s| s.AnimationsEnabled()) {
-            Ok(on) => !on,
-            Err(e) => {
-                log::info!("reduce motion: can't read the animation setting: {e}");
-                false
-            }
+    match windows::UI::ViewManagement::UISettings::new().and_then(|s| s.AnimationsEnabled()) {
+        Ok(on) => !on,
+        Err(e) => {
+            log::info!("reduce motion: can't read the animation setting: {e}");
+            false
         }
     }
-    #[cfg(target_os = "macos")]
-    {
-        command_says("defaults", &["read", "com.apple.universalaccess", "reduceMotion"], "1")
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        command_says("gsettings", &["get", "org.gnome.desktop.interface", "enable-animations"], "false")
-    }
-    #[cfg(not(any(windows, unix)))]
-    {
-        false
-    }
-}
-
-/// Whether `program args` runs and prints `want` (trimmed).
-#[cfg(unix)]
-fn command_says(program: &str, args: &[&str], want: &str) -> bool {
-    std::process::Command::new(program)
-        .args(args)
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == want)
 }
 
 /// [`Desktop::dark`]: the colour scheme is unknown, dark, or light.
 const DARK_UNKNOWN: u8 = 0;
 const DARK_DARK: u8 = 1;
 const DARK_LIGHT: u8 = 2;
-
-#[cfg(all(unix, not(target_os = "macos")))]
-const PORTAL: &str = "org.freedesktop.portal.Desktop";
-#[cfg(all(unix, not(target_os = "macos")))]
-const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
-
-/// The desktop's colour scheme through the freedesktop settings portal
-/// (`org.freedesktop.appearance` / `color-scheme`: 1 dark, 2 light, 0 no preference, which is
-/// light), read once and then watched for changes, each one calling `wake`. Without a session bus
-/// or a portal the scheme stays unknown and the UI keeps its light fallback.
-#[cfg(all(unix, not(target_os = "macos")))]
-fn watch_system_dark(dark: &AtomicU8, wake: &dyn Fn()) {
-    use zbus::zvariant::Value;
-    const SETTINGS: &str = "org.freedesktop.portal.Settings";
-    const APPEARANCE: &str = "org.freedesktop.appearance";
-    // `Read` (portals before 1.17, which lack `ReadOne`) wraps the value in one more variant.
-    let scheme = |v: &Value| match v {
-        Value::U32(x) => *x,
-        Value::Value(inner) => match **inner {
-            Value::U32(x) => x,
-            _ => 0,
-        },
-        _ => 0,
-    };
-    let store = |v: u32| {
-        let new = match v {
-            1 => DARK_DARK,
-            2 => DARK_LIGHT,
-            _ => DARK_UNKNOWN,
-        };
-        if dark.swap(new, Ordering::Relaxed) != new {
-            wake();
-        }
-    };
-    let Ok(conn) = zbus::blocking::connection::Builder::session().and_then(|b| b.build()) else {
-        log::info!("colour scheme: no session bus: the system theme isn't followed");
-        return;
-    };
-    let read = |method: &str| -> zbus::Result<u32> {
-        let reply = conn.call_method(Some(PORTAL), PORTAL_PATH, Some(SETTINGS), method, &(APPEARANCE, "color-scheme"))?;
-        let body = reply.body();
-        Ok(scheme(&body.deserialize::<Value>()?))
-    };
-    match read("ReadOne").or_else(|_| read("Read")) {
-        Ok(v) => store(v),
-        Err(e) => log::info!("colour scheme: can't read the system setting: {e}"),
-    }
-    let watch = || -> zbus::Result<()> {
-        let rule =
-            zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).sender(PORTAL)?.interface(SETTINGS)?.member("SettingChanged")?.build();
-        for msg in zbus::blocking::MessageIterator::for_match_rule(rule, &conn, Some(8))? {
-            let msg = msg?;
-            let body = msg.body();
-            let Ok((namespace, key, value)) = body.deserialize::<(String, String, Value<'_>)>() else { continue };
-            if namespace == APPEARANCE && key == "color-scheme" {
-                store(scheme(&value));
-            }
-        }
-        Ok(())
-    };
-    if let Err(e) = watch() {
-        log::info!("colour scheme: can't watch the system setting: {e}");
-    }
-}
 
 /// Show `path` in the file manager, off this thread: the desktop may be slow to answer and the
 /// file manager keeps running.
@@ -299,58 +168,17 @@ fn reveal(path: &Path) -> std::io::Result<()> {
     std::thread::Builder::new().name("figcraft-reveal".into()).spawn(show).map(|_| ())
 }
 
-/// `path` selected in Finder and Explorer, and through the desktop portal where there is one;
-/// otherwise its folder. A sandboxed app has to ask the portal: a file picked there lives at
-/// `/run/user/…/doc/<id>/<name>`, and opening that folder opens the document itself, in whatever
-/// app takes its type (#1701).
+/// `path` selected in Explorer.
 fn show_in_file_manager(path: &Path) -> std::io::Result<()> {
-    #[cfg(all(unix, not(target_os = "macos")))]
-    if shown_by_portal(path, open_directory) {
-        return Ok(());
-    }
-    #[cfg(target_os = "macos")]
+    let mut arg = std::ffi::OsString::from("/select,");
+    arg.push(path);
     let mut command = {
-        let mut c = std::process::Command::new("open");
-        c.arg("-R").arg(path);
-        c
-    };
-    #[cfg(windows)]
-    let mut command = {
-        let mut arg = std::ffi::OsString::from("/select,");
-        arg.push(path);
         let mut c = std::process::Command::new("explorer");
         c.arg(arg);
         c
     };
-    #[cfg(not(any(target_os = "macos", windows)))]
-    let mut command = {
-        let mut c = std::process::Command::new("xdg-open");
-        c.arg(path.parent().unwrap_or(path));
-        c
-    };
     // Waited for so it leaves no zombie.
     command.spawn()?.wait().map(|_| ())
-}
-
-/// Whether `portal`, handed `path` itself opened (not its folder), took it.
-#[cfg(any(test, all(unix, not(target_os = "macos"))))]
-fn shown_by_portal(path: &Path, portal: impl FnOnce(&std::fs::File) -> Result<(), String>) -> bool {
-    let shown = std::fs::File::open(path).map_err(|e| e.to_string()).and_then(|f| portal(&f));
-    if let Err(e) = &shown {
-        log::info!("show in folder: the portal didn't take it ({e}); opening the folder");
-    }
-    shown.is_ok()
-}
-
-/// The portal's `OpenDirectory` (version 3 of `org.freedesktop.portal.OpenURI`): the file manager
-/// opens on the folder holding `file`, with it selected.
-#[cfg(all(unix, not(target_os = "macos")))]
-fn open_directory(file: &std::fs::File) -> Result<(), String> {
-    use zbus::zvariant::{Fd, Value};
-    const OPEN_URI: &str = "org.freedesktop.portal.OpenURI";
-    let conn = zbus::blocking::Connection::session().map_err(|e| e.to_string())?;
-    let body = ("", Fd::from(file), std::collections::HashMap::<&str, Value<'_>>::new());
-    conn.call_method(Some(PORTAL), PORTAL_PATH, Some(OPEN_URI), "OpenDirectory", &body).map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// The preferences' file in the config folder.
@@ -382,17 +210,12 @@ pub(crate) fn write_prefs(dir: &Path, prefs: &Prefs) {
     }
 }
 
-/// Write `bytes` to `path`, owner read/write only on Unix from before the first byte (a leftover
-/// file from a crash is narrowed too: the mode given at open only applies to new files).
+/// Write `bytes` to `path`.
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
     let mut f = o.open(path)?;
-    #[cfg(unix)]
-    f.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
     f.write_all(bytes)
 }
 
@@ -420,27 +243,7 @@ fn picked(pick: impl Future<Output = Option<rfd::FileHandle>> + 'static) -> Dial
     Box::pin(async move { pick.await.map(|f| f.path().to_path_buf()) })
 }
 
-#[cfg(target_os = "macos")]
-const MACOS_PASTEBOARD_PNG: &str = "public.png";
-
-/// How long a clipboard read may wait on the app that copied (Linux and the BSDs).
-#[cfg(all(unix, not(target_os = "macos")))]
-const CLIPBOARD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
-
-/// Read the clipboard. On Linux and the BSDs the read runs on a helper thread with its own handle
-/// and gives up after [`CLIPBOARD_TIMEOUT`]: a Wayland read waits on the app that copied with no
-/// timeout of its own, so an app that hangs must not hang the window too.
-#[cfg(all(unix, not(target_os = "macos")))]
-fn read_clipboard<T: Send + 'static>(_: &mut arboard::Clipboard, read: fn(&mut arboard::Clipboard) -> Option<T>) -> Option<T> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(arboard::Clipboard::new().ok().and_then(|mut c| read(&mut c)));
-    });
-    rx.recv_timeout(CLIPBOARD_TIMEOUT).ok().flatten()
-}
-
 /// Read the clipboard (the system's own reads don't wait on the app that copied).
-#[cfg(not(all(unix, not(target_os = "macos"))))]
 fn read_clipboard<T>(c: &mut arboard::Clipboard, read: fn(&mut arboard::Clipboard) -> Option<T>) -> Option<T> {
     read(c)
 }
@@ -538,18 +341,6 @@ impl Services for Desktop {
         }
         Some((w, h, img.bytes.into_owned()))
     }
-    #[cfg(target_os = "macos")]
-    fn clipboard_image_file(&mut self) -> Option<PathBuf> {
-        let files = self.clipboard.as_mut()?.get().file_list().ok()?;
-        let [path] = files.as_slice() else { return None };
-        image::ImageFormat::from_path(path).ok()?.reading_enabled().then(|| path.clone())
-    }
-    #[cfg(target_os = "macos")]
-    fn clipboard_get_png(&mut self) -> Option<Vec<u8>> {
-        let board = objc2_app_kit::NSPasteboard::generalPasteboard();
-        let png = board.dataForType(&objc2_foundation::NSString::from_str(MACOS_PASTEBOARD_PNG))?;
-        (png.len() <= figcraft_ui_egui::MAX_CLIPBOARD_PNG_BYTES).then(|| png.to_vec())
-    }
     fn open_url(&mut self, url: &str) {
         let _ = webbrowser::open(url);
     }
@@ -590,70 +381,10 @@ impl Services for Desktop {
 
 /// The window icon from the bundled app icon (if present).
 pub fn window_icon() -> Option<egui::IconData> {
-    // macOS wants Apple's padded grid; the other platforms the rounded tile edge to edge.
-    #[cfg(target_os = "macos")]
     let bytes = include_bytes!("../../../assets/app-icon/design-s-256.png");
-    #[cfg(not(target_os = "macos"))]
-    let bytes = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/s.design.bazarow.png");
     let img = image::load_from_memory(bytes).ok()?.to_rgba8();
     let (w, h) = img.dimensions();
     Some(egui::IconData { rgba: img.into_raw(), width: w, height: h })
-}
-
-#[cfg(test)]
-mod reveal_tests {
-    use std::cell::Cell;
-    use std::io::Read;
-
-    use super::shown_by_portal;
-
-    fn folder(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("figcraft-reveal-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    /// The portal is handed the file itself: from a sandbox, its folder reads as the document
-    /// and the desktop offers to open that instead of showing it (#1701).
-    #[test]
-    fn the_portal_is_handed_the_file_not_its_folder() {
-        let dir = folder("file");
-        let path = dir.join("Travel Anxiety App.fig");
-        std::fs::write(&path, b"the file").unwrap();
-        let portal = |mut file: &std::fs::File| {
-            let mut read = String::new();
-            file.read_to_string(&mut read).map_err(|e| e.to_string())?;
-            assert_eq!(read, "the file");
-            Ok(())
-        };
-        assert!(shown_by_portal(&path, portal));
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn without_a_portal_or_the_file_the_folder_opens_instead() {
-        let dir = folder("fallback");
-        let path = dir.join("a.fig");
-        std::fs::write(&path, b"x").unwrap();
-        assert!(!shown_by_portal(&path, |_| Err("no such method".into())), "an older portal");
-        // A file that's gone never reaches the portal.
-        let asked = Cell::new(false);
-        let portal = |_: &std::fs::File| {
-            asked.set(true);
-            Ok(())
-        };
-        assert!(!shown_by_portal(&dir.join("gone.fig"), portal));
-        assert!(!asked.get());
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    /// An empty path opens nothing: no file for the portal, and `xdg-open ""` only prints its usage.
-    #[cfg(all(unix, not(target_os = "macos")))]
-    #[test]
-    fn revealing_runs_off_this_thread_and_falls_back_to_the_folder() {
-        let _ = super::show_in_file_manager(std::path::Path::new(""));
-        assert!(super::reveal(std::path::Path::new("")).is_ok());
-    }
 }
 
 #[cfg(test)]

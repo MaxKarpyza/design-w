@@ -22,30 +22,15 @@ const fn lower(backends: Backends) -> Attempt {
 
 #[test]
 fn windows_starts_on_direct3d_then_vulkan_then_opengl_then_lower_requirements() {
-    let list = attempts(None, true, false, DEFAULTS);
+    let list = attempts(None, true, DEFAULTS);
     assert_eq!(list, [normal(DX12_GL), normal(Backends::VULKAN), normal(Backends::GL), lower(DX12_GL)]);
     assert!(!list[0].backends.contains(Backends::VULKAN), "a Vulkan driver that faults can't be picked at first");
 }
 
 #[test]
-fn linux_falls_back_to_opengl_then_lower_requirements() {
-    assert_eq!(attempts(None, false, false, DEFAULTS), [normal(DEFAULTS), normal(Backends::GL), lower(DEFAULTS)]);
-    // OpenGL alone is tried once.
-    assert_eq!(attempts(None, false, false, Backends::GL), [normal(Backends::GL), lower(Backends::GL)]);
-}
-
-#[test]
-fn macos_has_no_opengl_so_it_only_lowers_the_requirements() {
-    assert_eq!(attempts(None, false, true, DEFAULTS), [normal(DEFAULTS), lower(DEFAULTS)]);
-    assert_eq!(attempts(None, false, true, Backends::METAL), [normal(Backends::METAL), lower(Backends::METAL)]);
-}
-
-#[test]
-fn wgpu_backend_names_the_one_attempt_on_every_system() {
-    for (windows, macos) in [(true, false), (false, false), (false, true)] {
-        for asked in [Backends::VULKAN, Backends::DX12, Backends::GL, Backends::VULKAN | Backends::GL] {
-            assert_eq!(attempts(Some(asked), windows, macos, DEFAULTS), [normal(asked)], "windows: {windows}, macos: {macos}");
-        }
+fn wgpu_backend_names_the_one_attempt() {
+    for asked in [Backends::VULKAN, Backends::DX12, Backends::GL, Backends::VULKAN | Backends::GL] {
+        assert_eq!(attempts(Some(asked), true, DEFAULTS), [normal(asked)]);
     }
 }
 
@@ -77,12 +62,8 @@ fn only_a_graphics_failure_while_starting_up_starts_again_and_never_past_the_las
 
 #[test]
 fn the_message_names_the_apis_this_build_has() {
-    let windows = attempts(None, true, false, DEFAULTS);
+    let windows = attempts(None, true, DEFAULTS);
     assert_eq!(names(&windows, Backends::all()), "Direct3D 12, Vulkan, OpenGL");
-    let linux = attempts(None, false, false, DEFAULTS);
-    assert_eq!(names(&linux, Backends::VULKAN | Backends::GL), "Vulkan, OpenGL");
-    let macos = attempts(None, false, true, DEFAULTS);
-    assert_eq!(names(&macos, Backends::METAL), "Metal");
 }
 
 fn create_new(options: &WgpuConfiguration) -> Option<&WgpuSetupCreateNew> {
@@ -94,7 +75,7 @@ fn create_new(options: &WgpuConfiguration) -> Option<&WgpuSetupCreateNew> {
 
 #[test]
 fn every_attempt_compiles_with_fxc_and_leaves_the_indirect_validation_out() {
-    for attempt in [normal(Backends::DX12), lower(Backends::METAL)] {
+    for attempt in [normal(Backends::DX12), lower(Backends::GL)] {
         let mut options = WgpuConfiguration::default();
         let power = create_new(&options).map(|c| c.power_preference);
         apply(&mut options, attempt);

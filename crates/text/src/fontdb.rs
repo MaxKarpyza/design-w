@@ -1297,57 +1297,19 @@ impl FontDb {
 
 /// The folders this platform keeps installed and activated fonts in, walked by the font scan.
 fn system_font_dirs() -> Vec<std::path::PathBuf> {
-    #[allow(unused_mut)]
     let mut v: Vec<std::path::PathBuf> = Vec::new();
-    #[cfg(target_os = "macos")]
-    {
-        // Subfolders (`Supplemental`) are walked too.
-        v.push("/System/Library/Fonts".into());
-        v.push("/Library/Fonts".into());
-        if let Some(h) = std::env::var_os("HOME") {
-            let h = std::path::PathBuf::from(h);
-            v.push(h.join("Library/Fonts"));
-            // Adobe Fonts activates its fonts from here (hidden files named by number), without
-            // installing them into a font folder.
-            v.push(h.join("Library/Application Support/Adobe/CoreSync/plugins/livetype"));
-        }
-        // Fonts the system downloads (PingFang and other CJK faces on current versions) live in
-        // its asset store; `Assets` is the older versions' store.
-        for store in ["/System/Library/AssetsV2", "/System/Library/Assets"] {
-            v.extend(font_asset_dirs(std::path::Path::new(store)));
-        }
-    }
-    #[cfg(target_os = "windows")]
-    {
-        let windir = std::env::var_os("WINDIR").map(std::path::PathBuf::from).unwrap_or_else(|| "C:\\Windows".into());
-        v.push(windir.join("Fonts"));
-        if let Some(l) = std::env::var_os("LOCALAPPDATA") {
-            v.push(std::path::PathBuf::from(l).join("Microsoft\\Windows\\Fonts"));
-        }
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        // The standard folders, the user's (`~/.fonts`, `$XDG_DATA_HOME/fonts`), `$XDG_DATA_DIRS`
-        // and those fontconfig names (NixOS and Guix keep fonts only there).
-        v.extend(craft_font_catalog::font_dirs(&craft_font_catalog::FontEnv::from_process()));
+    let windir = std::env::var_os("WINDIR").map(std::path::PathBuf::from).unwrap_or_else(|| "C:\\Windows".into());
+    v.push(windir.join("Fonts"));
+    if let Some(l) = std::env::var_os("LOCALAPPDATA") {
+        v.push(std::path::PathBuf::from(l).join("Microsoft\\Windows\\Fonts"));
     }
     // Fonts any Craft app downloaded into the suite's font store (a download being installed is a
     // `.part` file, which the walk skips).
-    #[cfg(not(target_arch = "wasm32"))]
     v.extend(craft_font_catalog::font_store_dir(&craft_font_catalog::FontEnv::from_process()));
-    // Fontconfig usually lists folders already here (`/usr/share/fonts`): walk each once.
+    // Walk each folder once.
     let mut seen = std::collections::HashSet::new();
     v.retain(|d| seen.insert(d.clone()));
     v
-}
-
-/// The font folders (`com_apple_MobileAsset_Font*`, each holding `<id>.asset/AssetData/*.ttc`) in
-/// the macOS asset store `store`: only these are walked, not the store's voices, dictionaries and
-/// models.
-#[cfg(any(target_os = "macos", test))]
-fn font_asset_dirs(store: &std::path::Path) -> Vec<std::path::PathBuf> {
-    let Ok(rd) = std::fs::read_dir(store) else { return Vec::new() };
-    rd.flatten().filter(|e| e.file_name().to_str().is_some_and(|n| n.starts_with("com_apple_MobileAsset_Font"))).map(|e| e.path()).collect()
 }
 
 /// Adds the faces of every font file under `dir` (up to six folders deep) to `out`, keyed by
@@ -1426,20 +1388,6 @@ fn files_outside_dirs(files: Vec<std::path::PathBuf>, dirs: &[std::path::PathBuf
     files.into_iter().filter(|file| file.is_absolute() && !dirs.iter().any(|dir| file.starts_with(dir))).collect()
 }
 
-#[cfg(target_os = "macos")]
-fn font_manager_files() -> Vec<std::path::PathBuf> {
-    std::panic::catch_unwind(|| {
-        objc2::rc::autoreleasepool(|_| {
-            core_text::font_collection::create_for_all_families()
-                .get_descriptors()
-                .map(|descriptors| descriptors.iter().filter_map(|descriptor| descriptor.font_path()).collect())
-                .unwrap_or_default()
-        })
-    })
-    .unwrap_or_default()
-}
-
-#[cfg(not(target_os = "macos"))]
 fn font_manager_files() -> Vec<std::path::PathBuf> {
     Vec::new()
 }

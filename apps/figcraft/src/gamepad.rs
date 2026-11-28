@@ -1,11 +1,9 @@
 //! Controllers for the prototype player's key/gamepad triggers: the buttons held, as bits at their
 //! standard gamepad layout indices (`figcraft_doc::proto::GAMEPAD_BUTTONS`).
 //! Windows reads Windows.Gaming.Input (Xbox-compatible controllers, through the `windows` crate the
-//! app already uses). macOS, Linux and FreeBSD report none yet: the usual Rust controller library
-//! links the system's libudev on Linux, which the pure-Rust builds avoid.
+//! app already uses).
 
 /// The standard layout's buttons held on any controller (bit i: index i).
-#[cfg(target_os = "windows")]
 pub fn held() -> u32 {
     use windows::Gaming::Input::{Gamepad, GamepadButtons as B};
     // The standard index of each button Windows reports; the triggers are analog (down past halfway).
@@ -42,9 +40,4 @@ pub fn held() -> u32 {
         }
     }
     held
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn held() -> u32 {
-    0
 }
