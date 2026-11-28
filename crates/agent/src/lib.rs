@@ -22,6 +22,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
+pub mod attachments;
 pub mod audit;
 pub mod context;
 pub mod files;
@@ -36,6 +37,10 @@ pub mod settings;
 pub mod skills;
 pub mod tools;
 
+pub use attachments::{
+    Attachment, AttachmentError, AttachmentKind, AttachmentPrompt, Attachments, MAX_ATTACHED_TEXT_BYTES, MAX_ATTACHMENT_BYTES, format_bytes,
+    kind_for_path, truncate_text_bytes,
+};
 pub use audit::{Audit, Finding, Scope, Severity};
 pub use context::{Budget, Compaction, Transcript};
 pub use files::{FileError, FileRoots, FileTools};

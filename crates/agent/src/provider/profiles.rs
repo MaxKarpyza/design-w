@@ -181,6 +181,15 @@ mod tests {
     }
 
     #[test]
+    fn the_vision_setting_round_trips_through_settings_json() {
+        let mut p = ok_profile();
+        p.supports_vision = true;
+        let text = serde_json::to_string(&p).expect("serialize");
+        let back: Profile = serde_json::from_str(&text).expect("deserialize");
+        assert!(back.supports_vision);
+    }
+
+    #[test]
     fn masked_output_hides_the_key() {
         let p = ok_profile();
         let s = p.masked();

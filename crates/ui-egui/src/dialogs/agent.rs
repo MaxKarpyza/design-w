@@ -10,6 +10,7 @@ use figcraft_agent::provider::{Profile, Profiles, Secret};
 use figcraft_agent::settings::AgentSettings;
 
 use crate::FigApp;
+use crate::i18n::tr;
 
 #[derive(Clone)]
 struct State {
@@ -19,6 +20,7 @@ struct State {
     model: String,
     key: String,
     window: u64,
+    vision: bool,
     status: String,
     models: Vec<(String, Option<u64>)>,
     context_note: String,
@@ -33,6 +35,7 @@ impl Default for State {
             model: String::new(),
             key: String::new(),
             window: 200_000,
+            vision: false,
             status: String::new(),
             models: Vec::new(),
             context_note: String::new(),
@@ -66,6 +69,7 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
             state.model = profile.default_model.clone();
             state.key = profile.api_key.expose().to_string();
             state.window = profile.window();
+            state.vision = profile.supports_vision;
             state.context_note = format!("Saved context window: {}", state.window);
         }
         state.loaded = true;
@@ -113,6 +117,10 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
         ui.horizontal(|ui| {
             ui.label("Context window");
             ui.add(egui::DragValue::new(&mut state.window).range(1_000..=2_000_000));
+        });
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut state.vision, tr("Model accepts images"));
+            ui.label(RichText::new(tr("Images are sent to the model only when this is on.")).small().weak());
         });
         if ui.button("Save provider").clicked() {
             save(app, &mut state);
@@ -166,6 +174,7 @@ fn save(app: &mut FigApp, state: &mut State) {
     };
     let mut profile = Profile::new("Default", state.base_url.trim(), state.model.trim());
     profile.api_key = Secret::new(state.key.trim());
+    profile.supports_vision = state.vision;
     if state.window > 0 {
         profile.context_window = state.window;
     }

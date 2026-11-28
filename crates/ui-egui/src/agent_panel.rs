@@ -5,12 +5,14 @@
 //! and command registry. The document therefore stays live and undoable, and the window keeps
 //! drawing while the model thinks.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use egui::{RichText, Ui};
 use serde_json::Value;
 
+use figcraft_agent::attachments::{Attachment, AttachmentError, AttachmentKind, Attachments, format_bytes, kind_for_path};
 use figcraft_agent::context::{Budget, DesignState};
 use figcraft_agent::history::{HistoryRecord, HistoryStore, document_fingerprint};
 use figcraft_agent::provider::{EventSink, Message, OpenAiProvider, Profile, Provider, ProviderError, Role, StreamEvent};
@@ -19,7 +21,8 @@ use figcraft_agent::settings::AgentSettings;
 use figcraft_agent::skills::SkillLibrary;
 use figcraft_agent::tools::{HostServices, SessionHost, ToolEnvelope, ToolHost, default_registry};
 
-use crate::{FigApp, Session};
+use crate::i18n::{tr, trf};
+use crate::{FigApp, Session, a11y};
 
 #[derive(Clone)]
 struct Line {
@@ -60,6 +63,9 @@ pub struct AgentRuntime {
     awaiting_cost: Option<f64>,
     turn_undo: Option<(usize, u64)>,
     state: Arc<Mutex<Option<DesignState>>>,
+    attachments: Attachments,
+    attachment_message: String,
+    attachment_is_error: bool,
 }
 
 impl Default for AgentRuntime {
@@ -82,6 +88,9 @@ impl Default for AgentRuntime {
             awaiting_cost: None,
             turn_undo: None,
             state: Arc::new(Mutex::new(None)),
+            attachments: Attachments::new(),
+            attachment_message: String::new(),
+            attachment_is_error: false,
         }
     }
 }
@@ -90,6 +99,12 @@ impl AgentRuntime {
     /// The provider was saved: reload its label next frame.
     pub fn provider_changed(&mut self) {
         self.provider_loaded = false;
+    }
+
+    /// Adds an attachment in a UI test without running a dialog.
+    #[cfg(test)]
+    pub(crate) fn test_attach(&mut self, attachment: Attachment) {
+        self.attachments.add(attachment);
     }
 }
 
@@ -167,6 +182,8 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
     drain_events(app);
     let mut run_requested = false;
     let mut undo_requested = 0usize;
+    let mut attach_requested = false;
+    let mut paste_requested = false;
     {
         let rt = &mut app.agent;
         ui.horizontal(|ui| {
@@ -209,6 +226,51 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
                 undo_requested = steps;
             }
         });
+        ui.add_enabled_ui(!rt.running, |ui| {
+            ui.horizontal(|ui| {
+                let attach = ui.button(tr("Attach files"));
+                a11y::button(&attach, tr("Add files to the prompt"));
+                if attach.clicked() {
+                    attach_requested = true;
+                }
+                let paste = ui.button(tr("Paste image"));
+                a11y::button(&paste, tr("Paste an image from the clipboard"));
+                if paste.clicked() {
+                    paste_requested = true;
+                }
+                if !rt.attachments.is_empty() {
+                    ui.label(RichText::new(tr("Attachments")).small().weak());
+                }
+            });
+        });
+        if !rt.attachments.is_empty() {
+            let mut remove = None;
+            ui.horizontal_wrapped(|ui| {
+                for (index, attachment) in rt.attachments.items().iter().enumerate() {
+                    let label = format!("{} · {} · {}", attachment.name, attachment_type_label(attachment.kind), format_bytes(attachment.size));
+                    let chip = ui.label(RichText::new(&label).small());
+                    chip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
+                    if attachment.truncated {
+                        ui.label(RichText::new(tr("Text truncated")).small().weak());
+                    }
+                    let response = ui.small_button("×");
+                    a11y::button(&response, &trf("Remove {name}", &[("name", &attachment.name)]));
+                    if response.clicked() {
+                        remove = Some(index);
+                    }
+                }
+            });
+            if let Some(index) = remove {
+                rt.attachments.remove(index);
+            }
+            if rt.attachments.text_over_budget() {
+                ui.label(RichText::new(tr("Attachment text is capped at 10 MB per turn; text past the cap is left out.")).small().weak());
+            }
+        }
+        if !rt.attachment_message.is_empty() {
+            let text = RichText::new(&rt.attachment_message).small();
+            ui.label(if rt.attachment_is_error { text.color(ui.visuals().error_fg_color) } else { text.weak() });
+        }
         ui.add_space(4.0);
         ui.add(egui::TextEdit::multiline(&mut rt.prompt).desired_rows(2).desired_width(f32::INFINITY).hint_text("What should the agent do?"));
         if !rt.status.is_empty() {
@@ -226,6 +288,12 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
             }
         });
     }
+    if attach_requested {
+        app.pick_open(tr("Attach files"), ATTACH_EXTENSIONS, apply_attachment_path);
+    }
+    if paste_requested {
+        attach_clipboard(app);
+    }
     if undo_requested > 0 {
         app.agent.turn_undo = None;
         for _ in 0..undo_requested {
@@ -234,6 +302,120 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
     }
     if run_requested {
         start_run(app);
+    }
+}
+
+const ATTACH_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "pdf", "docx"];
+
+/// The active profile, loaded when a file is attached or a turn starts.
+fn active_profile(app: &FigApp) -> Option<Profile> {
+    let dir = app.services.config_dir()?;
+    AgentSettings::load_from(&AgentSettings::path_in(&dir)).active_profile().cloned().ok()
+}
+
+/// The panel's name for an attachment's type (the agent keeps the English label for the prompt).
+fn attachment_type_label(kind: AttachmentKind) -> &'static str {
+    match kind {
+        AttachmentKind::Image("image/png") => tr("PNG image"),
+        AttachmentKind::Image("image/jpeg") => tr("JPEG image"),
+        AttachmentKind::Image("image/webp") => tr("WebP image"),
+        AttachmentKind::Image("image/gif") => tr("GIF image"),
+        AttachmentKind::Image(_) => tr("Image"),
+        AttachmentKind::Pdf => tr("PDF document"),
+        AttachmentKind::Docx => tr("Word document"),
+    }
+}
+
+/// Reads one file the user picked. The picker is the user's consent: its folder joins the agent's
+/// allowed folders, so the chosen path is inside the same roots the file tools use (R27.3).
+fn apply_attachment_path(app: &mut FigApp, path: PathBuf) {
+    let profile = active_profile(app);
+    if kind_for_path(&path).is_some_and(AttachmentKind::is_image) {
+        match &profile {
+            None => {
+                set_attachment_message(app, tr("Save a provider before attaching images.").to_string(), true);
+                return;
+            }
+            Some(profile) if !profile.supports_vision => {
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                set_attachment_message(app, attachment_error_text(&AttachmentError::VisionRequired { name }), true);
+                return;
+            }
+            Some(_) => {}
+        }
+    }
+    if let Some(parent) = path.parent() {
+        app.agent.services.files.roots.add_user_folder(parent);
+    }
+    let vision = profile.is_some_and(|profile| profile.supports_vision);
+    match Attachment::from_path(&path, vision) {
+        Ok(attachment) => {
+            let name = attachment.name.clone();
+            app.agent.attachments.add(attachment);
+            set_attachment_message(app, trf("Attached {name}.", &[("name", &name)]), false);
+        }
+        Err(error) => set_attachment_message(app, attachment_error_text(&error), true),
+    }
+}
+
+/// Pastes an image from the system clipboard, where the platform offers one.
+fn attach_clipboard(app: &mut FigApp) {
+    let Some(profile) = active_profile(app) else {
+        set_attachment_message(app, tr("Save a provider before attaching images.").to_string(), true);
+        return;
+    };
+    if !profile.supports_vision {
+        set_attachment_message(app, attachment_error_text(&AttachmentError::VisionRequired { name: "Pasted image.png".into() }), true);
+        return;
+    }
+    if let Some(path) = app.services.clipboard_image_file() {
+        apply_attachment_path(app, path);
+        return;
+    }
+    let Some(bytes) = clipboard_png(app) else {
+        set_attachment_message(app, tr("The clipboard has no image.").to_string(), true);
+        return;
+    };
+    match Attachment::from_bytes("Pasted image.png", AttachmentKind::Image("image/png"), bytes, true) {
+        Ok(attachment) => {
+            let name = attachment.name.clone();
+            app.agent.attachments.add(attachment);
+            set_attachment_message(app, trf("Attached {name}.", &[("name", &name)]), false);
+        }
+        Err(error) => set_attachment_message(app, attachment_error_text(&error), true),
+    }
+}
+
+fn clipboard_png(app: &mut FigApp) -> Option<Vec<u8>> {
+    if let Some(png) = app.services.clipboard_get_png() {
+        return Some(png);
+    }
+    let (w, h, rgba) = app.services.clipboard_get_image()?;
+    let image = image::RgbaImage::from_raw(w, h, rgba)?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner())
+}
+
+fn set_attachment_message(app: &mut FigApp, message: String, error: bool) {
+    app.agent.attachment_message = message;
+    app.agent.attachment_is_error = error;
+}
+
+/// The refusal sentence for an attachment, in the UI language.
+fn attachment_error_text(error: &AttachmentError) -> String {
+    match error {
+        AttachmentError::Unsupported { name } => {
+            trf("{name} is not a supported attachment. Attach a PNG, JPEG, WebP, GIF, PDF or DOCX file.", &[("name", name)])
+        }
+        AttachmentError::TooLarge { name, .. } => trf("{name} is larger than 25 MB; attach a smaller file.", &[("name", name)]),
+        AttachmentError::VisionRequired { name } => {
+            trf("{name} is an image, but the model does not accept images. Turn on \"Model accepts images\" in Provider settings.", &[("name", name)])
+        }
+        AttachmentError::Empty { name } => trf("{name} is empty.", &[("name", name)]),
+        AttachmentError::ReadFailed { name } => trf("Couldn't read {name}.", &[("name", name)]),
+        AttachmentError::NoText { name, .. } => trf("{name} has no extractable text. If it is a scan, attach it as an image.", &[("name", name)]),
+        AttachmentError::ExtractFailed { name, .. } => trf("Couldn't read the text in {name}.", &[("name", name)]),
     }
 }
 
@@ -324,6 +506,10 @@ fn on_event(app: &mut FigApp, event: UiEvent) {
             rt.tool_rx = None;
             rt.event_rx = None;
             rt.status = format!("{outcome:?}");
+            // The turn is over: the bytes go, the history keeps the names, types and text (R27.1).
+            rt.attachments.clear();
+            rt.attachment_message.clear();
+            rt.attachment_is_error = false;
             rt.lines = added
                 .iter()
                 .map(|m| Line {
@@ -363,7 +549,7 @@ fn save_history(app: &mut FigApp, prompt: &str, added: &[Message], outcome: &Run
 
 fn start_run(app: &mut FigApp) {
     let prompt = app.agent.prompt.trim().to_string();
-    if prompt.is_empty() {
+    if prompt.is_empty() && app.agent.attachments.is_empty() {
         app.agent.status = "Write what the agent should do".into();
         return;
     }
@@ -376,6 +562,21 @@ fn start_run(app: &mut FigApp) {
         app.agent.status = "Save a provider first (Preferences → AI provider and agent…)".into();
         return;
     };
+    if app.agent.attachments.has_images() && !profile.supports_vision {
+        app.agent.attachment_message =
+            tr("The model does not accept images. Turn off image attachments or turn on \"Model accepts images\" in Provider settings.").to_string();
+        app.agent.attachment_is_error = true;
+        return;
+    }
+    let attachment_prompt = app.agent.attachments.prompt_text();
+    let mut user_text = prompt.clone();
+    if !attachment_prompt.text.is_empty() {
+        if !user_text.is_empty() {
+            user_text.push_str("\n\n");
+        }
+        user_text.push_str(&attachment_prompt.text);
+    }
+    let images = app.agent.attachments.images();
     let path = app.session.ds().ok().and_then(|ds| ds.path.clone());
     let store = HistoryStore::new(dir.join("history"));
     let prior = path.as_ref().map(|path| store.messages(std::path::Path::new(path))).unwrap_or_default();
@@ -387,6 +588,8 @@ fn start_run(app: &mut FigApp) {
     let state = Arc::new(Mutex::new(None));
     let stop = StopToken::new();
     let worker_prompt = prompt.clone();
+    let worker_user_text = user_text;
+    let worker_images = images;
     let worker_profile: Profile = profile;
     let worker_state = state.clone();
     let worker_stop = stop.clone();
@@ -417,7 +620,7 @@ fn start_run(app: &mut FigApp) {
         for message in prior {
             agent.transcript_mut().push(message);
         }
-        agent.transcript_mut().push(Message::user(worker_prompt));
+        agent.transcript_mut().push(Message::user_with_images(worker_user_text, worker_images));
         let outcome = loop {
             let outcome = agent.run();
             if let RunOutcome::CostApproval { cost_usd, .. } = &outcome {
@@ -443,8 +646,11 @@ fn start_run(app: &mut FigApp) {
     rt.after_tool = false;
     rt.status = "Working…".into();
     rt.lines.clear();
-    rt.lines.push(Line { role: "user".into(), text: prompt.clone() });
+    let shown_prompt = if prompt.is_empty() { tr("Attachments").to_string() } else { prompt.clone() };
+    rt.lines.push(Line { role: "user".into(), text: shown_prompt });
     rt.last_prompt = prompt;
+    rt.attachment_message.clear();
+    rt.attachment_is_error = false;
     rt.tool_rx = Some(tool_rx);
     rt.event_rx = Some(event_rx);
     rt.stop = Some(stop);

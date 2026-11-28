@@ -276,13 +276,6 @@ impl FigApp {
                 .frame(egui::Frame::NONE.fill(t.panel).stroke(egui::Stroke::new(1.0, t.border)))
                 .show(ui, |ui| crate::agent_panel::show(self, ui));
         }
-        if self.agent.open {
-            egui::Panel::bottom("agent_panel")
-                .resizable(true)
-                .default_size(280.0)
-                .frame(egui::Frame::NONE.fill(t.panel).stroke(egui::Stroke::new(1.0, t.border)))
-                .show(ui, |ui| crate::agent_panel::show(self, ui));
-        }
         let mirrored = self.ui.mirrored;
         let side = |start: bool, id: &'static str| if start != mirrored { egui::Panel::left(id) } else { egui::Panel::right(id) };
         if !hidden && !minimized && (!narrow || mobile == Some(MobilePanel::Left)) {

@@ -134,6 +134,10 @@ webbrowser = "1"
 ureq = { version = "3.5", default-features = false, features = ["rustls", "gzip", "json"] }
 # The vendored skill index (R29) is TOML, as the generator writes it.
 toml = "1.1"
+# Chat attachments (R27.2): DOCX is a zip of XML and PDF text is read locally. Both pure Rust,
+# no network and no system PDF library.
+quick-xml = { version = "0.42", default-features = false }
+pdf-extract = "0.12"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
