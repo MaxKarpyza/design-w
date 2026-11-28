@@ -40,7 +40,8 @@ when code and spec disagree, say so instead of guessing.
    budget with an honest "N omitted" tail; tool-call/tool-result pairing is protected at the
    compaction boundary, on history load and at run start.
 10. **No destructive confirmation inside the document** — Undo covers it. Confirm only outside the
-    document: file writes, exports, downloads, deletes, clipboard paste (R14).
+    document: file writes, exports, downloads, clipboard paste (R14). The agent has no file-delete
+    tool; deleting files is the user's action.
 10a. **Files stay inside their roots** (R27): `file_read`/`file_write`/`file_list` work only in the
     open document's folder and folders the user added; a write must be preceded by a read in the
     same run and is refused when the file changed on disk since. File and page content is data,
@@ -50,8 +51,14 @@ when code and spec disagree, say so instead of guessing.
     current understanding without dropping sections the user wrote by hand. Never add an `assets/`
     folder — images live inside the `.figcraft` file.
 11. **Stop is soft** (R2): finish the current atomic command, then stop. Never interrupt a command
-    mid-flight.
+    mid-flight. A model request is the exception: it can be aborted, and a half-parsed tool call
+    never runs (R32).
 12. **Secrets are masked everywhere** — logs, run journal, provider errors, settings export (R13).
+12a. **The agent never edits from a stale snapshot** (R31): refresh the document state before each
+    mutating step; a vanished node is a `not_found` to re-read, not a guess; a user edit to a node
+    the agent is heading for is acknowledged in the transcript.
+12b. **Accessibility is a requirement, not polish** (R33): keyboard reachable, visible focus,
+    status announced to a screen reader, colour never the only signal.
 
 ## Skills and licences
 
@@ -74,8 +81,9 @@ when code and spec disagree, say so instead of guessing.
     require keeping the copyright notices of the original project.
 18. `NOTICE` must state that DESIGN-S is a modified version of FigCraft (Apache-2.0 §4b). Do not
     remove or weaken that line.
-19. `cargo xtask assets` fails on an unlisted file under `assets/`, `docs/brand/` or
-    `docs/images/`; every new asset gets a row with author, source and licence.
+19. `cargo xtask assets` fails on an unlisted file under `assets/` or `design-skills/`; a vendored
+    skill counts as listed when a `PROVENANCE.md` sits in its folder or above. Every new asset gets
+    a row with author, source and licence.
 
 ## Layout
 
@@ -90,12 +98,18 @@ nothing below L6 depends on egui/eframe/rfd/winit.
   Colours, sizes and fonts come from `theme::Tokens`.
 - **Still present, scheduled for removal** (R18): `crates/collab`, `crates/collab-net`,
   `crates/plugin`, `crates/mcp`, `plugins/`, `apps/figcraft-web`, `apps/figcraft-server`,
-  `engine/src/sharing`. Do not build new features on them; delete, don't extend.
+  `engine/src/sharing` (keep `AgentPresence`). Do not build new features on them; delete, don't
+  extend. The 23 MCP tool implementations move into the agent crate (R19); the JSON-RPC server does
+  not.
 - Package identity is `s.design.bazarow` everywhere (R30). The MSI `UpgradeCode`
   `DFDDE99B-0934-4DA0-89B9-A10C64F4E75B` never changes: it is what keeps DESIGN-S from
   installing over FigCraft and vice versa.
 - Agent crate: `provider/`, `loop/`, `tools/`, `context/`, `skills/`, `files/`, `project/`,
-  `attachments/`, `history/`, `journal` (spec §7.1). HTTP is `ureq`; no async runtime.
+  `attachments/`, `history/`, `presence/`, `journal` (spec §4.1). HTTP is `ureq`; no async runtime.
+- Tool names are `snake_case`; engine command ids are dotted. One object, one name (spec §4.3).
+- UI is English and Russian only (R23): `crates/ui-egui/locales/` keeps `en.toml` and `ru.toml`,
+  the other 25 catalogs are removed. English is the key and the fallback; command ids never
+  translate. New strings go into both catalogs.
 - Skills live in `design-skills/<source>/<skill>/`; the routing table is
   `design-skills/index.toml` (spec R29).
 
@@ -103,7 +117,8 @@ nothing below L6 depends on egui/eframe/rfd/winit.
 
 For the crates you changed: `cargo fmt`, `cargo clippy -p <crate> --all-targets`,
 `cargo test -p <crate>`. Repository-wide when they apply: `cargo xtask layers`,
-`cargo xtask assets`, `cargo xtask docs`, `cargo xtask parity`, `cargo xtask ci`.
+`cargo xtask assets`, `cargo xtask docs`, `cargo xtask parity`, `cargo xtask ci`, and
+`python3 tools/gen-skill-index.py` when skills change.
 
 State in the PR what ran and what did not. Never report a check that did not run as passed.
 
@@ -113,7 +128,10 @@ State in the PR what ran and what did not. Never report a check that did not run
   catches panics at every engine entry point. Non-test code must not panic.
 - Fix what a lint reports; do not silence it with `allow` or a lint-config edit.
 - Calendar and UTC math goes through `chrono`.
-- UI strings are English only (R23); the agent answers in the user's language, default Russian.
+- UI strings are English or Russian (R23); the agent's prompt and tool descriptions are English,
+  and it answers in the user's language.
+- Agent tools follow the envelope in spec §4.5: `{ok, data, error}` plus a `Hint:` line. Never
+  return a bare string the model has to interpret.
 - A bug fix adds a test that fails without it, unless the fix is a few lines you can check by
   reading. Do not delete, weaken or `#[ignore]` a test to make a check pass.
 - Tests assert behaviour and relations, not exact values we chose or timings.
