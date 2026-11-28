@@ -112,11 +112,6 @@ On macOS, fonts activated through Adobe Fonts are read where Creative Cloud keep
 (`~/Library/Application Support/Adobe/CoreSync/plugins/livetype`), so they're available while
 they're active there. Files without an extension are read when they start like a font file.
 
-The collaboration server is a binary of its own, `figcraft-server` (`cargo build --release -p
-figcraft-server`): it keeps files with share links and serves their live sessions, and its
-`key`, `files`, `links`, `reports`, `block-ip` and `check` subcommands manage them (a server can
-be open to the public: [server.md](server.md#running-a-public-server)). See [server.md](server.md).
-
 ## Subcommands
 
 ### `info <file> [--json]`

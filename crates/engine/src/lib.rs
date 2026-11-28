@@ -142,8 +142,6 @@ pub struct Session {
     pub message: Option<String>,
     /// Library files read for the open documents.
     pub libraries: library::Cache,
-    /// The live sessions (collaboration), one per document at most: status, peers, presence.
-    /// [`Session::live`] is the active document's.
     /// Live agent events (comment changes).
     pub events: Arc<events::EventLog>,
     /// Events recorded inside a group: (kind, document, path, data).

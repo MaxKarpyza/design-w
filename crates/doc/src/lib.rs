@@ -120,7 +120,7 @@ impl PartialEq for Dirty {
 }
 
 /// Hands out node ids. A single-user document counts up through the whole id range; in a live
-/// collaboration session each participant allocates in its own space, `client << 32 | counter`, so
+/// shared editing session each participant allocates in its own space, `client << 32 | counter`, so
 /// ids made at the same time on different machines never collide. Saved as the file's `next_id`;
 /// the client id is never saved. Never part of equality: two documents with the same content are
 /// equal however far their counters went.
@@ -187,7 +187,7 @@ impl ImageData {
     /// Whether `key` can name an image: 1–128 ASCII letters, digits, `-` and `_` (content hashes,
     /// the svg importer's FNV keys, the REST importer's `rest-image-missing` placeholder). A key
     /// becomes an archive member name (`images/<key>`) when the file is saved, so only these are
-    /// read back from a file or taken from a collaborator: never `/`, `.` or other path text.
+    /// read back from a file or taken from a shared file: never `/`, `.` or other path text.
     pub fn is_valid_key(key: &str) -> bool {
         (1..=128).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
     }
@@ -275,7 +275,7 @@ impl Document {
     }
 
     /// A document with no pages at all: not a valid file on its own (see [`repair`](Self::repair)),
-    /// only a base to build one onto, e.g. by applying a collaboration snapshot.
+    /// only a base to build one onto, e.g. by applying a saved snapshot.
     pub fn without_pages(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -330,7 +330,7 @@ impl Document {
         &self.dirty.0
     }
 
-    /// A fresh unused id (in this document's client space during a collaboration session; see
+    /// A fresh unused id (in this document's client space during a shared editing session; see
     /// [`set_client_id`](Self::set_client_id)).
     pub fn alloc_id(&mut self) -> NodeId {
         // A file's saved `next_id` can be stale (behind ids already in use): skip taken ids.
@@ -350,7 +350,7 @@ impl Document {
         NodeId(self.next_id.next)
     }
 
-    /// The collaboration client ids are allocated for (0: none, a single-user document).
+    /// The client ids are allocated for (0: none, a single-user document).
     pub fn client_id(&self) -> u32 {
         self.next_id.client
     }

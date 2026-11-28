@@ -358,7 +358,7 @@ impl Session {
         self.active = before.active;
         self.journal.truncate(before.journal_len);
         self.pending_events.truncate(before.pending_events);
-        // UI requests are deferred group effects, just like collaboration events.
+        // UI requests are deferred group effects, just like other deferred events.
         self.ui_requests.truncate(before.ui_requests);
         self.document_selection_revision = before.document_selection_revision;
         if restore_last_command {

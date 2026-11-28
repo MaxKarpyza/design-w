@@ -27,7 +27,6 @@ figcraft-svg = { path = "crates/svg" }
 figcraft-pdf = { path = "crates/pdf" }
 figcraft-vectordrawable = { path = "crates/vectordrawable" }
 figcraft-format = { path = "crates/format" }
-figcraft-tools = { path = "crates/tools" }
 figcraft-engine = { path = "crates/engine" }
 figcraft-agent = { path = "crates/agent" }
 figcraft-ui-egui = { path = "crates/ui-egui" }
@@ -40,7 +39,6 @@ craft-docpath = { version = "0.1.0", git = "https://github.com/storytold/craft-l
 # own `TitleBar`; the UI runtime takes its window system from here too.
 craft-window = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
 # craft-update: app-specific pretend versions apply to startup and manual checks.
-craft-update = { git = "https://github.com/storytold/craft-libs", version = "=0.1.0", rev = "8fa4db64a9bb943520259ea95331a303ba788f21", features = ["ui"] }
 # The suite's font store: exact lookup of a missing font in the pinned Google Fonts and Noto
 # indexes, and checksum-verified installs into the one folder every Craft app reads (craft-libs).
 craft-font-store = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
@@ -85,9 +83,7 @@ log = "0.4"
 same-file = "1.0.6"
 # All date/time conversion goes through chrono (no hand-rolled calendar code beyond the 400-year range extension; AGENTS.md).
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
-proptest = "1"
 imbl = { version = "7", features = ["serde"] }
-postcard = { version = "1", default-features = false, features = ["alloc"] }
 
 # rendering / formats
 tiny-skia = "0.12"

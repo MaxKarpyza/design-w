@@ -504,3 +504,12 @@ tool-call → реальное изменение документа через 
   уменьшается.
 - Кнопка чата переключает окно; Help → Agent / Preferences → Agent panel открывают его.
 - `cargo xtask ci` зелёный.
+
+### 2026-11-28 — рефакторинг: чистка после вырезаний
+
+- Удалены неиспользуемые workspace-зависимости: `craft-update`, `figcraft-tools`, `postcard`,
+  `proptest`; `Cargo.lock` очищен.
+- Удалена пустая папка `crates/agent/src/loop`.
+- Убраны устаревшие комментарии про collaboration/live и `mcp` в коде; `docs/architecture.md`
+  и `docs/cli.md` приведены к текущему состоянию (нет collab/plugin/server/web/control).
+- `cargo xtask ci` зелёный.

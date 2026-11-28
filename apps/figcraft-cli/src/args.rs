@@ -331,7 +331,7 @@ fn whole_number(s: &str) -> Result<usize, ValueError> {
 
 /// Parse the arguments, the program name first. clap reads them as `OsString`s, so a non-Unicode
 /// one is a usage error rather than a panic. A bare `--help` or `-h` before `--` is help even after
-/// a mistake on the same line (`mcp --attach nope --help`, `export -o --help`), which clap would
+/// a mistake on the same line (`export -o --help`, `run --bogus --help`), which clap would
 /// report first.
 pub fn parse(args: Vec<OsString>) -> Result<Cli, clap::Error> {
     let mut cmd = Cli::command();

@@ -365,7 +365,7 @@ impl Document {
     }
 
     /// Keep [`alloc_id`](Self::alloc_id) above `id` (for a document that reuses another's ids).
-    /// During a collaboration session only ids of this document's own client space count.
+    /// During a shared editing session only ids of this document's own client space count.
     pub fn reserve_ids(&mut self, id: NodeId) {
         self.next_id.reserve(id);
     }
