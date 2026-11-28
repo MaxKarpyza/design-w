@@ -160,17 +160,27 @@ fn agent(a: &AgentArgs, io: &mut Io) -> CliResult<i32> {
         return Err(CliError::Usage("FIGCRAFT_AGENT_KEY is not set; the key is never taken from the command line".into()));
     }
     let doc = files::load(&a.file, io)?;
+    let document_path = std::path::PathBuf::from(&a.file);
     let mut host = SessionHost::new(figcraft_engine::Session::with_document(doc));
+    if let Some(folder) = document_path.parent() {
+        host.file_tools().roots.add_document_folder(folder);
+    }
     let provider = OpenAiProvider::new(a.base_url.clone(), Secret::new(key));
     let mut config = RunConfig { model: a.model.clone(), max_steps: a.max_steps, ..RunConfig::default() };
     config.max_result_chars = 30_000;
-    let system = figcraft_agent::run::system_with_skills(host.skills(), &a.prompt);
+    let mut system = figcraft_agent::run::system_with_skills(host.skills(), &a.prompt);
+    // R28.4: the project context file is injected, and a missing one is not pretended to exist.
+    if let Some(path) = figcraft_agent::project::ProjectContext::discover(&document_path)
+        && let Ok(context) = figcraft_agent::project::ProjectContext::from_file(&path)
+    {
+        system.push_str("\n\nPROJECT CONTEXT (DESIGN-S.md; keep it a summary)\n");
+        system.push_str(&context.inject());
+    }
     let budget = figcraft_agent::context::Budget::for_window(a.window);
     let mut agent = AgentLoop::new(&provider, &mut host, default_registry(), system, budget, config);
 
     // Continue the file's conversation when there is one (R11).
     let store = HistoryStore::new(agent_history_dir());
-    let document_path = std::path::PathBuf::from(&a.file);
     let prior = store.messages(&document_path);
     let before = prior.len();
     for message in prior {

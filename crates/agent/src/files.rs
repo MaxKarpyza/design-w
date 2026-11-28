@@ -266,6 +266,22 @@ impl FileTools {
             Ok(resolved) => resolved,
             Err(error) => return refusal(&error),
         };
+        // The project context file is the prompt block; past its hard limit it must be compacted,
+        // not grown (R28.4).
+        if resolved.path.file_name().and_then(|n| n.to_str()) == Some(crate::project::FILE_NAME)
+            && content.chars().count() > crate::project::HARD_LIMIT
+        {
+            return ToolEnvelope::err(
+                "project_context_too_large",
+                format!(
+                    "{} would be {} characters, past the {} limit",
+                    crate::project::FILE_NAME,
+                    content.chars().count(),
+                    crate::project::HARD_LIMIT
+                ),
+            )
+            .with_hint("rewrite the file as a summary: drop cancelled decisions, fold finished work, keep the user notes");
+        }
         let existed = resolved.path.exists();
         if existed {
             let current = match stamp(&resolved.path) {
@@ -473,6 +489,18 @@ mod tests {
         let envelope = tools.read(&json!({"path": "sub"}));
         assert!(!envelope.ok);
         assert!(envelope.to_text().contains("not_a_file"));
+    }
+
+    #[test]
+    fn the_project_context_file_has_a_hard_limit() {
+        let temp = Temp::new("project-limit");
+        let mut tools = tools(&temp);
+        let too_long = "x".repeat(crate::project::HARD_LIMIT + 1);
+        let refused = tools.write(&json!({"path": crate::project::FILE_NAME, "content": too_long}), false);
+        assert!(!refused.ok);
+        assert!(refused.to_text().contains("project_context_too_large"));
+        let ok = tools.write(&json!({"path": crate::project::FILE_NAME, "content": "# P\n## Project\nA\n"}), false);
+        assert!(ok.ok, "{}", ok.to_text());
     }
 
     #[test]
