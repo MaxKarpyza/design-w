@@ -227,6 +227,33 @@ impl ProjectContext {
     }
 }
 
+/// Where a created project's files are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectPaths {
+    pub folder: PathBuf,
+    pub design: PathBuf,
+    pub context: PathBuf,
+}
+
+/// Creates a project folder with its design file and context file (R28.1): no `assets/` folder,
+/// because images live inside the `.figcraft` file.
+pub fn create(folder: &Path, name: &str) -> Result<ProjectPaths, ProjectError> {
+    if name.trim().is_empty() || name == "." || name == ".." || name.contains(['/', '\\', '\0']) {
+        return Err(ProjectError::BadName(name.to_string()));
+    }
+    std::fs::create_dir_all(folder).map_err(|e| ProjectError::Io(e.to_string()))?;
+    let design = folder.join(format!("{name}.figcraft"));
+    let context = folder.join(FILE_NAME);
+    if design.exists() || context.exists() {
+        return Err(ProjectError::Exists(folder.to_path_buf()));
+    }
+    let doc = figcraft_doc::Document::new(name);
+    let bytes = figcraft_format::save_bytes(&doc, None).map_err(|e| ProjectError::Io(e.to_string()))?;
+    std::fs::write(&design, bytes).map_err(|e| ProjectError::Io(e.to_string()))?;
+    std::fs::write(&context, template(name)).map_err(|e| ProjectError::Io(e.to_string()))?;
+    Ok(ProjectPaths { folder: folder.to_path_buf(), design, context })
+}
+
 /// A new project's starting file (R28.1).
 pub fn template(project_name: &str) -> String {
     let mut context = ProjectContext::new(project_name);
@@ -241,6 +268,10 @@ pub enum ProjectError {
     TooLarge { len: usize, limit: usize },
     #[error("the file could not be written: {0}")]
     Io(String),
+    #[error("{0:?} is not usable as a project name")]
+    BadName(String),
+    #[error("a project already exists in {0}")]
+    Exists(PathBuf),
 }
 
 #[cfg(test)]
@@ -326,6 +357,32 @@ mod tests {
         assert!(ProjectContext::discover(&doc).is_none(), "no file, no pretence");
         std::fs::write(dir.join(FILE_NAME), template("A")).expect("context");
         assert_eq!(ProjectContext::discover(&doc), Some(dir.join(FILE_NAME)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn create_writes_the_design_and_the_context_and_no_assets_folder() {
+        let dir = std::env::temp_dir().join(format!("design-s-create-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let paths = create(&dir, "Shop").expect("create");
+        assert!(paths.design.is_file());
+        assert!(paths.context.is_file());
+        assert!(!dir.join("assets").exists(), "images live in the .figcraft file");
+        assert!(std::fs::read_to_string(&paths.context).expect("read").contains("# Shop"));
+        // The design round-trips as a real document.
+        let (loaded, _) = figcraft_format::load_file(&paths.design).expect("load");
+        assert_eq!(loaded.name, "Shop");
+        // Creating twice is refused instead of overwriting.
+        assert!(matches!(create(&dir, "Shop"), Err(ProjectError::Exists(_))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_project_name_cannot_escape_the_folder() {
+        let dir = std::env::temp_dir().join(format!("design-s-badname-{}", std::process::id()));
+        for name in ["", "..", "a/b", "a\\b"] {
+            assert!(matches!(create(&dir, name), Err(ProjectError::BadName(_))), "{name:?}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
