@@ -29,6 +29,10 @@ pub trait Services {
     fn host_file(&self) -> Option<String> {
         None
     }
+    /// Where settings, recovery copies and the agent profile live.
+    fn config_dir(&self) -> Option<PathBuf> {
+        None
+    }
     /// A folder to write several files into.
     fn pick_folder(&mut self, _title: &str) -> DialogFuture {
         Box::pin(std::future::ready(None))

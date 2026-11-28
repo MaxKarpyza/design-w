@@ -29,6 +29,7 @@ use export::export_dialog;
 pub(crate) use export::file_saved;
 pub use menu_input::MenuInput;
 use menu_input::menu_input_dialog;
+pub mod agent;
 pub mod branch_ui;
 pub mod credits;
 pub mod import_report;
@@ -224,6 +225,7 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
     crate::import_report::show(app, ctx);
     crate::missing_fonts::show(app, ctx);
     crate::sampled_color::show(app, ctx);
+    agent::show(app, ctx);
     let t = Tokens::get(ctx);
     if app.ui.about {
         let mut open = true;
@@ -245,6 +247,10 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
         let mut open = true;
         window(tr("Preferences"), ctx).open(&mut open).show(ctx, |ui| {
             ui.set_width(360.0);
+            if ui.button("AI provider and agent…").clicked() {
+                agent::open(ctx);
+            }
+            ui.separator();
             let prefs = app.session.prefs.clone();
             let mut toggles = vec![];
             for (label, val, cmd) in [
