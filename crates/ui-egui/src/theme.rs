@@ -435,7 +435,7 @@ pub fn paint_wordmark(painter: &egui::Painter, left_center: egui::Pos2, size: f3
     let name = painter.layout_no_wrap("DESIGN".into(), font.clone(), t.text);
     let width = name.size().x;
     painter.galley(egui::pos2(left_center.x, left_center.y - name.size().y / 2.0), name, t.text);
-    painter.text(egui::pos2(left_center.x + width, left_center.y), egui::Align2::LEFT_CENTER, "-S", font, t.accent_text);
+    painter.text(egui::pos2(left_center.x + width, left_center.y), egui::Align2::LEFT_CENTER, "-W", font, t.accent_text);
 }
 
 /// Paint the app icon from the committed DESIGN-W asset.
