@@ -308,3 +308,12 @@ tool-call → реальное изменение документа через 
   показа (тост UI, ошибки CLI, конверт инструментов агента) текст заменяется на DESIGN-S.
 - Версия воркспейса поднята до `1.0.0`; `Cargo.lock` обновлён.
 - `cargo xtask ci` зелёный.
+
+### 2026-11-28 — релиз 1.0.0 установлен
+
+- Собрано `1.0.0` для arm64 с ad-hoc подписью: `dist/release/design-s-1.0.0-macos-aarch64.dmg`
+  (57 МБ) и `design-s-cli-1.0.0-macos-aarch64.zip` (44 МБ), sha `d75af4d`.
+- Установлено в `/Applications/DESIGN-S.app`; `codesign --verify` проходит, приложение
+  запускается, `--version` печатает `DESIGN-S 1.0.0`.
+- Проверка строк в бинарнике: `About FigCraft` и `figcraft-server` отсутствуют; атрибуция
+  «Based on FigCraft, the open-source design tool.» и ссылка «FigCraft on GitHub» на месте.
