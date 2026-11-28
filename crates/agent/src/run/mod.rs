@@ -393,7 +393,7 @@ impl<'a> AgentLoop<'a> {
                 }
                 _ => {
                     return ToolEnvelope::err("unknown_group", format!("no group named {name}"))
-                        .with_hint("groups: document, styles, ui, clipboard, files, net, browser");
+                        .with_hint("groups: document, styles, ui, clipboard, files, browser");
                 }
             }
         }

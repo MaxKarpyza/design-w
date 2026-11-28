@@ -24,7 +24,6 @@ pub enum ToolGroup {
     Ui,
     Clipboard,
     Files,
-    Net,
     Browser,
 }
 
@@ -37,7 +36,6 @@ impl ToolGroup {
             ToolGroup::Ui => "ui",
             ToolGroup::Clipboard => "clipboard",
             ToolGroup::Files => "files",
-            ToolGroup::Net => "net",
             ToolGroup::Browser => "browser",
         }
     }
@@ -50,7 +48,6 @@ impl ToolGroup {
             "ui" => ToolGroup::Ui,
             "clipboard" => ToolGroup::Clipboard,
             "files" => ToolGroup::Files,
-            "net" => ToolGroup::Net,
             "browser" => ToolGroup::Browser,
             _ => return None,
         })
@@ -205,7 +202,7 @@ pub const CORE_TOOL_COUNT: usize = 16;
 /// The meta tool that turns groups on. It is always callable but is not one of the 16 design tools.
 pub const META_TOOLS: &[&str] = &["enable_tools"];
 
-/// The shipped tool catalog: 16 core design tools, the `enable_tools` meta tool and 22 grouped
+/// The shipped tool catalog: 16 core design tools, the `enable_tools` meta tool and 19 grouped
 /// tools (§4.3).
 pub fn default_catalog() -> Vec<ToolSpec> {
     use ToolGroup::*;
@@ -337,7 +334,7 @@ pub fn default_catalog() -> Vec<ToolSpec> {
         ToolSpec { name: "redo", description: "Redo the last undone step.", group: Core, read_only: false, parameters: object(json!({})) },
         ToolSpec {
             name: "enable_tools",
-            description: "Turn on tool groups for this run: document, styles, ui, clipboard, files, net, browser.",
+            description: "Turn on tool groups for this run: document, styles, ui, clipboard, files, browser.",
             group: Core,
             read_only: true,
             parameters: object(json!({"groups": {"type": "array", "items": {"type": "string"}, "description": "Group names."}})),
@@ -463,28 +460,6 @@ pub fn default_catalog() -> Vec<ToolSpec> {
             read_only: true,
             parameters: object(json!({"path": string("Folder path.")})),
         },
-        // net
-        ToolSpec {
-            name: "webfetch",
-            description: "Fetch a page without JavaScript and return its text or structure.",
-            group: Net,
-            read_only: true,
-            parameters: object(json!({"url": string("URL.")})),
-        },
-        ToolSpec {
-            name: "websearch",
-            description: "Search the web for references and images.",
-            group: Net,
-            read_only: true,
-            parameters: object(json!({"query": string("Search query.")})),
-        },
-        ToolSpec {
-            name: "asset_download",
-            description: "Download an image or asset into the document.",
-            group: Net,
-            read_only: false,
-            parameters: object(json!({"url": string("URL.")})),
-        },
         // browser
         ToolSpec {
             name: "browser",
@@ -511,8 +486,8 @@ mod tests {
         let core = specs.iter().filter(|s| s.group.is_core()).count();
         assert_eq!(core, CORE_TOOL_COUNT + META_TOOLS.len());
         let grouped = specs.iter().filter(|s| !s.group.is_core()).count();
-        assert_eq!(grouped, 22);
-        assert_eq!(specs.len(), 38 + META_TOOLS.len());
+        assert_eq!(grouped, 19);
+        assert_eq!(specs.len(), 35 + META_TOOLS.len());
     }
 
     #[test]
@@ -522,14 +497,14 @@ mod tests {
         assert!(registry.is_enabled("get_node"));
         registry.enable(ToolGroup::Files);
         assert!(registry.is_enabled("file_read"));
-        assert!(!registry.is_enabled("webfetch"));
+        assert!(!registry.is_enabled("clipboard_read"));
     }
 
     #[test]
     fn schemas_only_include_core_and_enabled_groups() {
         let mut registry = default_registry();
         let before = registry.schemas().len();
-        registry.enable(ToolGroup::Net);
+        registry.enable(ToolGroup::Files);
         assert_eq!(registry.schemas().len(), before + 3);
     }
 
