@@ -112,7 +112,7 @@ impl Session {
         }
         let doc = tab.document_itself().clone();
         let Some(live) = self.live.doc_mut(main_uid) else { return };
-        if !live.client.as_ref().is_some_and(|c| c.access() == Access::Edit) {
+        if live.client.as_ref().is_none_or(|c| c.access() != Access::Edit) {
             return;
         }
         let session_id = live.id;
@@ -153,7 +153,7 @@ impl Session {
     /// Tell the server that shared branch `branch_id` was updated from main.
     pub(crate) fn live_branch_update_from_main(&mut self, main_uid: u64, branch_id: &str, new_base: &Arc<Document>, new_head: &Arc<Document>) {
         let Some(live) = self.live.doc_mut(main_uid) else { return };
-        if !live.shared_branches || !live.client.as_ref().is_some_and(|c| c.access() == Access::Edit) {
+        if !live.shared_branches || live.client.as_ref().is_none_or(|c| c.access() != Access::Edit) {
             return;
         }
         let session_id = live.id;

@@ -132,9 +132,22 @@ fn route_ip(any: IpAddr, probes: &[&str]) -> Option<IpAddr> {
     probes.iter().find_map(|probe| {
         sock.connect(probe).ok()?;
         let ip = sock.local_addr().ok()?.ip();
-        let link_local = matches!(ip, IpAddr::V6(v6) if v6.is_unicast_link_local());
-        (!ip.is_loopback() && !ip.is_unspecified() && !link_local).then_some(ip)
+        is_reachable_by_others(ip).then_some(ip)
     })
+}
+
+/// Whether `ip` is an address another machine can reach us at. Loopback, unspecified and
+/// IPv6 link-local are local by definition; the 198.18.0.0/15 benchmark range is what a TUN
+/// proxy (VPN, traffic shaper) hands out, and a link that names it reaches nothing.
+fn is_reachable_by_others(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            let benchmark = o[0] == 198 && (o[1] == 18 || o[1] == 19);
+            !v4.is_loopback() && !v4.is_unspecified() && !v4.is_link_local() && !benchmark
+        }
+        IpAddr::V6(v6) => !v6.is_loopback() && !v6.is_unspecified() && !v6.is_unicast_link_local(),
+    }
 }
 
 /// Where others reach a session listening on `addr`: `addr` itself, or for a listener on every

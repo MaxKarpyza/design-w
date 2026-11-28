@@ -1,7 +1,7 @@
 //! #1029, through the whole app: in a language whose labels run past Type settings' label column,
-//! the popover keeps its width while it stays open. French does with Inter (release builds, the
-//! report); Georgian does with egui's own fonts too (CI, which builds without craft-fonts). Its own
-//! test binary, since the UI language is one setting for the whole process.
+//! the popover keeps its width while it stays open. Russian is one of the two catalogs the product
+//! ships (R23) and its labels are longer than the English ones. Its own test binary, since the UI
+//! language is one setting for the whole process.
 #![allow(clippy::unwrap_used)]
 
 use egui::{Id, Popup, Pos2, RawInput, Rect, vec2};
@@ -39,10 +39,9 @@ fn widths(language: &str) -> Vec<f32> {
 
 #[test]
 fn type_settings_keeps_its_width_with_labels_longer_than_their_column() {
-    for language in ["ka", "fr"] {
-        let w = widths(language);
-        assert_ne!(figcraft_ui_egui::i18n::tr("Paragraph indent"), "Paragraph indent", "{language} is shown");
-        // The width it asks for (`Popup::width`), every frame.
-        assert!(w.iter().all(|x| (x - 264.0).abs() < 0.01), "{language}: Type settings widens: {} → {}", w[0], w[w.len() - 1]);
-    }
+    let language = "ru";
+    let w = widths(language);
+    assert_ne!(figcraft_ui_egui::i18n::tr("Paragraph indent"), "Paragraph indent", "{language} is shown");
+    // The width it asks for (`Popup::width`), every frame.
+    assert!(w.iter().all(|x| (x - 264.0).abs() < 0.01), "{language}: Type settings widens: {} → {}", w[0], w[w.len() - 1]);
 }

@@ -1010,7 +1010,7 @@ fn ui_key(app: &mut FigApp, ctx: &Context, p: &Value) -> Result<Value, String> {
     }
     // The keyboard selection box and pick select take their keys first, as on the keyboard.
     if let Some(k) = normalize(key).and_then(|(name, _)| egui::Key::from_name(name)) {
-        let mods = egui::Modifiers { alt: m.alt, ctrl: m.ctrl, shift: m.shift, mac_cmd: false, command: m.cmd || m.ctrl };
+        let mods = modifiers(m.alt, m.cmd, m.ctrl, m.shift);
         if crate::shortcuts::key_pick(app, k, mods) || crate::shortcuts::key_box(app, k, mods) {
             return Ok(json!({"ok": true}));
         }
@@ -1078,6 +1078,20 @@ fn ui_key(app: &mut FigApp, ctx: &Context, p: &Value) -> Result<Value, String> {
     }
 }
 
+/// The modifiers a control-channel event carries. `cmd` is the platform's primary modifier:
+/// Command on macOS, Control elsewhere. On macOS it must not also set `ctrl`, or a synthetic
+/// Command shortcut is a state no real key press produces and no binding matches.
+fn modifiers(alt: bool, cmd: bool, ctrl: bool, shift: bool) -> egui::Modifiers {
+    #[cfg(target_os = "macos")]
+    {
+        egui::Modifiers { alt, ctrl, shift, mac_cmd: cmd, command: cmd || ctrl }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        egui::Modifiers { alt, ctrl: ctrl || cmd, shift, mac_cmd: false, command: cmd || ctrl }
+    }
+}
+
 fn ui_input(app: &mut FigApp, ctx: &Context, p: &Value) -> Result<Value, String> {
     let list = p
         .get("events")
@@ -1093,8 +1107,7 @@ fn ui_input(app: &mut FigApp, ctx: &Context, p: &Value) -> Result<Value, String>
     for e in list.iter().take(256) {
         let button =
             if e.get("button").and_then(Value::as_str) == Some("secondary") { egui::PointerButton::Secondary } else { egui::PointerButton::Primary };
-        let command = b(e, "cmd") || b(e, "ctrl");
-        let mods = egui::Modifiers { alt: b(e, "alt"), ctrl: command, shift: b(e, "shift"), mac_cmd: false, command };
+        let mods = modifiers(b(e, "alt"), b(e, "cmd"), b(e, "ctrl"), b(e, "shift"));
         if let Some(p) = e.get("move").and_then(pos) {
             events.push(egui::Event::PointerMoved(p));
         } else if let Some((p, pressed)) = e.get("down").and_then(pos).map(|p| (p, true)).or_else(|| e.get("up").and_then(pos).map(|p| (p, false))) {
@@ -1122,13 +1135,7 @@ fn ui_input(app: &mut FigApp, ctx: &Context, p: &Value) -> Result<Value, String>
         } else if b(e, "leave") {
             events.push(egui::Event::PointerGone);
         } else if let Some(h) = e.get("hold") {
-            let held = egui::Modifiers {
-                alt: b(h, "alt"),
-                ctrl: b(h, "cmd") || b(h, "ctrl"),
-                shift: b(h, "shift"),
-                mac_cmd: false,
-                command: b(h, "cmd") || b(h, "ctrl"),
-            };
+            let held = modifiers(b(h, "alt"), b(h, "cmd"), b(h, "ctrl"), b(h, "shift"));
             events.push(egui::Event::ModifiersChanged(held));
         } else {
             return Err(format!("unknown input event {e}"));

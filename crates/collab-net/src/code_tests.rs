@@ -204,7 +204,7 @@ fn a_local_view_share_s_link_and_url_only_let_people_look() {
 #[test]
 fn a_share_on_every_interface_names_an_address_others_reach() {
     let (mut host, mut viewer, mut editor) = (session("Hana"), session("Ada"), session("Bo"));
-    let shared = host.execute("collab.share", &json!({"via": "local", "bind": "0.0.0.0", "access": "view"})).unwrap();
+    let shared = host.execute("collab.share", &json!({"via": "local", "bind": "0.0.0.0", "access": "view", "port": 0})).unwrap();
     let Code::Local(viewing) = code::parse(shared["code"].as_str().unwrap()).unwrap() else { panic!("not a local code") };
     let at = lan_ip().unwrap_or(Ipv4Addr::LOCALHOST.into());
     assert_eq!(IpAddr::from(viewing.ip), at);

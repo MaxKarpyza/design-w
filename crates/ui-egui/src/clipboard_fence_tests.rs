@@ -61,7 +61,9 @@ impl Win {
     /// Build a test window around `s` with a recording clipboard service and run three frames.
     fn with_session(s: Session) -> Self {
         let recorded = Arc::new(Mutex::new(Recorded::default()));
-        let app = FigApp::new(s, Box::new(Clipboard(recorded.clone())));
+        let mut app = FigApp::new(s, Box::new(Clipboard(recorded.clone())));
+        // The toast text is asserted below; keep it English whatever the machine's language is.
+        app.session.prefs.language = "en".into();
         let mut win = Self { ctx: crate::framework::headless_context(), app, time: 0.0, recorded };
         for _ in 0..3 {
             win.frame(vec![]);

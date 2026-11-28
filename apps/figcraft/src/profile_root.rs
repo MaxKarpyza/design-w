@@ -241,8 +241,8 @@ fn validate_for(
     writable: impl FnOnce(&Path) -> std::io::Result<()>,
 ) -> Result<PathBuf, String> {
     absolute(root.to_path_buf(), "the nightly profile root")?;
-    if env("FIGCRAFT_CONFIG_DIR").is_some_and(|v| !v.is_empty()) {
-        return Err("nightly-v1 cannot be combined with FIGCRAFT_CONFIG_DIR".into());
+    if env("DESIGN_S_CONFIG_DIR").is_some_and(|v| !v.is_empty()) {
+        return Err("nightly-v1 cannot be combined with DESIGN_S_CONFIG_DIR".into());
     }
     if platform != Platform::Windows {
         // A native tar/app-bundle launch must not inherit another app's Flatpak runtime namespace,
@@ -649,9 +649,9 @@ mod tests {
         fixture.env.insert("XDG_CACHE_HOME".into(), "relative/cache".into());
         assert!(fixture.check(Platform::Linux, &candidate).unwrap_err().contains("absolute"));
         fixture.env.remove("XDG_CACHE_HOME");
-        fixture.env.insert("FIGCRAFT_CONFIG_DIR".into(), fixture.home().join("custom-stable").into_os_string());
-        assert!(fixture.check(Platform::Linux, &candidate).unwrap_err().contains("FIGCRAFT_CONFIG_DIR"));
-        fixture.env.remove("FIGCRAFT_CONFIG_DIR");
+        fixture.env.insert("DESIGN_S_CONFIG_DIR".into(), fixture.home().join("custom-stable").into_os_string());
+        assert!(fixture.check(Platform::Linux, &candidate).unwrap_err().contains("DESIGN_S_CONFIG_DIR"));
+        fixture.env.remove("DESIGN_S_CONFIG_DIR");
         fixture.env.insert("FLATPAK_ID".into(), "s.design.bazarow".into());
         assert!(fixture.check(Platform::Linux, &candidate).unwrap_err().contains("Flatpak"));
         // The Nightly's own Flatpak bundle is a separate sandbox: its profile is allowed.

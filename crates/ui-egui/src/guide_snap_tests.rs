@@ -99,12 +99,12 @@ fn a_click_on_a_guide_only_selects_it() {
 }
 
 #[test]
-fn cmd_or_ctrl_suspends_guide_snapping() {
+fn the_command_modifier_suspends_guide_snapping() {
     let mut s = Session::new();
     s.execute("node.create", &json!({"type": "rectangle", "x": 100, "y": 100, "width": 120, "height": 80})).unwrap();
     let mut u = rulers(s);
     let start = from_top_ruler(&u);
     let to = u.app.to_screen(200.0, 102.0);
-    drag_with(&mut u, start, to, Modifiers::CTRL);
+    drag_with(&mut u, start, to, Modifiers::COMMAND);
     assert_eq!(guides(&u, page(&u)), vec![(false, 102.0)]);
 }
