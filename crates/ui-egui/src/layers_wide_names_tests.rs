@@ -3,9 +3,9 @@
 //! sidebar, as the reference app's Layers panel does with its horizontal scrollbar; names that
 //! fit leave the list as wide as the panel; a name past the width cap (#1650) still elides.
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::{Event, MouseWheelUnit, Pos2, Shape, TouchPhase, Vec2, vec2};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

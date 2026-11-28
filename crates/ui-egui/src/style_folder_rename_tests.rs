@@ -3,8 +3,8 @@
 //! AccessKit tree; the platform adapter (UI Automation on Windows) aborts the app when it isn't
 //! (the same fault as #224).
 
+use design_w_engine::Session;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

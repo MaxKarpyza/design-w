@@ -1,6 +1,6 @@
-//! The project context file, `DESIGN-S.md`, next to a design (R28).
+//! The project context file, `DESIGN-W.md`, next to a design (R28).
 //!
-//! A project is a folder, not a container: the `.figcraft` file stays a plain file, and the folder
+//! A project is a folder, not a container: the `.designw` file stays a plain file, and the folder
 //! carries a short, fixed-structure context that is injected into the system prompt. The injection
 //! budget is the file's limit, and a write that would push it past the hard cap is refused so a
 //! file cannot quietly grow into something the agent only sees truncated (R28.4).
@@ -10,7 +10,10 @@ use std::path::{Path, PathBuf};
 use crate::context::truncate_with_tail;
 
 /// The file name.
-pub const FILE_NAME: &str = "DESIGN-S.md";
+pub const FILE_NAME: &str = "DESIGN-W.md";
+/// Its name before the rename: an existing project's file is still found (a write after
+/// compaction lands under the new name).
+pub const LEGACY_FILE_NAME: &str = "DESIGN-S.md";
 /// What the prompt carries; past it the agent must compact the file (R28.4).
 pub const INJECT_LIMIT: usize = 6_000;
 /// A write that would make the file longer is refused (R28.4).
@@ -54,7 +57,7 @@ impl Section {
     }
 }
 
-/// A parsed `DESIGN-S.md`. Sections the user added under another heading are kept, not dropped.
+/// A parsed `DESIGN-W.md`. Sections the user added under another heading are kept, not dropped.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProjectContext {
     title: String,
@@ -128,7 +131,7 @@ impl ProjectContext {
 
     /// The file text: title, then the five sections in their fixed order, then any user headings.
     pub fn render(&self) -> String {
-        let title = if self.title.is_empty() { "DESIGN-S" } else { self.title.as_str() };
+        let title = if self.title.is_empty() { "DESIGN-W" } else { self.title.as_str() };
         let mut out = format!("# {title}\n");
         for section in Section::ALL {
             out.push_str(&format!("\n## {}\n", section.heading()));
@@ -204,11 +207,16 @@ impl ProjectContext {
         merged
     }
 
-    /// Reads the file beside `document`, if it is there (R28.3: no file, no pretence).
+    /// Reads the file beside `document`, if it is there (R28.3: no file, no pretence). A project
+    /// created before the rename carries `DESIGN-S.md`; it is still found.
     pub fn discover(document: &Path) -> Option<PathBuf> {
         let folder = document.parent()?;
         let path = folder.join(FILE_NAME);
-        path.is_file().then_some(path)
+        if path.is_file() {
+            return Some(path);
+        }
+        let legacy = folder.join(LEGACY_FILE_NAME);
+        legacy.is_file().then_some(legacy)
     }
 
     pub fn from_file(path: &Path) -> std::io::Result<Self> {
@@ -236,19 +244,19 @@ pub struct ProjectPaths {
 }
 
 /// Creates a project folder with its design file and context file (R28.1): no `assets/` folder,
-/// because images live inside the `.figcraft` file.
+/// because images live inside the `.designw` file.
 pub fn create(folder: &Path, name: &str) -> Result<ProjectPaths, ProjectError> {
     if name.trim().is_empty() || name == "." || name == ".." || name.contains(['/', '\\', '\0']) {
         return Err(ProjectError::BadName(name.to_string()));
     }
     std::fs::create_dir_all(folder).map_err(|e| ProjectError::Io(e.to_string()))?;
-    let design = folder.join(format!("{name}.figcraft"));
+    let design = folder.join(format!("{name}.designw"));
     let context = folder.join(FILE_NAME);
     if design.exists() || context.exists() {
         return Err(ProjectError::Exists(folder.to_path_buf()));
     }
-    let doc = figcraft_doc::Document::new(name);
-    let bytes = figcraft_format::save_bytes(&doc, None).map_err(|e| ProjectError::Io(e.to_string()))?;
+    let doc = design_w_doc::Document::new(name);
+    let bytes = design_w_format::save_bytes(&doc, None).map_err(|e| ProjectError::Io(e.to_string()))?;
     std::fs::write(&design, bytes).map_err(|e| ProjectError::Io(e.to_string()))?;
     std::fs::write(&context, template(name)).map_err(|e| ProjectError::Io(e.to_string()))?;
     Ok(ProjectPaths { folder: folder.to_path_buf(), design, context })
@@ -257,7 +265,7 @@ pub fn create(folder: &Path, name: &str) -> Result<ProjectPaths, ProjectError> {
 /// A new project's starting file (R28.1).
 pub fn template(project_name: &str) -> String {
     let mut context = ProjectContext::new(project_name);
-    context.set(Section::Project, format!("{project_name} — a DESIGN-S project. The design file sits in this folder; there is no assets folder: images live inside the .figcraft file."));
+    context.set(Section::Project, format!("{project_name} — a DESIGN-W project. The design file sits in this folder; there is no assets folder: images live inside the .designw file."));
     context.set(Section::State, "New project. Nothing designed yet.");
     context.render()
 }
@@ -349,10 +357,10 @@ mod tests {
 
     #[test]
     fn discover_looks_beside_the_document() {
-        let dir = std::env::temp_dir().join(format!("design-s-project-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("design-w-project-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("dir");
-        let doc = dir.join("a.figcraft");
+        let doc = dir.join("a.designw");
         std::fs::write(&doc, b"").expect("doc");
         assert!(ProjectContext::discover(&doc).is_none(), "no file, no pretence");
         std::fs::write(dir.join(FILE_NAME), template("A")).expect("context");
@@ -362,15 +370,15 @@ mod tests {
 
     #[test]
     fn create_writes_the_design_and_the_context_and_no_assets_folder() {
-        let dir = std::env::temp_dir().join(format!("design-s-create-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("design-w-create-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let paths = create(&dir, "Shop").expect("create");
         assert!(paths.design.is_file());
         assert!(paths.context.is_file());
-        assert!(!dir.join("assets").exists(), "images live in the .figcraft file");
+        assert!(!dir.join("assets").exists(), "images live in the .designw file");
         assert!(std::fs::read_to_string(&paths.context).expect("read").contains("# Shop"));
         // The design round-trips as a real document.
-        let (loaded, _) = figcraft_format::load_file(&paths.design).expect("load");
+        let (loaded, _) = design_w_format::load_file(&paths.design).expect("load");
         assert_eq!(loaded.name, "Shop");
         // Creating twice is refused instead of overwriting.
         assert!(matches!(create(&dir, "Shop"), Err(ProjectError::Exists(_))));
@@ -379,7 +387,7 @@ mod tests {
 
     #[test]
     fn a_project_name_cannot_escape_the_folder() {
-        let dir = std::env::temp_dir().join(format!("design-s-badname-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("design-w-badname-{}", std::process::id()));
         for name in ["", "..", "a/b", "a\\b"] {
             assert!(matches!(create(&dir, name), Err(ProjectError::BadName(_))), "{name:?}");
         }
@@ -392,4 +400,18 @@ mod tests {
         assert!(text.contains("# Shop"));
         assert!(text.contains("no assets folder"));
     }
+}
+
+#[test]
+fn a_context_file_under_the_legacy_name_is_still_found() {
+    let dir = std::env::temp_dir().join(format!("design-w-legacy-context-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = dir.join("a.designw");
+    std::fs::write(&doc, b"").unwrap();
+    std::fs::write(dir.join(LEGACY_FILE_NAME), template("Old project")).expect("context");
+    assert_eq!(ProjectContext::discover(&doc), Some(dir.join(LEGACY_FILE_NAME)));
+    std::fs::write(dir.join(FILE_NAME), template("New project")).expect("context");
+    assert_eq!(ProjectContext::discover(&doc), Some(dir.join(FILE_NAME)), "the current name wins");
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -1,8 +1,8 @@
 //! The main menu and its submenus stay inside the window (#2217): a submenu that would run past
 //! the bottom moves up to fit, and one taller than the window scrolls.
 
+use design_w_engine::Session;
 use egui::{Event, Id, MouseWheelUnit, Rect, TouchPhase, pos2, vec2};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

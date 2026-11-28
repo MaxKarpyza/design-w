@@ -2,8 +2,8 @@
 
 use serde_json::{Map, Value, json};
 
-use figcraft_engine::inspect::{self, InspectOptions};
-use figcraft_engine::{all_commands, find_command};
+use design_w_engine::inspect::{self, InspectOptions};
+use design_w_engine::{all_commands, find_command};
 
 use crate::tools::ToolEnvelope;
 

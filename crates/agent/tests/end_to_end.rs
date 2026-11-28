@@ -4,12 +4,12 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use figcraft_agent::context::Budget;
-use figcraft_agent::provider::{ChatRequest, EventSink, Message, Provider, ProviderError, StreamEvent};
-use figcraft_agent::run::{AgentLoop, RunConfig, RunOutcome, system_with_skills};
-use figcraft_agent::skills::SkillLibrary;
-use figcraft_agent::tools::{SessionHost, default_registry};
-use figcraft_engine::Session;
+use design_w_agent::context::Budget;
+use design_w_agent::provider::{ChatRequest, EventSink, Message, Provider, ProviderError, StreamEvent};
+use design_w_agent::run::{AgentLoop, RunConfig, RunOutcome, system_with_skills};
+use design_w_agent::skills::SkillLibrary;
+use design_w_agent::tools::{SessionHost, default_registry};
+use design_w_engine::Session;
 use serde_json::{Value, json};
 
 /// A provider that replays a scripted turn and records every request it was given.
@@ -88,7 +88,7 @@ fn a_turn_creates_a_layer_in_the_open_document_and_reports_it() {
     assert_eq!(journal_len, 4);
     assert_eq!(actual, Some(1_200));
     assert!(ratio.is_some());
-    assert!(messages.iter().any(|m| m.role == figcraft_agent::provider::Role::Tool && m.text.contains("\"ok\":true")));
+    assert!(messages.iter().any(|m| m.role == design_w_agent::provider::Role::Tool && m.text.contains("\"ok\":true")));
     assert!(!messages.iter().any(|m| m.text.contains("iVBORw")), "the screenshot's bytes are not pasted into the text");
     for message in &messages {
         if message.is_tool_call_message() {
@@ -127,7 +127,7 @@ fn a_stale_node_is_a_not_found_the_model_can_recover_from() {
     let mut agent = AgentLoop::new(&provider, &mut host, default_registry(), "system", Budget::for_window(128_000), config());
     agent.transcript_mut().push(Message::user("edit the old card"));
     assert_eq!(agent.run(), RunOutcome::Done { steps: 2 });
-    let tool = agent.transcript().entries().iter().find(|e| e.message.role == figcraft_agent::provider::Role::Tool).expect("a result");
+    let tool = agent.transcript().entries().iter().find(|e| e.message.role == design_w_agent::provider::Role::Tool).expect("a result");
     assert!(tool.message.text.contains("not_found"));
     assert!(tool.message.text.contains("Hint:"));
 }
@@ -143,7 +143,7 @@ fn the_agent_never_loads_a_manual_only_skill_on_its_own() {
         .transcript()
         .entries()
         .iter()
-        .find(|e| e.message.role == figcraft_agent::provider::Role::Tool)
+        .find(|e| e.message.role == design_w_agent::provider::Role::Tool)
         .map(|e| e.message.text.clone())
         .expect("a result");
     assert!(tool_text.contains("manual_only"));

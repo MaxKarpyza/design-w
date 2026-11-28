@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use figcraft_doc::PublishedLibrary;
+use design_w_doc::PublishedLibrary;
 
 use crate::{EngineError, Result, Session};
 
@@ -14,7 +14,7 @@ pub const NOT_FETCHED: &str = "team libraries on a server aren't available in th
 /// Whether a library's path is a share link of a file on a server (else it is a library file).
 pub fn is_server_link(path: &str) -> bool {
     let p = path.trim_start().to_ascii_lowercase();
-    ["design-s://", "ws://", "wss://"].iter().any(|s| p.starts_with(s))
+    ["design-w://", "ws://", "wss://"].iter().any(|s| p.starts_with(s))
 }
 
 /// A library path to show: a server link without its token.

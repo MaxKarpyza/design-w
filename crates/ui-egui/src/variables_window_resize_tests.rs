@@ -1,8 +1,8 @@
 //! The Local variables window resizes from its edges and corners, height as well as width, stops at
 //! a minimum size, and keeps its size when it is closed and opened again (#2354); wider, it shows more mode columns (#2572).
 
+use design_w_engine::Session;
 use egui::{Event, Id, Pos2, Rect, vec2};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

@@ -93,7 +93,7 @@ mod tests {
 
     #[test]
     fn settings_round_trip_through_a_file() {
-        let dir = std::env::temp_dir().join(format!("design-s-agent-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("design-w-agent-{}", std::process::id()));
         let path = AgentSettings::path_in(&dir);
         let mut settings = AgentSettings::new();
         settings.add_profile(profile()).expect("valid");
@@ -106,7 +106,7 @@ mod tests {
 
     #[test]
     fn the_active_profile_loads_from_a_folder() {
-        let dir = std::env::temp_dir().join(format!("design-s-agent-active-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("design-w-agent-active-{}", std::process::id()));
         let mut settings = AgentSettings::new();
         settings.add_profile(profile()).expect("valid");
         settings.save_to(&AgentSettings::path_in(&dir)).expect("write");
@@ -117,7 +117,7 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_the_defaults() {
-        let settings = AgentSettings::load_from(Path::new("/nonexistent/design-s/agent.json"));
+        let settings = AgentSettings::load_from(Path::new("/nonexistent/design-w/agent.json"));
         assert!(settings.profiles.is_empty());
         assert_eq!(settings.history_retention_days, 30);
     }

@@ -1,4 +1,4 @@
-//! The FigCraft engine.
+//! The DESIGN-W engine.
 //!
 //! Every user-visible action is a command with a stable id (`node.create`, `align.left`,
 //! `layout.add`, `component.create`…) taking JSON params. The egui UI, the CLI and the MCP server
@@ -63,6 +63,8 @@ pub use content::synthetic;
 pub use content::synthetic_ds;
 pub use content::templates;
 pub use content::textfit;
+pub use design_w_doc as doc;
+pub use design_w_svg::looks_like_svg;
 pub use dev::annotations;
 pub use dev::asset_handoff;
 pub use dev::code_connect;
@@ -75,8 +77,6 @@ pub use dev::devcompare;
 pub use dev::devinspect;
 pub use dev::responsive;
 pub use dev::tailwind;
-pub use figcraft_doc as doc;
-pub use figcraft_svg::looks_like_svg;
 pub use selection::rename;
 pub use selection::selection_colors;
 pub use selection::selection_reorder;
@@ -87,9 +87,14 @@ pub use tools::{PointerEvent, PointerKind, ToolId};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use figcraft_doc::{Document, Node, NodeId};
+use design_w_doc::{Document, Node, NodeId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+/// Layer-data key marking the frame a file's thumbnail is rendered from (`object.setThumbnail`).
+pub(crate) const THUMBNAIL_KEY: &str = "designw.thumbnail";
+/// The key's name under the old product name: files saved before the rename still carry it.
+pub(crate) const LEGACY_THUMBNAIL_KEY: &str = "figcraft.thumbnail";
 
 mod derived;
 mod doc_state;
@@ -135,7 +140,7 @@ pub struct Session {
     group_depth: usize,
     closed_in_group: Vec<DocState>,
     /// Recently used colours.
-    pub recent_colors: Vec<figcraft_color::Color>,
+    pub recent_colors: Vec<design_w_color::Color>,
     /// The last undoable command executed through [`Session::execute`], excluding "Repeat".
     pub last_command: Option<(String, Value)>,
     /// Status / toast message for the UI.

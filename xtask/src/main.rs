@@ -10,12 +10,10 @@
 //!   (what a merge that keeps both sides leaves)
 //! - `parity`  menu-catalog coverage → docs/parity-checklist.md
 //! - `version` print the version, or `version set X.Y.Z`
-//! - `icon`    regenerate the app icon PNGs/ICO from assets/app-icon/figcraft.svg (needs resvg)
 //! - `bench`   release-build timings at 1k/10k/50k layers (`bench 1000,10000` for other sizes) and
 //!   with a synthetic design system used by 2,000 instances
 
 mod docs_check;
-mod icon;
 mod layers;
 
 use std::process::{Command, ExitCode, Stdio};
@@ -45,10 +43,9 @@ fn main() -> ExitCode {
         "docs" => docs_check::check(&root()),
         "parity" => parity(),
         "version" => version(args.get(1).map(String::as_str), args.get(2).map(String::as_str)),
-        "icon" => icon::generate(&root()),
         "bench" => bench(args.get(1).map_or("1000,10000,50000", String::as_str)),
         _ => {
-            eprintln!("tasks: ci, test, i18n-report, layers, assets, docs, parity, version [set X.Y.Z], icon, bench [SIZES]");
+            eprintln!("tasks: ci, test, i18n-report, layers, assets, docs, parity, version [set X.Y.Z], bench [SIZES]");
             task == "help"
         }
     };
@@ -85,15 +82,15 @@ fn i18n_report() -> bool {
     run(cargo().args(["test", "-q", "--workspace", "--lib", "--", "--exact", "i18n::tests::missing_translations_report", "--nocapture"]))
 }
 
-/// Engine/render timings (`figcraft-cli perf`) and UI frame timings (an ignored test driving the
+/// Engine/render timings (`design-w-cli perf`) and UI frame timings (an ignored test driving the
 /// whole UI headless), release builds, for each comma-separated document size in layers.
 fn bench(sizes: &str) -> bool {
-    run(cargo().args(["run", "--release", "-p", "figcraft-cli", "--", "perf", "--layers", sizes]))
-        && run(cargo().env("FIGCRAFT_BENCH_LAYERS", sizes).args([
+    run(cargo().args(["run", "--release", "-p", "design-w-cli", "--", "perf", "--layers", sizes]))
+        && run(cargo().env("DESIGN_W_BENCH_LAYERS", sizes).args([
             "test",
             "--release",
             "-p",
-            "figcraft-ui-egui",
+            "design-w-ui-egui",
             "--lib",
             "perf_ui_frames",
             "--",
@@ -179,7 +176,7 @@ fn parity() -> bool {
         "edit.copyAsPng",
         "edit.copyLink",
     ];
-    let (done, total, missing) = figcraft_engine::catalog::parity(&extra);
+    let (done, total, missing) = design_w_engine::catalog::parity(&extra);
     let pct = done as f64 * 100.0 / total.max(1) as f64;
     // The generation date: the date of the last commit (no clock dependency in xtask).
     let date = Command::new("git")
@@ -191,8 +188,8 @@ fn parity() -> bool {
         .map(|d| d.trim().to_string())
         .unwrap_or_default();
     let mut md = format!(
-        "# Parity checklist\n\n> **Generated:** {date} by `cargo xtask parity`. Do not edit by hand.\n\nFigCraft commands registered for the incumbent's main menu and toolbar ({} commands in the engine).\n\n**{done} / {total} menu items ({pct:.1}%)**\n\n",
-        figcraft_engine::all_commands().len()
+        "# Parity checklist\n\n> **Generated:** {date} by `cargo xtask parity`. Do not edit by hand.\n\nDESIGN-W commands registered for the incumbent's main menu and toolbar ({} commands in the engine).\n\n**{done} / {total} menu items ({pct:.1}%)**\n\n",
+        design_w_engine::all_commands().len()
     );
     if missing.is_empty() {
         md.push_str("Every catalog item has a command.\n");
@@ -202,16 +199,16 @@ fn parity() -> bool {
             md.push_str(&format!("- `{m}`\n"));
         }
     }
-    let rows = figcraft_engine::catalog::headless_rows();
+    let rows = design_w_engine::catalog::headless_rows();
     let ids: Vec<(&str, bool)> = rows.iter().map(|r| (r.id, r.value == "yes")).collect();
-    let errs = figcraft_engine::catalog::headless_errors(figcraft_engine::catalog::HEADLESS, &ids);
+    let errs = design_w_engine::catalog::headless_errors(design_w_engine::catalog::HEADLESS, &ids);
     if !errs.is_empty() {
         eprintln!("parity: RFC-0052 headless marks in crates/engine/src/catalog.rs:\n  {}", errs.join("\n  "));
         return false;
     }
-    let (yes, no, partial, unknown) = figcraft_engine::catalog::headless_counts(&rows);
+    let (yes, no, partial, unknown) = design_w_engine::catalog::headless_counts(&rows);
     md.push_str(&format!(
-        "\n## Headless\n\n**Headless ([RFC-0052](https://github.com/storytold/craft-contrib/blob/main/rfcs/0052-headless-reach.md)): {yes} yes, {} no (window {}, os {}, engine-gap {}), {partial} partial, {unknown} unknown.**\n\nAn item is `headless: yes` when its id is in the engine registry that `figcraft-cli` and the MCP server load. The UI-layer ids that light up a menu item above don't count. Other values are the hand marks in `HEADLESS` (`crates/engine/src/catalog.rs`), or `unknown`.\n",
+        "\n## Headless\n\n**Headless ([RFC-0052](https://github.com/storytold/craft-contrib/blob/main/rfcs/0052-headless-reach.md)): {yes} yes, {} no (window {}, os {}, engine-gap {}), {partial} partial, {unknown} unknown.**\n\nAn item is `headless: yes` when its id is in the engine registry that `design-w-cli` and the MCP server load. The UI-layer ids that light up a menu item above don't count. Other values are the hand marks in `HEADLESS` (`crates/engine/src/catalog.rs`), or `unknown`.\n",
         no.iter().sum::<usize>(),
         no[0],
         no[1],

@@ -3,7 +3,7 @@
 //! (a leading `.` or `_`), so the command writes the name: one undo step, saved and synced like
 //! any rename, and honoured by the next publish.
 
-use figcraft_doc::NodeId;
+use design_w_doc::NodeId;
 use serde_json::{Value, json};
 
 use crate::library::{hidden_name, with_hidden_name};

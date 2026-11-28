@@ -1,10 +1,10 @@
 //! Individual padding in the Design panel, driven headless: the four side fields only
 //! appear once the toggle opens, and typing in one sets that side alone.
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::accesskit::Role;
 use egui::{Event, Id, Key, Modifiers, Pos2, pos2};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

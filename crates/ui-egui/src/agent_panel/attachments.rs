@@ -3,14 +3,14 @@
 
 use std::path::PathBuf;
 
-use figcraft_agent::attachments::{Attachment, AttachmentError, AttachmentKind, kind_for_path};
-use figcraft_agent::provider::Profile;
-use figcraft_agent::settings::AgentSettings;
+use design_w_agent::attachments::{Attachment, AttachmentError, AttachmentKind, kind_for_path};
+use design_w_agent::provider::Profile;
+use design_w_agent::settings::AgentSettings;
 
 use crate::FigApp;
 use crate::i18n::{tr, trf};
 
-pub(super) use figcraft_agent::attachments::format_bytes;
+pub(super) use design_w_agent::attachments::format_bytes;
 
 pub(super) const ATTACH_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "pdf", "docx"];
 

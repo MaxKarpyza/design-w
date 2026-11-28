@@ -1,9 +1,9 @@
 [package]
-name = "figcraft-ui-egui"
+name = "design-w-ui-egui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "FigCraft egui frontend (the Figma-style UI: canvas, toolbar, layers, design and prototype panels, menus); swappable: nothing below depends on it"
+description = "DESIGN-W egui frontend (the Figma-style UI: canvas, toolbar, layers, design and prototype panels, menus); swappable: nothing below depends on it"
 
 [lints]
 workspace = true
@@ -17,16 +17,16 @@ craft-i18n = { workspace = true }
 craft-keymap = { workspace = true }
 craft-theme = { workspace = true }
 craft-window = { workspace = true }
-figcraft-geom = { workspace = true }
-figcraft-color = { workspace = true }
-figcraft-doc = { workspace = true }
-figcraft-text = { workspace = true }
-figcraft-layout = { workspace = true }
-figcraft-render = { workspace = true }
-figcraft-pathops = { workspace = true }
-figcraft-engine = { workspace = true }
-figcraft-agent = { workspace = true }
-figcraft-format = { workspace = true }
+design-w-geom = { workspace = true }
+design-w-color = { workspace = true }
+design-w-doc = { workspace = true }
+design-w-text = { workspace = true }
+design-w-layout = { workspace = true }
+design-w-render = { workspace = true }
+design-w-pathops = { workspace = true }
+design-w-engine = { workspace = true }
+design-w-agent = { workspace = true }
+design-w-format = { workspace = true }
 egui = { workspace = true, features = ["default_fonts", "monochrome_emoji_fonts"] }
 serde = { workspace = true }
 serde_json = { workspace = true }

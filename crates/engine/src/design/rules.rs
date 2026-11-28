@@ -1,6 +1,6 @@
 //! The rules `design.audit` checks, with the severity and fixability the report carries.
 
-use figcraft_doc::DesignPreset;
+use design_w_doc::DesignPreset;
 
 /// How much a finding matters: `High` first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

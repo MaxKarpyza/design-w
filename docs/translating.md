@@ -23,6 +23,6 @@ because the engine's English label is the fallback.
 1. Add the English row to `en.toml` (or use the English text as the key directly in the code).
 2. Add the Russian row to `ru.toml` with the same `{placeholders}`. For counts, use the inline
    plural table (`one`, `few`, `many`, `other`) as the existing rows do.
-3. Run `cargo test -p figcraft-ui-egui --lib i18n`.
+3. Run `cargo test -p design-w-ui-egui --lib i18n`.
 
 Do not add a third catalog: the product scope is two languages (R23).

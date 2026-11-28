@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
+use design_w_doc::{Document, NodeId, NodeKind};
+use design_w_engine::Preedit;
+use design_w_engine::tools::{PointerEvent, PointerKind, ToolId, selection_box, selection_frame};
+use design_w_geom::Point;
 use egui::{Align2, Color32, CornerRadius, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
-use figcraft_doc::{Document, NodeId, NodeKind};
-use figcraft_engine::Preedit;
-use figcraft_engine::tools::{PointerEvent, PointerKind, ToolId, selection_box, selection_frame};
-use figcraft_geom::Point;
 use serde_json::json;
 
 use crate::FigApp;
@@ -54,8 +54,8 @@ pub struct CanvasState {
     pub rect: Rect,
     texture: Option<egui::TextureHandle>,
     tex_pixels: Option<Arc<egui::ColorImage>>,
-    tex_view: Option<figcraft_render::View>,
-    /// The file ([`figcraft_engine::DocState::uid`]) and page the texture shows: it is drawn only
+    tex_view: Option<design_w_render::View>,
+    /// The file ([`design_w_engine::DocState::uid`]) and page the texture shows: it is drawn only
     /// on them.
     tex_of: Option<(u64, NodeId)>,
     /// The texture is a coarse preview (see [`crate::render_worker`]).
@@ -70,16 +70,16 @@ pub struct CanvasState {
     kept: Vec<Kept>,
     /// The coarse image of the area around the view ([`render_worker::Surround`]), shown where
     /// the texture doesn't reach, and the file and page it is of.
-    surround: Option<(egui::TextureHandle, figcraft_render::View, (u64, NodeId))>,
+    surround: Option<(egui::TextureHandle, design_w_render::View, (u64, NodeId))>,
     submitted: Option<JobKey>,
     /// The dragged layers drawn from a texture of their own while the base render stays put
     /// ([`drag_sprite`]), and the gesture (its start document, held weakly) that can't have one.
     sprite: Option<drag_sprite::Sprite>,
-    sprite_declined: Option<std::sync::Weak<figcraft_doc::Document>>,
+    sprite_declined: Option<std::sync::Weak<design_w_doc::Document>>,
     /// The view of the last render asked for.
-    want_view: Option<figcraft_render::View>,
+    want_view: Option<design_w_render::View>,
     /// What the last canvas render had to do (shown by `ui.inspect`).
-    pub render_work: Option<figcraft_render::Work>,
+    pub render_work: Option<design_w_render::Work>,
     /// From asking for a render to its preview, and its refined image, handed to egui as the
     /// canvas texture (ms; the texture is uploaded when that frame is painted).
     pub preview_latency_ms: Option<f64>,
@@ -185,7 +185,7 @@ const KEPT: usize = 4;
 /// A refined canvas image of a file and page not shown now ([`CanvasState::kept`]).
 struct Kept {
     texture: egui::TextureHandle,
-    view: figcraft_render::View,
+    view: design_w_render::View,
     of: (u64, NodeId),
     seq: u64,
 }
@@ -262,7 +262,7 @@ impl FigApp {
             return;
         }
         self.canvas.preedit = self.preedit_key().and_then(|key| {
-            let (doc, range, cursor) = figcraft_engine::textedit::preedit_doc(&self.session)?;
+            let (doc, range, cursor) = design_w_engine::textedit::preedit_doc(&self.session)?;
             Some(PreeditView { key, doc: Arc::new(doc), range, cursor })
         });
     }
@@ -319,7 +319,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui, worker: &mut Worker) {
     let ctx = ui.ctx().clone();
     let ppp = ctx.pixels_per_point();
     let resp = ui.interact(rect, ui.scope_id().with("canvas"), Sense::click_and_drag());
-    // Tab is the focused canvas's (next layer, pick select) only while FigCraft's regions run; over
+    // Tab is the focused canvas's (next layer, pick select) only while DESIGN-W's regions run; over
     // a dialog, the palette or the presenter it moves the focus.
     crate::framework::host_canvas(&ctx, resp.id, !crate::a11y::blocked(app));
     // A press on the canvas takes the keyboard from panel fields; Tab is then its own. Real presses
@@ -410,7 +410,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui, worker: &mut Worker) {
         let pixels = Arc::new(done.image);
         match &mut app.canvas.texture {
             Some(t) => t.set(Arc::clone(&pixels), filter),
-            None => app.canvas.texture = Some(ctx.load_texture("figcraft-canvas", Arc::clone(&pixels), filter)),
+            None => app.canvas.texture = Some(ctx.load_texture("design-w-canvas", Arc::clone(&pixels), filter)),
         }
         app.canvas.tex_pixels = Some(pixels);
         let done_at = done.at;
@@ -437,7 +437,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui, worker: &mut Worker) {
                 (*view, *at) = (around.view, of);
             }
             None => {
-                let t = ctx.load_texture("figcraft-canvas-surround", around.image, egui::TextureOptions::LINEAR);
+                let t = ctx.load_texture("design-w-canvas-surround", around.image, egui::TextureOptions::LINEAR);
                 app.canvas.surround = Some((t, around.view, of));
             }
         }
@@ -510,7 +510,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui, worker: &mut Worker) {
 
 /// The image's screen rect; align native-density renders to device pixels to avoid linear filtering
 /// blending neighbouring texels. Stale and pixel-preview renders retain their original projection.
-pub(super) fn presented_image_rect(tl: Pos2, view: &figcraft_render::View, zoom: f64, ppp: f32, pixel_preview: bool) -> Rect {
+pub(super) fn presented_image_rect(tl: Pos2, view: &design_w_render::View, zoom: f64, ppp: f32, pixel_preview: bool) -> Rect {
     let w = (f64::from(view.width) / view.scale * zoom) as f32;
     let h = (f64::from(view.height) / view.scale * zoom) as f32;
     let native_density = !pixel_preview
@@ -526,7 +526,7 @@ pub(super) fn presented_image_rect(tl: Pos2, view: &figcraft_render::View, zoom:
 
 /// What the canvas says to screen readers: the selected layer ("Rectangle 1, Rectangle, 120 by 80,
 /// selected"), how many are selected, or the page with nothing selected.
-pub fn describe(s: &figcraft_engine::Session) -> String {
+pub fn describe(s: &design_w_engine::Session) -> String {
     let Ok(ds) = s.ds() else { return String::new() };
     match ds.selection.as_slice() {
         [] => trf("{page}, nothing selected", &[("page", &ds.doc.node(ds.page).map(|p| p.name.as_str()).unwrap_or(tr("Page")))]),

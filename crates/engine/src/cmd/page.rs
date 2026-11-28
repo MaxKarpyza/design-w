@@ -1,7 +1,7 @@
 //! Pages.
 
-use figcraft_doc::proto::Flow;
-use figcraft_doc::{Document, Guide, NodeId, NodeKind};
+use design_w_doc::proto::Flow;
+use design_w_doc::{Document, Guide, NodeId, NodeKind};
 use serde_json::{Value, json};
 
 use super::{CommandSpec, ok};

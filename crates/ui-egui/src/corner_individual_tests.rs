@@ -2,10 +2,10 @@
 //! their corners are (top left, top right / bottom left, bottom right) and each sets its own;
 //! for a polygon or star the panel shows corner smoothing only.
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::accesskit::Role;
 use egui::{Event, Id, Key, Modifiers, Pos2, Rect, pos2};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

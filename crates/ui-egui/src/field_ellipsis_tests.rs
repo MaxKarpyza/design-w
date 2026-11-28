@@ -2,11 +2,11 @@
 //! whole value on hover, and keeps it whole for screen readers (#2368: the variant value "Down
 //! left" showed as "Down lef" in a 62 px chip).
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::accesskit::Node;
 use egui::epaint::{ClippedShape, Shape};
 use egui::{Event, Pos2, pos2};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::component_swap_default_tests::tree;

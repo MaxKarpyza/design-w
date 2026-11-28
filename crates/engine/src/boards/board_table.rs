@@ -14,11 +14,11 @@
 
 use std::collections::BTreeSet;
 
-use figcraft_color::{Color, Paint};
-use figcraft_doc::{
+use design_w_color::{Color, Paint};
+use design_w_doc::{
     AutoLayout, BoardItem, Constraints, Document, HConstraint, LayoutMode, Node, NodeId, NodeKind, Sizing, StrokeAlign, TextAlignH, VConstraint,
 };
-use figcraft_geom::Affine;
+use design_w_geom::Affine;
 use serde_json::{Value, json};
 
 use crate::board::{INK, add_text, require};

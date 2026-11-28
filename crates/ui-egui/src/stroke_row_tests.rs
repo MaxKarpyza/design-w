@@ -3,9 +3,9 @@
 //! the variable picker, and the row's buttons stay inside the panel (#1452: the weight field was
 //! so narrow that the variable button sat on its icon and hid the value).
 
+use design_w_engine::Session;
 use egui::accesskit::Role;
 use egui::{Id, Pos2, Rect};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

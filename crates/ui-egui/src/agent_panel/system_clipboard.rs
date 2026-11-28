@@ -1,6 +1,6 @@
 //! The system clipboard for the agent's clipboard tools, on the UI thread.
 
-use figcraft_agent::tools::session_host::Clipboard;
+use design_w_agent::tools::session_host::Clipboard;
 
 pub(super) struct SystemClipboard;
 

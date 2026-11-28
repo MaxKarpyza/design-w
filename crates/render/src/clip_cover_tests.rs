@@ -1,9 +1,9 @@
 //! A clipping frame that takes in the whole pixmap cuts nothing off there: its children draw
 //! without a layer, a mask or a copy back, and look the same.
 
-use figcraft_color::{Color, Paint};
-use figcraft_doc::{Document, NodeId, NodeKind};
-use figcraft_geom::Affine;
+use design_w_color::{Color, Paint};
+use design_w_doc::{Document, NodeId, NodeKind};
+use design_w_geom::Affine;
 
 use crate::draw::{NO_COVER_SHORTCUTS, clip_covers};
 use crate::retained_tests::assert_same;
@@ -73,7 +73,7 @@ fn a_rotated_frame_clips_as_it_did() {
     let page = d.first_page().unwrap();
     let f = d.create(page, NodeKind::Frame, "F", 100.0, 100.0, 300.0, 200.0).unwrap();
     d.get_mut(f).unwrap().fills = vec![Paint::solid(Color::from_hex("FFE0B0").unwrap())];
-    d.get_mut(f).unwrap().transform = figcraft_geom::set_rotation_about_center(d.node(f).unwrap().transform, 300.0, 200.0, 25.0);
+    d.get_mut(f).unwrap().transform = design_w_geom::set_rotation_about_center(d.node(f).unwrap().transform, 300.0, 200.0, 25.0);
     let c = d.create(f, NodeKind::Rectangle, "C", -40.0, 40.0, 420.0, 60.0).unwrap();
     d.get_mut(c).unwrap().fills = vec![Paint::solid(Color::from_hex("E03030").unwrap())];
     // The frame's middle (inside it whole), and its corner (cut by two edges).

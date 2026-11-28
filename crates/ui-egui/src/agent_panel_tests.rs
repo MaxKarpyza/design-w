@@ -3,10 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
+use design_w_agent::attachments::{Attachment, AttachmentKind};
+use design_w_agent::history::{HistoryRecord, HistoryStore};
+use design_w_engine::Session;
 use egui::accesskit::{Node, Role};
-use figcraft_agent::attachments::{Attachment, AttachmentKind};
-use figcraft_agent::history::{HistoryRecord, HistoryStore};
-use figcraft_engine::Session;
 
 use crate::agent_panel::find_history_offer;
 use crate::layers_drag_tests::Ui;
@@ -22,7 +22,7 @@ struct Temp(PathBuf);
 
 impl Temp {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("design-s-agent-panel-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("design-w-agent-panel-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         Self(dir)
@@ -46,8 +46,8 @@ fn turn(fingerprint: &str) -> HistoryRecord {
 fn the_history_banner_only_offers_a_matching_conversation_under_another_path() {
     let temp = Temp::new("offer");
     let store = HistoryStore::new(temp.path());
-    let old = temp.path().join("old.figcraft");
-    let new = temp.path().join("new.figcraft");
+    let old = temp.path().join("old.designw");
+    let new = temp.path().join("new.designw");
     store.append(&old, &turn("same")).expect("append");
 
     let offer = find_history_offer(&store, &new, "same", None).expect("an offer");
@@ -61,7 +61,7 @@ fn the_history_banner_only_offers_a_matching_conversation_under_another_path() {
     store.append(&new, &turn("same")).expect("append");
     assert!(find_history_offer(&store, &new, "same", None).is_none());
     // "Start fresh" keeps the banner away for this path and fingerprint.
-    let other = temp.path().join("other.figcraft");
+    let other = temp.path().join("other.designw");
     assert!(find_history_offer(&store, &other, "same", Some((&other, "same"))).is_none());
     assert!(find_history_offer(&store, &other, "same", None).is_some());
 }

@@ -3,9 +3,9 @@
 //! a click on a row the arrows nudge the layer, as on the canvas. Delete after a click in the Pages
 //! list deletes the page.
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::{Event, Key, Modifiers, Pos2, pos2, vec2};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

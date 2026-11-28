@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use figcraft_agent::history::{HistoryStore, document_fingerprint};
+use design_w_agent::history::{HistoryStore, document_fingerprint};
 
 use crate::FigApp;
 use crate::i18n::trf;

@@ -7,8 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use figcraft_color::{Color, PaintKind};
-use figcraft_doc::{DesignPreset, Document, EffectKind, LayoutMode, LetterSpacing, Node, NodeId, NodeKind, TextData, TextStyle};
+use design_w_color::{Color, PaintKind};
+use design_w_doc::{DesignPreset, Document, EffectKind, LayoutMode, LetterSpacing, Node, NodeId, NodeKind, TextData, TextStyle};
 use serde_json::{Value, json};
 
 use super::audit::{Report, Settings, backdrop, collect, is_colored_shadow, is_glow, text_color};

@@ -14,8 +14,8 @@
 //! A copy mirrors to the system clipboard, so a paste knows whether a newer copy happened
 //! elsewhere.
 
+use design_w_doc::NodeId;
 use egui::{Color32, Context, Rect, Response};
-use figcraft_doc::NodeId;
 use serde_json::json;
 
 use crate::{FigApp, RightTab};
@@ -51,9 +51,9 @@ impl PropertyKind {
     /// stands for copied layers, so a paste never makes a text layer of it.
     fn marker(self) -> &'static str {
         match self {
-            PropertyKind::Fill => "design-s://clipboard/fill",
-            PropertyKind::Stroke => "design-s://clipboard/stroke",
-            PropertyKind::Effect => "design-s://clipboard/effect",
+            PropertyKind::Fill => "design-w://clipboard/fill",
+            PropertyKind::Stroke => "design-w://clipboard/stroke",
+            PropertyKind::Effect => "design-w://clipboard/effect",
         }
     }
 
@@ -168,8 +168,8 @@ pub(crate) fn fill(app: &FigApp, kind: PropertyKind, index: usize, selected: Col
 pub(crate) fn follow(app: &mut FigApp, kind: PropertyKind, from: usize, to: Option<usize>) {
     let Some(h) = app.ui.property_row.as_mut().filter(|h| h.kind == kind) else { return };
     let moved = match to {
-        Some(to) => Some(figcraft_engine::cmd::lists::moved_index(h.index, from, to)),
-        None => figcraft_engine::cmd::lists::removed_index(h.index, from),
+        Some(to) => Some(design_w_engine::cmd::lists::moved_index(h.index, from, to)),
+        None => design_w_engine::cmd::lists::removed_index(h.index, from),
     };
     match moved {
         Some(i) => h.index = i,
@@ -194,7 +194,7 @@ pub(crate) fn copy(app: &mut FigApp, kind: PropertyKind, index: usize, ids: &[No
     let text = match kind {
         PropertyKind::Effect => None,
         PropertyKind::Fill | PropertyKind::Stroke => {
-            serde_json::from_value::<figcraft_color::Paint>(copied).ok().and_then(|p| p.solid_color()).map(figcraft_color::Color::to_css_hex)
+            serde_json::from_value::<design_w_color::Paint>(copied).ok().and_then(|p| p.solid_color()).map(design_w_color::Color::to_css_hex)
         }
     }
     .unwrap_or_else(|| kind.marker().to_string());

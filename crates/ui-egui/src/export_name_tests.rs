@@ -2,8 +2,8 @@
 //! name ends with an ellipsis instead of wrapping into a block painted over the rest of the panel
 //! (#1650), at the default panel width and wider.
 
+use design_w_engine::Session;
 use egui::{Rect, Shape};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

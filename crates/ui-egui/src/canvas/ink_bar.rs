@@ -2,9 +2,9 @@
 //! float above the bottom toolbar, so they are chosen before drawing (#2395; `tool.ink`). Each
 //! tool keeps its own for the session.
 
+use design_w_engine::ToolId;
+use design_w_engine::board::{INK_COLORS, INK_WEIGHTS};
 use egui::{CornerRadius, Id, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
-use figcraft_engine::ToolId;
-use figcraft_engine::board::{INK_COLORS, INK_WEIGHTS};
 use serde_json::json;
 
 use crate::FigApp;
@@ -55,7 +55,7 @@ pub(crate) fn show(app: &mut FigApp, ui: &Ui, pill: Rect) {
         let mut chosen = None;
         if auto {
             let (resp, r) = chip(ui, 0, tr("Auto: black, or white on a dark background"), ink.color.is_none());
-            let (black, white) = (crate::theme::c32(figcraft_engine::tools::PENCIL_STROKE.0), egui::Color32::WHITE);
+            let (black, white) = (crate::theme::c32(design_w_engine::tools::PENCIL_STROKE.0), egui::Color32::WHITE);
             let p = ui.painter();
             p.rect_filled(r, CornerRadius::same(4), white);
             p.rect_filled(Rect::from_min_max(r.min, pos2(r.center().x, r.max.y)), CornerRadius { nw: 4, sw: 4, ne: 0, se: 0 }, black);

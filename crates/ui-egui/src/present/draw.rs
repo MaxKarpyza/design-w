@@ -22,9 +22,9 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
                 #[cfg(not(target_arch = "wasm32"))]
                 let t0 = std::time::Instant::now();
                 let tmp = smart_interpolate(&a.from_doc, a.from_frame, &l.disp, p.current, e);
-                let bounds = figcraft_render::export_bounds(&tmp, p.current);
+                let bounds = design_w_render::export_bounds(&tmp, p.current);
                 if let Some(b) = bounds
-                    && let Some(pix) = figcraft_render::render_node(&tmp, p.current, texture_scale(ctx, b, px))
+                    && let Some(pix) = design_w_render::render_node(&tmp, p.current, texture_scale(ctx, b, px))
                 {
                     let img = crate::render_worker::screen_image(&pix, tmp.color_profile);
                     let tex = match &mut p.anim_tex {
@@ -83,7 +83,7 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
         let mut detail = None;
         if shown.is_positive() {
             let (a, b) = (l.place.page(shown.min), l.place.page(shown.max));
-            let visible = figcraft_geom::Rect::new(a.x, a.y, b.x, b.y);
+            let visible = design_w_geom::Rect::new(a.x, a.y, b.x, b.y);
             let moving = p.fling.is_some() || p.drag_scroll.is_some() || p.wheel.is_some();
             detail = p.detail_texture(ctx, &l.disp, p.current, px, to.bounds, visible, moving, now);
         }

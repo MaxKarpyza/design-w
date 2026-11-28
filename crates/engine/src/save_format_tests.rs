@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use figcraft_format::Version;
+use design_w_format::Version;
 use serde_json::{Value, json};
 
 use crate::{DocState, EngineError, Session};
@@ -20,7 +20,7 @@ impl SaveFiles {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let dir = std::env::temp_dir().join(format!("figcraft-save-formats-{}-{stamp}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("design-w-save-formats-{}-{stamp}-{n}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
         Self { dir, files: Vec::new() }
     }
@@ -96,14 +96,14 @@ fn assert_save_state_unchanged(s: &Session, before: &DocState, recent: &[String]
 #[test]
 fn saving_to_another_file_names_the_document_after_it() {
     let mut files = SaveFiles::new();
-    let path = files.path("Redis.figcraft");
-    let copy = files.path("Redis copy.figcraft");
-    let manual_copy = files.path("Other.figcraft");
+    let path = files.path("Redis.designw");
+    let copy = files.path("Redis copy.designw");
+    let manual_copy = files.path("Other.designw");
     let mut s = Session::new();
     s.execute("file.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
     assert_eq!(s.ds().unwrap().doc.name, "Redis");
     assert!(!s.ds().unwrap().is_dirty());
-    assert_eq!(figcraft_format::load_bytes(&std::fs::read(&path).unwrap()).unwrap().0.name, "Redis");
+    assert_eq!(design_w_format::load_bytes(&std::fs::read(&path).unwrap()).unwrap().0.name, "Redis");
 
     let mut reopened = Session::empty();
     reopened.execute("file.open", &json!({"path": path.to_string_lossy()})).unwrap();
@@ -116,10 +116,10 @@ fn saving_to_another_file_names_the_document_after_it() {
     assert_eq!(s.ds().unwrap().doc.name, "Chosen: title", "saving to the same file keeps a name given here");
     s.execute("file.saveAs", &json!({"path": manual_copy.to_string_lossy()})).unwrap();
     assert_eq!(s.ds().unwrap().doc.name, "Other", "a name given here too");
-    assert_eq!(figcraft_format::load_bytes(&std::fs::read(&manual_copy).unwrap()).unwrap().0.name, "Other");
+    assert_eq!(design_w_format::load_bytes(&std::fs::read(&manual_copy).unwrap()).unwrap().0.name, "Other");
 
     // A file without one on disk yet: imported, here with its source's name.
-    let imported = files.path("Imported.figcraft");
+    let imported = files.path("Imported.designw");
     let mut i = Session::new();
     i.execute("file.rename", &json!({"name": "ШИМ"})).unwrap();
     i.execute("file.saveAs", &json!({"path": imported.to_string_lossy()})).unwrap();
@@ -129,8 +129,8 @@ fn saving_to_another_file_names_the_document_after_it() {
 #[test]
 fn opening_an_older_file_uses_its_filename_only_for_the_default_title() {
     let mut files = SaveFiles::new();
-    let old_path = files.path("Redis.figcraft");
-    let named_path = files.path("Other.figcraft");
+    let old_path = files.path("Redis.designw");
+    let named_path = files.path("Other.designw");
     let mut original = Session::new();
     std::fs::write(&old_path, crate::cmd::file::file_bytes(original.ds().unwrap()).unwrap()).unwrap();
     original.execute("file.rename", &json!({"name": "Chosen title"})).unwrap();
@@ -143,19 +143,19 @@ fn opening_an_older_file_uses_its_filename_only_for_the_default_title() {
     assert_eq!(reopened.ds().unwrap().doc.name, "Chosen title");
 }
 
-fn read_fig(path: &std::path::Path, result: &Value) -> figcraft_doc::Document {
+fn read_fig(path: &std::path::Path, result: &Value) -> design_w_doc::Document {
     let bytes = std::fs::read(path).unwrap();
     assert_eq!(result["format"], "fig");
     assert_eq!(result["bytes"], bytes.len());
     assert!(result["warnings"].is_array());
-    assert!(figcraft_format::load_bytes(&bytes).is_err(), "a .fig copy must not contain native DESIGN-S data");
-    figcraft_format::fig::import(&bytes, "Copy").unwrap().0
+    assert!(design_w_format::load_bytes(&bytes).is_err(), "a .fig copy must not contain native DESIGN-W data");
+    design_w_format::fig::import(&bytes, "Copy").unwrap().0
 }
 
 #[test]
 fn fig_save_as_keeps_native_path_dirty_state_and_history() {
     let mut files = SaveFiles::new();
-    let native = files.path("design.figcraft");
+    let native = files.path("design.designw");
     let copy = files.path("copy.fig");
     let mut s = Session::new();
     rect(&mut s, "Saved rectangle");
@@ -182,7 +182,7 @@ fn fig_save_as_keeps_native_path_dirty_state_and_history() {
     s.execute("file.save", &json!({})).unwrap();
     assert!(!s.ds().unwrap().is_dirty());
     assert_eq!(s.ds().unwrap().path.as_deref(), native.to_str());
-    let persisted = figcraft_format::load_bytes_with_versions(&std::fs::read(&native).unwrap()).unwrap();
+    let persisted = design_w_format::load_bytes_with_versions(&std::fs::read(&native).unwrap()).unwrap();
     assert!(persisted.doc.nodes().any(|n| n.name == "New rectangle"));
     assert_eq!(persisted.versions[0].name, "Before copy");
     assert_eq!(std::fs::read(&copy).unwrap().len(), result["bytes"].as_u64().unwrap() as usize);
@@ -247,7 +247,7 @@ fn fig_copy_write_failure_keeps_save_state() {
         for path in [&blocked, &missing] {
             assert!(s.execute(command, &json!({"path": path.to_string_lossy()})).is_err());
             assert_save_state_unchanged(&s, &before, &[]);
-            assert!(!PathBuf::from(format!("{}.tmp-figcraft", path.display())).exists());
+            assert!(!PathBuf::from(format!("{}.tmp-designw", path.display())).exists());
         }
     }
 }
@@ -256,7 +256,7 @@ fn fig_copy_write_failure_keeps_save_state() {
 fn save_as_without_extension_stays_native() {
     let mut files = SaveFiles::new();
     let requested = files.dir.join("native");
-    let native = files.path("native.figcraft");
+    let native = files.path("native.designw");
     let mut s = Session::new();
     rect(&mut s, "Native rectangle");
     let result = s.execute("file.saveAs", &json!({"path": requested.to_string_lossy()})).unwrap();
@@ -264,7 +264,7 @@ fn save_as_without_extension_stays_native() {
     assert_eq!(s.ds().unwrap().path.as_deref(), native.to_str());
     assert!(!s.ds().unwrap().is_dirty());
     assert!(!requested.exists());
-    let loaded = figcraft_format::load_bytes(&std::fs::read(native).unwrap()).unwrap();
+    let loaded = design_w_format::load_bytes(&std::fs::read(native).unwrap()).unwrap();
     assert!(loaded.0.nodes().any(|n| n.name == "Native rectangle"));
 }
 
@@ -272,7 +272,7 @@ fn save_as_without_extension_stays_native() {
 fn fig_copy_of_version_preview_keeps_visible_version_and_save_state() {
     let mut files = SaveFiles::new();
     for (index, command) in ["file.save", "file.saveAs"].into_iter().enumerate() {
-        let native = files.path(&format!("current-{index}.figcraft"));
+        let native = files.path(&format!("current-{index}.designw"));
         let copy = files.path(&format!("version-{index}.FIG"));
         let mut s = Session::new();
         rect(&mut s, "A");
@@ -305,7 +305,7 @@ fn pending_save_choice_keeps_version_preview() {
         rect(&mut s, "A");
         s.execute("file.saveVersion", &json!({"name": "A only"})).unwrap();
         if native_path {
-            let native = files.path(&format!("saved-{index}.figcraft"));
+            let native = files.path(&format!("saved-{index}.designw"));
             s.execute("file.save", &json!({"path": native.to_string_lossy()})).unwrap();
         }
         rect(&mut s, "B");
@@ -322,7 +322,7 @@ fn pending_save_choice_keeps_version_preview() {
 fn native_save_from_version_preview_writes_current_document() {
     let mut files = SaveFiles::new();
     for (index, (command, explicit)) in [("file.save", false), ("file.save", true), ("file.saveAs", true)].into_iter().enumerate() {
-        let native = files.path(&format!("native-version-{index}.figcraft"));
+        let native = files.path(&format!("native-version-{index}.designw"));
         let mut s = Session::new();
         rect(&mut s, "A");
         s.execute("file.saveVersion", &json!({"name": "A only"})).unwrap();
@@ -336,7 +336,7 @@ fn native_save_from_version_preview_writes_current_document() {
         assert!(!s.ds().unwrap().is_dirty());
         assert_eq!(s.ds().unwrap().history.undo.len(), undo);
         assert_eq!(s.ds().unwrap().path.as_deref(), native.to_str());
-        let loaded = figcraft_format::load_bytes_with_versions(&std::fs::read(&native).unwrap()).unwrap();
+        let loaded = design_w_format::load_bytes_with_versions(&std::fs::read(&native).unwrap()).unwrap();
         assert!(loaded.doc.nodes().any(|n| n.name == "A"));
         assert!(loaded.doc.nodes().any(|n| n.name == "B"));
         assert!(!loaded.versions[0].document().unwrap().nodes().any(|n| n.name == "B"));
@@ -348,7 +348,7 @@ fn implicit_save_protects_legacy_fig_destination() {
     let mut files = SaveFiles::new();
     for (index, command) in ["file.save", "file.saveAs"].into_iter().enumerate() {
         let legacy = files.path(&format!("legacy-{index}.FIG"));
-        let native = files.path(&format!("corrected-{index}.figcraft"));
+        let native = files.path(&format!("corrected-{index}.designw"));
         let mut s = Session::new();
         rect(&mut s, "A");
         s.execute("file.saveVersion", &json!({"name": "A only"})).unwrap();
@@ -371,13 +371,13 @@ fn implicit_save_protects_legacy_fig_destination() {
         assert!(s.ds().unwrap().preview.is_none());
         assert!(!s.ds().unwrap().is_dirty());
         assert_eq!(s.ds().unwrap().path.as_deref(), native.to_str());
-        let loaded = figcraft_format::load_bytes_with_versions(&std::fs::read(&native).unwrap()).unwrap();
+        let loaded = design_w_format::load_bytes_with_versions(&std::fs::read(&native).unwrap()).unwrap();
         assert!(loaded.doc.nodes().any(|n| n.name == "A"));
         assert!(loaded.doc.nodes().any(|n| n.name == "B"));
         assert_eq!(loaded.versions[0].name, "A only");
         rect(&mut s, "C");
         s.execute("file.save", &json!({})).unwrap();
-        let loaded = figcraft_format::load_bytes(&std::fs::read(&native).unwrap()).unwrap();
+        let loaded = design_w_format::load_bytes(&std::fs::read(&native).unwrap()).unwrap();
         assert!(loaded.0.nodes().any(|n| n.name == "C"));
         assert_eq!(std::fs::read(&legacy).unwrap(), sentinel);
     }

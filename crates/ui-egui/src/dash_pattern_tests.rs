@@ -2,9 +2,9 @@
 //! takes the whole pattern as `dash, gap, dash, gap…` (#1681). A longer pattern shows there, so an
 //! imported `[4, 2, 1, 2]` stays whole.
 
+use design_w_doc::{NodeId, StrokeCap};
+use design_w_engine::Session;
 use egui::{Event, Id, Key, Modifiers};
-use figcraft_doc::{NodeId, StrokeCap};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::export_preview_tests::{click, labelled};

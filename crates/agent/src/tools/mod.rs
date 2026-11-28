@@ -408,7 +408,7 @@ pub fn default_catalog() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "open_file",
-            description: "Open a design file as a tab in the app (.figcraft, .fig, .penpot, .sketch, .svg, image formats).",
+            description: "Open a design file as a tab in the app (.designw, .fig, .penpot, .sketch, .svg, image formats).",
             group: Document,
             read_only: false,
             parameters: object(json!({"path": string("File to open.")})),

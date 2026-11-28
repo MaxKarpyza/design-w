@@ -11,8 +11,8 @@
 use std::cell::RefCell;
 
 use craft_ui::shell::embed::CloseDecision;
+use design_w_engine::DocState;
 use egui::{Context, Key, KeyboardShortcut, Modifiers, Pos2, Vec2, ViewportBuilder, ViewportCommand, ViewportId};
-use figcraft_engine::DocState;
 use serde_json::{Value, json};
 
 use crate::canvas::CanvasState;
@@ -70,7 +70,7 @@ impl Windows {
 
 /// Window `id`'s egui viewport.
 pub fn viewport(id: u64) -> ViewportId {
-    if id == 0 { ViewportId::ROOT } else { ViewportId::from_hash_of(("figcraft_window", id)) }
+    if id == 0 { ViewportId::ROOT } else { ViewportId::from_hash_of(("design_w_window", id)) }
 }
 
 thread_local! {
@@ -90,7 +90,7 @@ pub fn with_app<R>(f: impl FnOnce(&mut FigApp) -> R) -> Option<R> {
 
 /// Last-resort guard around a frame: a panic becomes a message and recovery copies of unsaved
 /// files, not a lost document. (In the browser a panic can't be caught: the page's panic hook
-/// keeps the copies instead, `apps/figcraft-web/src/recovery.rs`.)
+/// keeps the copies instead, `apps/design-w-web/src/recovery.rs`.)
 pub fn guard(app: &mut FigApp, ctx: &Context, f: impl FnOnce(&mut FigApp)) {
     let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut *app)));
     if let Err(e) = res {

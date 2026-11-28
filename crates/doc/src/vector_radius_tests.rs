@@ -2,8 +2,8 @@
 //! segment's other end stays sharp, half of it when that end is rounded too. Figma draws a single
 //! rounded point of a 100 × 100 square with radius 100 as an arc from one neighbour to the other.
 
-use figcraft_geom::kurbo::{CubicBez, ParamCurve, PathSeg};
-use figcraft_geom::{BezPath, Point};
+use design_w_geom::kurbo::{CubicBez, ParamCurve, PathSeg};
+use design_w_geom::{BezPath, Point};
 
 use crate::vector::VectorNetwork;
 

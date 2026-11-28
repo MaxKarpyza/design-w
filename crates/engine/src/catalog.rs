@@ -1,4 +1,4 @@
-//! The incumbent's main-menu tree with stable FigCraft command ids. A command registered under a
+//! The incumbent's main-menu tree with stable DESIGN-W command ids. A command registered under a
 //! catalog id lights up its menu item, and `cargo xtask parity` measures coverage against it.
 //!
 //! Entries: (menu path, label, command id). `/` separates submenus; a label of `-` is a
@@ -26,7 +26,7 @@ pub static MENU: &[MenuItem] = &[
     // File
     m!("File", "New design file", "file.new"),
     m!("File", "New board", "file.newBoard"),
-    // FigCraft's own: boards and starter templates (not counted by `parity`, like the other items
+    // DESIGN-W's own: boards and starter templates (not counted by `parity`, like the other items
     // of its own listed in `OWN`).
     m!("File", "New from template…", "file.newFromTemplate"),
     m!("File", "New window", "window.new"),
@@ -97,11 +97,11 @@ pub static MENU: &[MenuItem] = &[
     m!("View", "Pixel preview", "view.pixelPreview"),
     m!("View", "Mask outlines", "view.maskOutlines"),
     m!("View", "Frame outlines", "view.frameOutlines"),
-    // FigCraft's own: the canvas shows sRGB, so Display P3 files can mark what it can't show.
+    // DESIGN-W's own: the canvas shows sRGB, so Display P3 files can mark what it can't show.
     m!("View", "Soft-proof sRGB", "view.proofSrgb"),
     m!("View", SEP, ""),
     m!("View/Panels", "Show/Hide UI", "view.toggleUi"),
-    // FigCraft's own: the window fills the screen (F11), for setups that hide the taskbar then.
+    // DESIGN-W's own: the window fills the screen (F11), for setups that hide the taskbar then.
     m!("View", "Full screen", "view.fullscreen"),
     m!("View/Panels", "Reset panel widths", "view.panelWidths"),
     m!("View/Panels", "Layers", "view.layers"),
@@ -147,7 +147,7 @@ pub static MENU: &[MenuItem] = &[
     m!("Object", "Use as mask", "object.mask"),
     m!("Object", "Release mask", "object.releaseMask"),
     m!("Object", "Set as thumbnail", "object.setThumbnail"),
-    // FigCraft's own (in `OWN`): the way into crop mode that the Design panel also offers.
+    // DESIGN-W's own (in `OWN`): the way into crop mode that the Design panel also offers.
     m!("Object", "Crop image", "image.crop"),
     m!("Object", SEP, ""),
     m!("Object", "Bring to front", "arrange.front"),
@@ -213,7 +213,7 @@ pub static MENU: &[MenuItem] = &[
     m!("Text/Case", "Lowercase", "text.caseLower"),
     m!("Text/Case", "Title case", "text.caseTitle"),
     // "Go to Text > Text direction. Select Left to right or Right to left." (Add right-to-left
-    // text); Auto, the way back to detection, is FigCraft's own (in `OWN`).
+    // text); Auto, the way back to detection, is DESIGN-W's own (in `OWN`).
     m!("Text/Text direction", "Auto", "text.directionAuto"),
     m!("Text/Text direction", "Left to right", "text.directionLtr"),
     m!("Text/Text direction", "Right to left", "text.directionRtl"),
@@ -259,7 +259,7 @@ pub static MENU: &[MenuItem] = &[
     m!("Libraries", "Hide when publishing", "component.hideWhenPublishing"),
     // Help
     m!("Help", "Agent", "help.agent"),
-    m!("Help", "About DESIGN-S", "help.about"),
+    m!("Help", "About DESIGN-W", "help.about"),
     // Toolbar
     m!("Tools", "Move", "tool.move"),
     m!("Tools", "Scale", "tool.scale"),
@@ -287,7 +287,7 @@ pub fn items() -> impl Iterator<Item = &'static MenuItem> {
     MENU.iter().filter(|m| m.label != SEP)
 }
 
-/// Items of FigCraft's own that the parity count leaves out.
+/// Items of DESIGN-W's own that the parity count leaves out.
 const OWN: [&str; 5] = ["file.newFromTemplate", "file.newBoard", "text.missingFonts", "image.crop", "text.directionAuto"];
 
 /// Coverage: (implemented, total, missing ids). `extra` lists ids implemented by the UI layer.
@@ -317,14 +317,14 @@ pub fn shortcut(id: &str) -> Option<&'static str> {
 /// `headless` is `no` or `partial`; `reach` is `window` (needs a desktop window, dialog or pointer),
 /// `os` (needs an OS service the engine doesn't wrap) or `engine-gap` (could be an engine command,
 /// isn't one yet). `yes` is never written here: an id is `yes` only when [`crate::find_command`] has
-/// it, the registry `figcraft-cli` and the MCP server load. The UI-layer ids that `cargo xtask parity`
+/// it, the registry `design-w-cli` and the MCP server load. The UI-layer ids that `cargo xtask parity`
 /// passes as `extra` light up a menu item but are not `yes`. An unmarked id is `unknown`.
 pub const HEADLESS: &[(&str, &str, &str, &str)] = &[
     ("edit.copyAsSvg", "partial", "os", "`file.exportSvg` writes the same SVG to a file; the clipboard is the OS's"),
     ("edit.copyAsPng", "partial", "os", "`file.export` writes the PNG to a file; the clipboard is the OS's"),
     ("edit.copyAsCss", "partial", "os", "`inspect.code` with `language: css` returns the same CSS; the clipboard is the OS's"),
     ("edit.copyAsText", "no", "os", "puts the selected layers' text on the OS clipboard"),
-    ("edit.copyLink", "no", "os", "puts a `design-s://` link on the OS clipboard"),
+    ("edit.copyLink", "no", "os", "puts a `design-w://` link on the OS clipboard"),
 ];
 
 /// One counted catalog item's RFC-0052 value.

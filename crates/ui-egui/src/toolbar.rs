@@ -1,8 +1,8 @@
 //! The floating bottom toolbar (UI3): tool groups with flyouts, comments, actions.
 
+use design_w_engine::ToolId;
+use design_w_engine::vectoredit::VTool;
 use egui::{Align2, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
-use figcraft_engine::ToolId;
-use figcraft_engine::vectoredit::VTool;
 use serde_json::json;
 
 use crate::FigApp;
@@ -132,14 +132,14 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
         builder_toolbar(app, ui);
         return;
     }
-    let board = app.session.doc().is_ok_and(figcraft_engine::board::is_board);
+    let board = app.session.doc().is_ok_and(design_w_engine::board::is_board);
     main_toolbar(app, ui, canvas, &t, board);
 }
 
 /// The main toolbar pill's width for the active file: the Actions palette matches it so the two
 /// read as one bar.
 pub(crate) fn bar_width(app: &FigApp) -> f32 {
-    let board = app.session.doc().is_ok_and(figcraft_engine::board::is_board);
+    let board = app.session.doc().is_ok_and(design_w_engine::board::is_board);
     main_width(if board { BOARD_GROUPS } else { GROUPS }, board)
 }
 
@@ -390,7 +390,7 @@ fn edit_toolbar(app: &mut FigApp, ui: &mut Ui, current: VTool) {
 fn builder_toolbar(app: &mut FigApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let remove = app.session.tool.builder_remove;
-    let has_regions = figcraft_engine::shapebuilder::current(&app.session).is_some_and(|a| !a.regions.is_empty());
+    let has_regions = design_w_engine::shapebuilder::current(&app.session).is_some_and(|a| !a.regions.is_empty());
     let alt = pretty_shortcut("Alt");
     let hint = if !has_regions {
         tr("Select overlapping shapes").to_string()
@@ -587,7 +587,7 @@ fn flyout_id(key: &str) -> egui::Id {
 
 /// "Shift+Cmd+K" → "⇧⌘K" on macOS, "Ctrl+Shift+K" elsewhere.
 pub fn pretty_shortcut(s: &str) -> String {
-    figcraft_engine::keymap::display(s, crate::shortcuts::platform())
+    design_w_engine::keymap::display(s, crate::shortcuts::platform())
 }
 
 #[cfg(test)]

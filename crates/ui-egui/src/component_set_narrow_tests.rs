@@ -3,9 +3,9 @@
 //! values wrap onto more lines instead of running off its edge (found while retaking the README
 //! screenshots).
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::accesskit::Node;
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::component_swap_default_tests::tree;

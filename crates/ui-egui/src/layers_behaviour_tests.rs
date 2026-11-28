@@ -6,9 +6,9 @@
 
 use std::sync::{Arc, Mutex};
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::{Event, Id, Modifiers, Pos2};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::Services;
@@ -742,8 +742,8 @@ fn the_page_menu_copies_link_to_page_and_not_on_dividers() {
     }
 
     // Checks:
-    // 1. Link format is `design-s://node/<p2_id>`
-    assert_eq!(*copied.lock().unwrap(), vec![format!("design-s://node/{}", p2.0)]);
+    // 1. Link format is `design-w://node/<p2_id>`
+    assert_eq!(*copied.lock().unwrap(), vec![format!("design-w://node/{}", p2.0)]);
     // 2. Toast "Link copied" is shown
     assert_eq!(u.app.ui.toast.as_ref().map(|t| t.0.as_str()), Some("Link copied"));
     // 3. Document opening page and viewer's current page are unaffected

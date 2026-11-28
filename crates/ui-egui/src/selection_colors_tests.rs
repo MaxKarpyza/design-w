@@ -2,9 +2,9 @@
 //! children shows the section from one distinct colour, while layers without children need two.
 //! Driven through egui headless; each row has a "Select layers with this color" button.
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::accesskit::Role;
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::{Value, json};
 
 use crate::layers_drag_tests::Ui;

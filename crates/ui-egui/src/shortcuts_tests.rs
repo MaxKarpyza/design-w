@@ -3,10 +3,10 @@
 //! the canvas and while editing text, text formatting keys while editing, and the hold-Z zoom tool.
 //! Modifiers are Cmd/Alt/Shift only, which mean the same on every platform.
 
+use design_w_doc::{NodeId, TextDecoration};
+use design_w_engine::Session;
+use design_w_engine::keymap::KEYS;
 use egui::{Event, Key, Modifiers, pos2};
-use figcraft_doc::{NodeId, TextDecoration};
-use figcraft_engine::Session;
-use figcraft_engine::keymap::KEYS;
 use serde_json::json;
 
 use crate::RightTab;

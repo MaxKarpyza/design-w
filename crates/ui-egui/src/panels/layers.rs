@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use design_w_doc::{Document, NodeId, NodeKind};
 use egui::{Align2, Color32, CornerRadius, Id, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
-use figcraft_doc::{Document, NodeId, NodeKind};
 use serde_json::json;
 
 use crate::a11y::{self, Region, RowInfo, Tip};
@@ -21,29 +21,29 @@ pub const RAIL_WIDTH: f32 = 56.0;
 const RAIL_ICON: f32 = 20.0;
 
 /// A boolean operation's icon.
-pub fn op_icon(op: figcraft_doc::BoolOp) -> Icon {
+pub fn op_icon(op: design_w_doc::BoolOp) -> Icon {
     match op {
-        figcraft_doc::BoolOp::Union => Icon::Union,
-        figcraft_doc::BoolOp::Subtract => Icon::Subtract,
-        figcraft_doc::BoolOp::Intersect => Icon::Intersect,
-        figcraft_doc::BoolOp::Exclude => Icon::Exclude,
+        design_w_doc::BoolOp::Union => Icon::Union,
+        design_w_doc::BoolOp::Subtract => Icon::Subtract,
+        design_w_doc::BoolOp::Intersect => Icon::Intersect,
+        design_w_doc::BoolOp::Exclude => Icon::Exclude,
     }
 }
 
 pub fn node_icon(doc: &Document, id: NodeId) -> Icon {
     let Some(n) = doc.node(id) else { return Icon::Rectangle };
     // An operand combining by an operation other than its group's shows that operation.
-    if let Some(op) = figcraft_engine::booleans::distinct_op(doc, id) {
+    if let Some(op) = design_w_engine::booleans::distinct_op(doc, id) {
         return op_icon(op);
     }
     match &n.kind {
         NodeKind::Page { .. } => Icon::Page,
-        NodeKind::Frame if figcraft_engine::components::is_slot(doc, id) => Icon::Slot,
+        NodeKind::Frame if design_w_engine::components::is_slot(doc, id) => Icon::Slot,
         NodeKind::Frame => {
             if let Some(l) = &n.layout {
                 match l.mode {
-                    figcraft_doc::LayoutMode::Vertical => Icon::LayoutV,
-                    figcraft_doc::LayoutMode::Grid => Icon::LayoutGrid,
+                    design_w_doc::LayoutMode::Vertical => Icon::LayoutV,
+                    design_w_doc::LayoutMode::Grid => Icon::LayoutGrid,
                     _ => Icon::LayoutH,
                 }
             } else {
@@ -53,7 +53,7 @@ pub fn node_icon(doc: &Document, id: NodeId) -> Icon {
         NodeKind::Group => Icon::Group,
         NodeKind::Section { .. } => Icon::Section,
         NodeKind::Rectangle => {
-            if n.fills.iter().any(|f| matches!(f.kind, figcraft_color::PaintKind::Image(_))) {
+            if n.fills.iter().any(|f| matches!(f.kind, design_w_color::PaintKind::Image(_))) {
                 Icon::Image
             } else {
                 Icon::Rectangle
@@ -346,7 +346,7 @@ fn pages(app: &mut FigApp, ui: &mut Ui) {
                 }
                 // Copy link to page (#2379); a divider can't be linked.
                 if !divider && ui.button(tr("Copy link to page")).clicked() {
-                    app.clipboard_set_text(&format!("design-s://node/{}", id.0));
+                    app.clipboard_set_text(&format!("design-w://node/{}", id.0));
                     app.toast(tr("Link copied"));
                     ui.close();
                 }
@@ -561,12 +561,12 @@ pub(crate) fn list_width(ui: &Ui) -> f32 {
 pub(crate) const NAME_ROOM: f32 = 400.0;
 
 /// A row's name: the layer's, or its kind's label when it has none.
-fn row_name(n: &figcraft_doc::Node) -> &str {
+fn row_name(n: &design_w_doc::Node) -> &str {
     if n.name.is_empty() { tr(n.kind.label()) } else { &n.name }
 }
 
 /// The font a row's name is drawn in: top-level frames and sections stand out.
-fn name_font(doc: &Document, page: NodeId, n: &figcraft_doc::Node) -> egui::FontId {
+fn name_font(doc: &Document, page: NodeId, n: &design_w_doc::Node) -> egui::FontId {
     let top_level = doc.node(n.parent.unwrap_or(page)).is_some_and(|p| p.is_page());
     if top_level && (n.kind.is_frame_like() || matches!(n.kind, NodeKind::Section { .. })) { semibold(11.0) } else { regular(11.0) }
 }
@@ -613,16 +613,16 @@ fn listed_rows(doc: &Document, page: NodeId, expanded: &BTreeSet<NodeId>, filter
 }
 
 /// Whether the children of `n` don't show on the canvas (given whether `n` itself doesn't).
-fn hides_children(n: &figcraft_doc::Node, dimmed: bool) -> bool {
+fn hides_children(n: &design_w_doc::Node, dimmed: bool) -> bool {
     dimmed || !n.visible || n.hides_contents()
 }
 
-fn vertical_flow(n: &figcraft_doc::Node) -> bool {
-    n.layout.as_ref().is_some_and(|layout| layout.mode == figcraft_doc::LayoutMode::Vertical)
+fn vertical_flow(n: &design_w_doc::Node) -> bool {
+    n.layout.as_ref().is_some_and(|layout| layout.mode == design_w_doc::LayoutMode::Vertical)
 }
 
 /// Follow a vertical flow from top to bottom; elsewhere start at the top of the stacking order.
-fn panel_children(n: &figcraft_doc::Node) -> impl Iterator<Item = &NodeId> {
+fn panel_children(n: &design_w_doc::Node) -> impl Iterator<Item = &NodeId> {
     let mut children = n.children.iter();
     let forward = vertical_flow(n);
     std::iter::from_fn(move || if forward { children.next() } else { children.next_back() })
@@ -649,7 +649,7 @@ fn matching(doc: &Document, id: NodeId, q: &str, out: &mut Vec<Row>) {
         let Some(cn) = doc.node(*c) else { continue };
         let name = if cn.name.is_empty() { cn.kind.label() } else { cn.name.as_str() };
         if name.to_lowercase().contains(q) {
-            let above: Vec<&figcraft_doc::Node> = doc.ancestors(*c).iter().filter_map(|a| doc.node(*a)).filter(|a| !a.is_page()).collect();
+            let above: Vec<&design_w_doc::Node> = doc.ancestors(*c).iter().filter_map(|a| doc.node(*a)).filter(|a| !a.is_page()).collect();
             let dimmed = above.iter().any(|a| hides_children(a, false));
             out.push(Row { id: *c, depth: 0, has_kids: false, dimmed, locked_above: above.iter().any(|a| a.locked) });
         }
@@ -876,7 +876,7 @@ fn row_color(t: &Tokens, component: bool, shown: bool, normal: Color32, faded: C
 
 /// The pointer `p` over row `rects` = [row, padded row]: the drop zone it shows (-1 above, 0 into,
 /// 1 below), whether holding there should open the collapsed row, and whether the button was released.
-fn drop_zone(ui: &mut Ui, p: egui::Pos2, rects: [Rect; 2], x0: f32, id: NodeId, collapsed: bool, n: &figcraft_doc::Node) -> (i8, bool, bool) {
+fn drop_zone(ui: &mut Ui, p: egui::Pos2, rects: [Rect; 2], x0: f32, id: NodeId, collapsed: bool, n: &design_w_doc::Node) -> (i8, bool, bool) {
     let [r, rr] = rects;
     let mut open = false;
     let rel = (p.y - r.min.y) / r.height();
@@ -988,7 +988,7 @@ fn select_clicked(app: &mut FigApp, rows: &[Row], sel: &[NodeId], id: NodeId, m:
     if let Ok(ds) = app.session.ds_mut()
         && ds.text_edit.is_some()
     {
-        let _ = figcraft_engine::textedit::end(&mut app.session);
+        let _ = design_w_engine::textedit::end(&mut app.session);
     }
 }
 
@@ -1046,7 +1046,7 @@ fn name_clip(view: Rect, buttons: Rect, buttons_shown: bool, rtl: bool) -> Rect 
 
 /// Whether row `r`'s layer shows as hidden and as locked: what a sweep in progress sets for the rows
 /// it took in, else the layer's own state. The row joins the sweep when the pointer is on it.
-fn swept_state(ui: &Ui, r: Rect, row: &Row, n: &figcraft_doc::Node, sweep: &mut Option<Sweep>) -> (bool, bool) {
+fn swept_state(ui: &Ui, r: Rect, row: &Row, n: &design_w_doc::Node, sweep: &mut Option<Sweep>) -> (bool, bool) {
     // A sweep across the eyes or padlocks takes in the rows the pointer passes.
     if let Some(sw) = sweep.as_mut()
         && !sw.ids.contains(&row.id)
@@ -1068,7 +1068,7 @@ fn eye_lock(
     t: &Tokens,
     rects: [Rect; 2],
     row: &Row,
-    n: &figcraft_doc::Node,
+    n: &design_w_doc::Node,
     (hidden, locked): (bool, bool),
     over: bool,
     dev: bool,
@@ -1405,7 +1405,7 @@ fn layers(app: &mut FigApp, ui: &mut Ui) {
             // What is inside the dragged layers, and inside an instance, takes no drop.
             refused |= over
                 && (doc.ancestors(row.id).iter().any(|a| moving.contains(a))
-                    || n.parent.is_some_and(|p| figcraft_engine::components::structure_locked(&doc, p)));
+                    || n.parent.is_some_and(|p| design_w_engine::components::structure_locked(&doc, p)));
             if dragging.is_some()
                 && !blocked(row.id)
                 && let Some(p) = ui.input(|i| i.pointer.hover_pos())

@@ -3,10 +3,10 @@
 //! block), the open action stays open where it went, and Escape cancels the drag without closing
 //! the editor.
 
+use design_w_doc::NodeId;
+use design_w_doc::proto::Action;
+use design_w_engine::Session;
 use egui::{Event, Pos2, vec2};
-use figcraft_doc::NodeId;
-use figcraft_doc::proto::Action;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::list_drag::grip_id;

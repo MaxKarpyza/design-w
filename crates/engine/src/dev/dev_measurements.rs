@@ -4,8 +4,8 @@
 //! current bounds, so it follows them when they move or resize. One whose other layer was deleted
 //! or moved to another page is neither drawn nor listed (undoing the deletion brings it back).
 
-use figcraft_doc::{Document, Measurement, Node, NodeId, Side};
-use figcraft_geom::{Point, Rect};
+use design_w_doc::{Document, Measurement, Node, NodeId, Side};
+use design_w_geom::{Point, Rect};
 use serde_json::{Value, json};
 
 use crate::cmd::CommandSpec;

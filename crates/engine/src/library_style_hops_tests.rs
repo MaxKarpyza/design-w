@@ -2,7 +2,7 @@
 //! a second library is, in a file linking both, the kit's own bound copy, so a mode set on the kit's
 //! collection colours it. Before, the file got a second, unbound copy frozen in the kit's default mode.
 
-use figcraft_doc::*;
+use design_w_doc::*;
 use serde_json::{Value, json};
 
 use crate::Session;
@@ -21,17 +21,17 @@ fn component(s: &Session, name: &str) -> NodeId {
     s.doc().unwrap().nodes().find(|n| n.name == name && matches!(n.kind, NodeKind::Component { .. })).unwrap().id
 }
 
-/// Publish `s` and save it as `name`.figcraft in `dir`; returns (its path, its library id).
+/// Publish `s` and save it as `name`.designw in `dir`; returns (its path, its library id).
 fn publish(s: &mut Session, dir: &std::path::Path, name: &str) -> (String, String) {
     let lid = ex(s, "library.publish", json!({}))["id"].as_str().unwrap().to_string();
-    let path = dir.join(format!("{name}.figcraft")).to_string_lossy().into_owned();
+    let path = dir.join(format!("{name}.designw")).to_string_lossy().into_owned();
     ex(s, "file.saveAs", json!({"path": path}));
     (path, lid)
 }
 
 #[test]
 fn a_kit_style_through_another_library_is_the_kits_bound_copy() {
-    let dir = std::env::temp_dir().join(format!("figcraft-style-hops-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("design-w-style-hops-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
 
     // kit: a Theme (Light/Brand) colour and a style bound to it, used by "kit-button".

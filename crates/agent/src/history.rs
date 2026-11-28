@@ -1,6 +1,6 @@
 //! Local run history, keyed by the document's path (R11, R12).
 //!
-//! The conversation never goes into the `.figcraft` file and never sits beside it as a sidecar:
+//! The conversation never goes into the `.designw` file and never sits beside it as a sidecar:
 //! it lives in the app's data folder, one append-only JSON Lines file per document. Saving is
 //! incremental — one line per turn — so a crash loses at most the turn in flight. A Save As moves
 //! the file, and a document that reappears under another path is matched by its node-id
@@ -265,7 +265,7 @@ fn canonical_or_original(path: &Path) -> PathBuf {
 
 /// The document fingerprint: FNV-1a over the sorted node ids (R11). Ids survive edits; adding or
 /// deleting a layer changes the fingerprint, while a copy has the same one.
-pub fn document_fingerprint(doc: &figcraft_doc::Document) -> String {
+pub fn document_fingerprint(doc: &design_w_doc::Document) -> String {
     let mut ids: Vec<u64> = doc.ids().map(|id| id.0).collect();
     ids.sort_unstable();
     let mut bytes = Vec::with_capacity(ids.len() * 8);
@@ -284,7 +284,7 @@ mod tests {
 
     impl Temp {
         fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("design-s-history-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("design-w-history-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).expect("temp dir");
             Self(dir)
@@ -308,7 +308,7 @@ mod tests {
     fn turns_append_and_load_in_order() {
         let temp = Temp::new("append");
         let store = HistoryStore::new(temp.path());
-        let doc = temp.path().join("a.figcraft");
+        let doc = temp.path().join("a.designw");
         store.append(&doc, &record("one", "first")).expect("append");
         store.append(&doc, &record("two", "second")).expect("append");
         let loaded = store.load(&doc);
@@ -324,7 +324,7 @@ mod tests {
     fn a_turn_records_a_parseable_utc_time() {
         let temp = Temp::new("time");
         let store = HistoryStore::new(temp.path());
-        let doc = temp.path().join("a.figcraft");
+        let doc = temp.path().join("a.designw");
         store.append(&doc, &record("x", "y")).expect("append");
         let time = &store.load(&doc)[0].time;
         assert!(DateTime::parse_from_rfc3339(time).is_ok(), "{time}");
@@ -335,16 +335,16 @@ mod tests {
     fn a_missing_history_is_empty_not_an_error() {
         let temp = Temp::new("missing");
         let store = HistoryStore::new(temp.path());
-        assert!(store.load(Path::new("/no/such/doc.figcraft")).is_empty());
-        assert!(store.messages(Path::new("/no/such/doc.figcraft")).is_empty());
+        assert!(store.load(Path::new("/no/such/doc.designw")).is_empty());
+        assert!(store.messages(Path::new("/no/such/doc.designw")).is_empty());
     }
 
     #[test]
     fn save_as_moves_the_history() {
         let temp = Temp::new("move");
         let store = HistoryStore::new(temp.path());
-        let old = temp.path().join("old.figcraft");
-        let new = temp.path().join("new.figcraft");
+        let old = temp.path().join("old.designw");
+        let new = temp.path().join("new.designw");
         store.append(&old, &record("before", "saved")).expect("append");
         store.move_path(&old, &new).expect("move");
         assert!(store.load(&old).is_empty());
@@ -356,7 +356,7 @@ mod tests {
     fn a_moved_file_is_found_by_fingerprint() {
         let temp = Temp::new("fingerprint");
         let store = HistoryStore::new(temp.path());
-        let doc = temp.path().join("a.figcraft");
+        let doc = temp.path().join("a.designw");
         store.append(&doc, &record("x", "y").with_fingerprint(Some("abc123".into()))).expect("append");
         let (found_doc, _file) = store.find_by_fingerprint("abc123").expect("a match");
         assert_eq!(found_doc, doc);
@@ -368,7 +368,7 @@ mod tests {
         let temp = Temp::new("fingerprint-empty");
         let store = HistoryStore::new(temp.path());
         std::fs::write(store.dir().join("empty.jsonl"), "").expect("empty file");
-        let doc = temp.path().join("a.figcraft");
+        let doc = temp.path().join("a.designw");
         store.append(&doc, &record("x", "y").with_fingerprint(Some("abc123".into()))).expect("append");
         assert_eq!(store.find_by_fingerprint("abc123").map(|(doc, _)| doc), Some(doc));
     }
@@ -377,8 +377,8 @@ mod tests {
     fn adopt_copies_records_and_their_fingerprints() {
         let temp = Temp::new("adopt");
         let store = HistoryStore::new(temp.path());
-        let old = temp.path().join("old.figcraft");
-        let new = temp.path().join("new.figcraft");
+        let old = temp.path().join("old.designw");
+        let new = temp.path().join("new.designw");
         store.append(&old, &record("one", "first").with_fingerprint(Some("fp".into()))).expect("append");
         store.append(&old, &record("two", "second").with_fingerprint(Some("fp".into()))).expect("append");
         assert_eq!(store.adopt(&old, &new).expect("adopt"), 2);
@@ -396,8 +396,8 @@ mod tests {
     fn adopt_into_a_used_or_the_same_history_is_a_no_op() {
         let temp = Temp::new("adopt-idempotent");
         let store = HistoryStore::new(temp.path());
-        let old = temp.path().join("old.figcraft");
-        let new = temp.path().join("new.figcraft");
+        let old = temp.path().join("old.designw");
+        let new = temp.path().join("new.designw");
         store.append(&old, &record("one", "first")).expect("append");
         assert_eq!(store.adopt(&old, &new).expect("adopt"), 1);
         assert_eq!(store.adopt(&old, &new).expect("adopt again"), 0);
@@ -410,7 +410,7 @@ mod tests {
     fn purge_removes_only_old_files() {
         let temp = Temp::new("purge");
         let store = HistoryStore::new(temp.path()).with_retention_days(90);
-        let doc = temp.path().join("a.figcraft");
+        let doc = temp.path().join("a.designw");
         store.append(&doc, &record("x", "y")).expect("append");
         // Nothing is old yet.
         assert!(store.purge(SystemTime::now()).is_empty());
@@ -425,7 +425,7 @@ mod tests {
     fn deleting_a_document_deletes_its_history() {
         let temp = Temp::new("remove");
         let store = HistoryStore::new(temp.path());
-        let doc = temp.path().join("a.figcraft");
+        let doc = temp.path().join("a.designw");
         store.append(&doc, &record("x", "y")).expect("append");
         store.remove(&doc).expect("remove");
         assert!(store.load(&doc).is_empty());
@@ -437,7 +437,7 @@ mod tests {
     fn a_damaged_line_is_skipped() {
         let temp = Temp::new("damaged");
         let store = HistoryStore::new(temp.path());
-        let doc = temp.path().join("a.figcraft");
+        let doc = temp.path().join("a.designw");
         store.append(&doc, &record("one", "first")).expect("append");
         let file = store.file_for(&doc);
         let mut text = std::fs::read_to_string(&file).expect("read");
@@ -450,7 +450,7 @@ mod tests {
     fn image_bytes_are_not_written_to_history() {
         let temp = Temp::new("images");
         let store = HistoryStore::new(temp.path());
-        let doc = temp.path().join("a.figcraft");
+        let doc = temp.path().join("a.designw");
         let image = crate::provider::Image { media_type: "image/png".into(), data: "AAAA".into() };
         let record = HistoryRecord::now("look", "seen").with_messages(vec![Message::user_with_images("look", vec![image.clone()])]);
         store.append(&doc, &record).expect("append");
@@ -462,11 +462,11 @@ mod tests {
 
     #[test]
     fn the_document_fingerprint_is_stable_and_changes_with_the_node_set() {
-        let mut doc = figcraft_doc::Document::new("A");
+        let mut doc = design_w_doc::Document::new("A");
         let fp = document_fingerprint(&doc);
         assert_eq!(fp, document_fingerprint(&doc));
         let page = doc.first_page().expect("a page");
-        doc.create(page, figcraft_doc::NodeKind::Rectangle, "r", 0.0, 0.0, 10.0, 10.0).expect("create");
+        doc.create(page, design_w_doc::NodeKind::Rectangle, "r", 0.0, 0.0, 10.0, 10.0).expect("create");
         assert_ne!(fp, document_fingerprint(&doc));
     }
 }

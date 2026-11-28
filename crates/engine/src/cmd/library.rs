@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use figcraft_doc::{Document, ImportedComponent, ImportedRecord, LibraryLink, LibraryManifest, NodeId, PublishedLibrary, VariableId};
+use design_w_doc::{Document, ImportedComponent, ImportedRecord, LibraryLink, LibraryManifest, NodeId, PublishedLibrary, VariableId};
 use serde_json::{Value, json};
 
 use super::CommandSpec;
@@ -43,7 +43,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "library.add",
             "Add library",
-            "{path (.figcraft file published as a library, or a share link of a file on a server: a view link is enough)}",
+            "{path (.designw file published as a library, or a share link of a file on a server: a view link is enough)}",
             true,
             add
         ),

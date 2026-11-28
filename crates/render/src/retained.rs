@@ -8,8 +8,8 @@
 
 use std::sync::Arc;
 
-use figcraft_doc::{Document, EffectKind, NodeId, NodeKind};
-use figcraft_geom::Rect;
+use design_w_doc::{Document, EffectKind, NodeId, NodeKind};
+use design_w_geom::Rect;
 use tiny_skia::Pixmap;
 
 use crate::{Options, View, draw, render_view};
@@ -48,7 +48,7 @@ struct Frame {
     magnified_image_pixels: bool,
     skip: Vec<NodeId>,
     solo: Option<NodeId>,
-    background: Option<figcraft_color::Color>,
+    background: Option<design_w_color::Color>,
     dots: Option<crate::Dots>,
     scale: u64,
     /// The view's top-left in device pixels (page origin × scale).
@@ -76,7 +76,7 @@ fn sensitive(doc: &Document) -> Sensitive {
         .nodes()
         .flat_map(|n| n.fills.iter().chain(&n.strokes))
         .filter_map(|p| match &p.kind {
-            figcraft_color::PaintKind::Pattern(pt) => Some(NodeId(pt.source)),
+            design_w_color::PaintKind::Pattern(pt) => Some(NodeId(pt.source)),
             _ => None,
         })
         .collect();
@@ -272,7 +272,7 @@ impl Retained {
             self.last = None;
             return None;
         };
-        let fonts = figcraft_text::layout_generation();
+        let fonts = design_w_text::layout_generation();
         let mut sens = None;
         if let Some(last) = self.last.take()
             && last.page == page
@@ -409,8 +409,8 @@ const MAX_MOVED_POINTS: usize = 4096;
 
 /// Whether every visible paint of `paints` is one colour: it looks the same wherever the layer's
 /// box lies (a gradient or an image is laid out in the box).
-fn plain(paints: &[figcraft_color::Paint]) -> bool {
-    paints.iter().filter(|p| p.visible).all(|p| matches!(p.kind, figcraft_color::PaintKind::Solid { .. }))
+fn plain(paints: &[design_w_color::Paint]) -> bool {
+    paints.iter().filter(|p| p.visible).all(|p| matches!(p.kind, design_w_color::PaintKind::Solid { .. }))
 }
 
 /// The page area in which vector `id` looks different in `after` than in `before`, when all that
@@ -426,7 +426,7 @@ fn moved_points_area(before: &Document, after: &Document, page: NodeId, id: Node
     if after.page_of(id) != Some(page) || before.page_of(id) != Some(page) {
         return None;
     }
-    let simple = |n: &figcraft_doc::Node, net: &figcraft_doc::VectorNetwork| {
+    let simple = |n: &design_w_doc::Node, net: &design_w_doc::VectorNetwork| {
         !n.is_mask
             && n.visible
             && !n.effects.iter().any(|e| e.visible)
@@ -474,9 +474,9 @@ fn moved_points_area(before: &Document, after: &Document, page: NodeId, id: Node
         return None;
     }
     // A segment on the page: its ends and handles.
-    let hull = |w: figcraft_geom::Affine, net: &figcraft_doc::VectorNetwork, s: &figcraft_doc::Segment| {
+    let hull = |w: design_w_geom::Affine, net: &design_w_doc::VectorNetwork, s: &design_w_doc::Segment| {
         let (pa, pb) = (net.vertices.get(s.a)?.point(), net.vertices.get(s.b)?.point());
-        let pts = [pa, pa + figcraft_geom::Vec2::new(s.ta.0, s.ta.1), pb + figcraft_geom::Vec2::new(s.tb.0, s.tb.1), pb].map(|p| w * p);
+        let pts = [pa, pa + design_w_geom::Vec2::new(s.ta.0, s.ta.1), pb + design_w_geom::Vec2::new(s.tb.0, s.tb.1), pb].map(|p| w * p);
         pts.iter().all(|p| p.x.is_finite() && p.y.is_finite()).then_some(pts)
     };
     let mut moved = vec![false; na.vertices.len()];
@@ -513,7 +513,7 @@ fn moved_points_area(before: &Document, after: &Document, page: NodeId, id: Node
     // As far as the stroke reaches from the path, on the page.
     // The most the transform stretches a length in any direction (its largest singular value):
     // under a skew that is more than either axis is stretched.
-    let stretch = |w: figcraft_geom::Affine| {
+    let stretch = |w: design_w_geom::Affine| {
         let c = w.as_coeffs();
         let sum = c[0] * c[0] + c[1] * c[1] + c[2] * c[2] + c[3] * c[3];
         let det = c[0] * c[3] - c[1] * c[2];

@@ -6,7 +6,7 @@ use super::{
 impl FigApp {
     /// Dismiss the composer after a successful switch away from the Comment tool.
     pub(crate) fn clear_comment_draft_after_tool_set(&mut self, id: &str, succeeded: bool) {
-        if id == "tool.set" && succeeded && self.session.tool.tool != figcraft_engine::tools::ToolId::Comment {
+        if id == "tool.set" && succeeded && self.session.tool.tool != design_w_engine::tools::ToolId::Comment {
             self.ui.comments.draft = None;
         }
     }
@@ -45,7 +45,7 @@ impl FigApp {
     }
 
     /// Show command `id`'s error.
-    pub(crate) fn failed(&mut self, id: &str, e: &figcraft_engine::EngineError) {
+    pub(crate) fn failed(&mut self, id: &str, e: &design_w_engine::EngineError) {
         let msg = e.to_string();
         // A command's failure text may carry CR or terminal controls: log it escaped.
         log::warn!("{id}: {}", msg.escape_debug());
@@ -110,11 +110,11 @@ impl FigApp {
                 "dialog.missingFonts" => missing_fonts::request(self),
                 "dialog.createFromColor" => crate::sampled_color::request(self, &r.data),
                 "palette.actions" => menus::toggle_palette(&mut self.ui),
-                "panel.design" if self.session.doc().is_ok_and(figcraft_engine::board::is_board) => self.ui.board_panel = !self.ui.board_panel,
+                "panel.design" if self.session.doc().is_ok_and(design_w_engine::board::is_board) => self.ui.board_panel = !self.ui.board_panel,
                 "panel.design" => self.ui.right_tab = RightTab::Design,
                 "board.editText" => {
-                    if let Some(id) = r.data.get("id").and_then(figcraft_engine::params::id_of)
-                        && let Err(e) = figcraft_engine::board::edit_text(&mut self.session, id)
+                    if let Some(id) = r.data.get("id").and_then(design_w_engine::params::id_of)
+                        && let Err(e) = design_w_engine::board::edit_text(&mut self.session, id)
                     {
                         self.toast(e.to_string());
                     }
@@ -168,7 +168,7 @@ impl FigApp {
                 "dialog.saveAs" => self.save_as_dialog(),
                 "dialog.colorProfile" => self.ui.color_profile = self.session.doc().ok().map(|d| d.color_profile),
                 "present" => {
-                    if let Some(start) = r.data.get("start").and_then(figcraft_engine::params::id_of) {
+                    if let Some(start) = r.data.get("start").and_then(design_w_engine::params::id_of) {
                         tabs::open_present(self, start);
                     }
                 }
@@ -198,7 +198,7 @@ impl FigApp {
                     }
                 }
                 "preview" => {
-                    if let Some(start) = r.data.get("start").and_then(figcraft_engine::params::id_of) {
+                    if let Some(start) = r.data.get("start").and_then(design_w_engine::params::id_of) {
                         // The preview draws over the editor and must not stay behind the presenter.
                         tabs::pause_present(self);
                         self.ui.home = false;
@@ -222,16 +222,16 @@ impl FigApp {
                     self.ui.crop = r
                         .data
                         .get("id")
-                        .and_then(figcraft_engine::params::id_of)
+                        .and_then(design_w_engine::params::id_of)
                         .zip(r.data.get("index").and_then(Value::as_u64))
                         .map(|(id, i)| (id, i as usize));
                 }
                 "canvas.renameLabel" => {
-                    self.ui.rename_label = r.data.get("id").and_then(figcraft_engine::params::id_of).map(|id| layers::Rename { id, start: true });
+                    self.ui.rename_label = r.data.get("id").and_then(design_w_engine::params::id_of).map(|id| layers::Rename { id, start: true });
                 }
                 "layers.rename" => {
                     let ids: Vec<NodeId> =
-                        r.data.get("ids").and_then(Value::as_array).into_iter().flatten().filter_map(figcraft_engine::params::id_of).collect();
+                        r.data.get("ids").and_then(Value::as_array).into_iter().flatten().filter_map(design_w_engine::params::id_of).collect();
                     if ids.len() > 1 {
                         dialogs::open_batch_rename(self, &ids);
                     } else {
@@ -250,7 +250,7 @@ impl FigApp {
                     // and take the keyboard later.
                     let shown =
                         |id| self.session.selection().contains(&id) && self.session.doc().is_ok_and(|d| d.node(id).is_some_and(|n| !n.is_page()));
-                    if let Some(id) = r.data.get("id").and_then(figcraft_engine::params::id_of).filter(|id| shown(*id)) {
+                    if let Some(id) = r.data.get("id").and_then(design_w_engine::params::id_of).filter(|id| shown(*id)) {
                         self.ui.right_tab = RightTab::Inspect;
                         self.ui.dev.focus_new_note = Some(id);
                     }

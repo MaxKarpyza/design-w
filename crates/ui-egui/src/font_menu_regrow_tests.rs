@@ -1,8 +1,8 @@
 //! The font family menu follows its list's height while it is open: filtering to nothing shrinks
 //! it, clearing the filter grows it back, and the search field stays where it is (egui#5225).
+use design_w_engine::Session;
 use egui::accesskit::{Node, Role};
 use egui::{Event, Key, Modifiers, Pos2, RawInput, Rect, vec2};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::{FigApp, NoServices};
@@ -88,8 +88,8 @@ fn search_top(nodes: &[Node], menu: Rect) -> f32 {
 
 #[test]
 fn the_font_menu_regrows_after_a_search_matches_nothing() {
-    figcraft_text::scan_system_fonts();
-    if figcraft_text::family_names().len() < 3 {
+    design_w_text::scan_system_fonts();
+    if design_w_text::family_names().len() < 3 {
         eprintln!("fewer than three font families; skipping");
         return;
     }

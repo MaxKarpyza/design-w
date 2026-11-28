@@ -1,10 +1,10 @@
 //! The Design panel's boolean operation menu leads each entry with its operation's icon (#2003),
 //! and each entry still runs its command: drawn headless.
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::accesskit::Node;
 use egui::{Event, PointerButton, Pos2, Rect, Shape, pos2};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::icons::Icon;

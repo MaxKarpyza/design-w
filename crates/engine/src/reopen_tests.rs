@@ -23,14 +23,14 @@ impl Drop for Folder {
 }
 
 fn folder(name: &str) -> Folder {
-    let dir = std::env::temp_dir().join(format!("figcraft-reopen-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("design-w-reopen-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     Folder(dir)
 }
 
 fn saved(s: &mut Session, dir: &Path, name: &str) -> String {
-    let path = dir.join(format!("{name}.figcraft")).to_string_lossy().into_owned();
+    let path = dir.join(format!("{name}.designw")).to_string_lossy().into_owned();
     s.execute("file.new", &json!({"name": name})).unwrap();
     s.execute("file.save", &json!({"path": path})).unwrap();
     path
@@ -75,7 +75,7 @@ fn a_file_gone_since_is_skipped_and_one_that_wont_open_says_why() {
     let broken = saved(&mut s, &dir, "Broken");
     s.remember_open_files();
     std::fs::remove_file(&gone).unwrap();
-    std::fs::write(&broken, b"not a figcraft file").unwrap();
+    std::fs::write(&broken, b"not a designw file").unwrap();
 
     let mut t = next_start(&s);
     let failed = t.reopen_files();
@@ -112,4 +112,24 @@ fn quitting_with_nothing_open_leaves_nothing_to_reopen() {
     assert_eq!(s.prefs.front_file, None);
     let saved = serde_json::to_value(&s.prefs).unwrap();
     assert!(saved.get("open_files").is_none() && saved.get("front_file").is_none(), "not written when empty");
+}
+
+#[test]
+fn a_document_saved_under_the_legacy_figcraft_extension_opens_natively() {
+    let dir = folder("legacy-ext");
+    let mut s = Session::empty();
+    s.execute("file.new", &json!({"name": "Legacy"})).unwrap();
+    let path = dir.join("Legacy.figcraft").to_string_lossy().into_owned();
+    s.execute("file.save", &json!({"path": path})).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+
+    let mut t = Session::empty();
+    t.execute("file.open", &json!({"path": path})).unwrap();
+    assert_eq!(
+        paths(&t),
+        vec![Some(dir.join("Legacy.figcraft").to_string_lossy().into_owned())],
+        "a legacy .figcraft file is the tab's native path, not an import"
+    );
+    // Saving over it keeps writing the native archive (the bytes stay a `.figcraft`-named native file).
+    assert!(bytes.starts_with(b"PK"), "the file is the zip archive, not an import");
 }

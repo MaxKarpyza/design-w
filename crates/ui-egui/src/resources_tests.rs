@@ -2,9 +2,9 @@
 //! too — and the toolbar has no Resources button for it any more (the left rail's Assets tab,
 //! Shift+I, Alt+2 and View ▸ Panels ▸ Assets are the ways in).
 
+use design_w_engine::Session;
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers};
-use figcraft_engine::Session;
 
 use crate::LeftTab;
 use crate::layers_drag_tests::Ui;

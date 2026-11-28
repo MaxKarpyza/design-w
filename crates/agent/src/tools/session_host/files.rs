@@ -134,7 +134,7 @@ fn confirmation(args: &Value, what: &str) -> Option<ToolEnvelope> {
 }
 
 /// `node` or `ids` as one id list, preferring an explicit list.
-fn layer_ids(args: &Value) -> Option<Vec<figcraft_engine::doc::NodeId>> {
+fn layer_ids(args: &Value) -> Option<Vec<design_w_engine::doc::NodeId>> {
     if let Some(ids) = ids_of(args.get("ids")).filter(|ids| !ids.is_empty()) {
         return Some(ids);
     }

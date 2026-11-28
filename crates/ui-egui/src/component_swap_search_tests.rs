@@ -2,8 +2,8 @@
 //! (#1338): typing filters the components by name, an empty result says so, Escape clears the
 //! search and then closes the menu, and Up, Down and Enter pick a match.
 
+use design_w_doc::{NodeId, NodeKind};
 use egui::{Event, Key, Modifiers, Pos2};
-use figcraft_doc::{NodeId, NodeKind};
 use serde_json::json;
 
 use crate::component_swap_default_tests::{centre, click, default_combo, setup, tree};

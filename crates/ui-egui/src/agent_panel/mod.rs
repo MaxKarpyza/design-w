@@ -12,15 +12,15 @@ use std::time::Duration;
 use serde_json::Value;
 
 #[cfg(test)]
-use figcraft_agent::attachments::Attachment;
-use figcraft_agent::attachments::Attachments;
-use figcraft_agent::context::{Budget, DesignState};
-use figcraft_agent::history::{HistoryRecord, HistoryStore, document_fingerprint};
-use figcraft_agent::provider::{EventSink, Message, OpenAiProvider, Profile, Provider, ProviderError, Role, StreamEvent};
-use figcraft_agent::run::{AgentLoop, InterventionQueue, RunConfig, RunOutcome, StopToken, system_with_skills, vision_note};
-use figcraft_agent::settings::AgentSettings;
-use figcraft_agent::skills::SkillLibrary;
-use figcraft_agent::tools::{HostServices, SessionHost, ToolEnvelope, ToolHost, default_registry};
+use design_w_agent::attachments::Attachment;
+use design_w_agent::attachments::Attachments;
+use design_w_agent::context::{Budget, DesignState};
+use design_w_agent::history::{HistoryRecord, HistoryStore, document_fingerprint};
+use design_w_agent::provider::{EventSink, Message, OpenAiProvider, Profile, Provider, ProviderError, Role, StreamEvent};
+use design_w_agent::run::{AgentLoop, InterventionQueue, RunConfig, RunOutcome, StopToken, system_with_skills, vision_note};
+use design_w_agent::settings::AgentSettings;
+use design_w_agent::skills::SkillLibrary;
+use design_w_agent::tools::{HostServices, SessionHost, ToolEnvelope, ToolHost, default_registry};
 
 use crate::i18n::{tr, trf};
 use crate::{FigApp, Session};
@@ -188,7 +188,7 @@ struct TeeProvider<'a> {
 }
 
 impl Provider for TeeProvider<'_> {
-    fn stream(&self, request: &figcraft_agent::provider::ChatRequest, sink: &mut dyn EventSink) -> Result<(), ProviderError> {
+    fn stream(&self, request: &design_w_agent::provider::ChatRequest, sink: &mut dyn EventSink) -> Result<(), ProviderError> {
         let mut tee = TeeSink { inner: sink, tx: self.tx.clone() };
         self.inner.stream(request, &mut tee)
     }
@@ -312,7 +312,7 @@ fn load_provider(app: &mut FigApp) {
 fn drain_tools(app: &mut FigApp) {
     let rt = &mut app.agent;
     if let Ok(mut state) = rt.state.lock() {
-        *state = figcraft_agent::tools::design_state(&mut app.session);
+        *state = design_w_agent::tools::design_state(&mut app.session);
     }
     let Some(rx) = rt.tool_rx.take() else {
         return;
@@ -513,10 +513,10 @@ fn start_run(app: &mut FigApp, ctx: &egui::Context) {
         system.push_str("\n\n");
         system.push_str(vision_note(worker_profile.supports_vision));
         if let Some(path) = &path
-            && let Some(file) = figcraft_agent::project::ProjectContext::discover(std::path::Path::new(path))
-            && let Ok(context) = figcraft_agent::project::ProjectContext::from_file(&file)
+            && let Some(file) = design_w_agent::project::ProjectContext::discover(std::path::Path::new(path))
+            && let Ok(context) = design_w_agent::project::ProjectContext::from_file(&file)
         {
-            system.push_str("\n\nPROJECT CONTEXT (DESIGN-S.md; keep it a summary)\n");
+            system.push_str("\n\nPROJECT CONTEXT (DESIGN-W.md; keep it a summary)\n");
             system.push_str(&context.inject());
         }
         let config = RunConfig {
@@ -560,7 +560,7 @@ fn start_run(app: &mut FigApp, ctx: &egui::Context) {
     });
 
     let rt = &mut app.agent;
-    rt.services.renderer = Some(Box::new(figcraft_agent::render::render_png));
+    rt.services.renderer = Some(Box::new(design_w_agent::render::render_png));
     rt.running = true;
     rt.after_tool = false;
     rt.status = "Working…".into();

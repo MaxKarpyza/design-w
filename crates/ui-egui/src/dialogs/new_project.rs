@@ -1,7 +1,7 @@
-//! New project: a folder with a design and a `DESIGN-S.md` (R28.1).
+//! New project: a folder with a design and a `DESIGN-W.md` (R28.1).
 
+use design_w_agent::project;
 use egui::{Context, RichText};
-use figcraft_agent::project;
 
 #[derive(Clone)]
 struct State {
@@ -12,12 +12,12 @@ struct State {
 }
 
 fn state_id() -> egui::Id {
-    egui::Id::unique("design_s_new_project")
+    egui::Id::unique("design_w_new_project")
 }
 
 fn default_base() -> String {
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
-    home.join("Documents/DESIGN-S").to_string_lossy().into_owned()
+    home.join("Documents/DESIGN-W").to_string_lossy().into_owned()
 }
 
 pub fn open(ctx: &Context) {
@@ -48,7 +48,7 @@ pub fn show(app: &mut crate::FigApp, ctx: &Context) {
             ui.label("Create in");
             ui.add(egui::TextEdit::singleline(&mut state.base).desired_width(300.0));
         });
-        ui.label(RichText::new("The folder gets <name>.figcraft and DESIGN-S.md; images stay inside the file.").small().weak());
+        ui.label(RichText::new("The folder gets <name>.designw and DESIGN-W.md; images stay inside the file.").small().weak());
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             if ui.button("Create").clicked() {

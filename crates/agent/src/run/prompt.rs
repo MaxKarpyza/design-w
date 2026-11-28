@@ -48,7 +48,7 @@ const GROUP_ORDER: &[&str] = &[
 /// Every engine command id, grouped by its prefix. This is the catalog the agent may run through
 /// `run_command`; `describe_command` gives a command's parameters.
 pub fn command_index() -> String {
-    let commands = figcraft_engine::all_commands();
+    let commands = design_w_engine::all_commands();
     let mut groups: std::collections::BTreeMap<&str, Vec<&str>> = std::collections::BTreeMap::new();
     for command in commands {
         let group = command.id.split('.').next().unwrap_or("other");

@@ -4,7 +4,7 @@
 //! Kept in the document, so a file carries its settings for everyone who opens it, and the audit,
 //! the fixer and CI all read the same values.
 
-use figcraft_color::Color;
+use design_w_color::Color;
 use serde::{Deserialize, Serialize};
 
 /// How strict `design.audit` is.

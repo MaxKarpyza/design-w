@@ -2,16 +2,16 @@
 //! just above its top-left corner, a rotated frame's runs along its turned top edge, and pressing
 //! either label selects and drags its frame; double-clicking one renames the frame or section there.
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
+use design_w_geom::Point;
 use egui::{Event, Pos2, pos2, vec2};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
-use figcraft_geom::Point;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;
 
 fn id(v: serde_json::Value) -> NodeId {
-    figcraft_engine::params::id_of(&v["id"]).unwrap()
+    design_w_engine::params::id_of(&v["id"]).unwrap()
 }
 
 /// Frames "Upright" at (0, 0) and "Turned" at (400, 0), the second rotated 30°.

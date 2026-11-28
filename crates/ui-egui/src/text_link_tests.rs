@@ -4,9 +4,9 @@
 
 use std::sync::{Arc, Mutex};
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::{Event, Key, Modifiers};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::Services;

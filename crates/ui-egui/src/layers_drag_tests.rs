@@ -2,9 +2,9 @@
 //! frame opens it, a layer can't be dropped into itself, Escape cancels, and the list scrolls at
 //! its edges.
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::{Event, Pos2, RawInput, Rect, vec2};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::{FigApp, NoServices};
@@ -49,7 +49,7 @@ impl Ui {
         self.app.clock.set_test_now(Some(self.time));
         let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen)), time: Some(self.time), ..raw };
         let app = &mut self.app;
-        // As the shells do: the runtime gets FigCraft's frame input before the frame.
+        // As the shells do: the runtime gets DESIGN-W's frame input before the frame.
         app.before_input(&self.ctx);
         let mut out = self.ctx.run_ui(input, |ui| app.ui(ui));
         out.textures_delta.clear();

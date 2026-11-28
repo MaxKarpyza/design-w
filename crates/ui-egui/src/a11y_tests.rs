@@ -4,10 +4,10 @@
 //! a menu opened from the keyboard takes it and Escape gives it back, Escape returns to the
 //! canvas where shortcuts work again, and a pointer press ends keyboard mode.
 
+use design_w_doc::NodeId;
+use design_w_engine::{Session, ToolId};
 use egui::accesskit::{Node, Role, Toggled};
 use egui::{Event, Key, Modifiers, Pos2, pos2};
-use figcraft_doc::NodeId;
-use figcraft_engine::{Session, ToolId};
 use serde_json::json;
 
 use crate::a11y::{Region, focused_name};
@@ -490,7 +490,7 @@ fn the_align_buttons_are_off_for_a_layer_alone_on_the_page() {
 /// side-panel edges.
 #[test]
 fn the_custom_panel_edges_never_enter_the_keyboard_or_focus_order() {
-    // FigCraft's panels are fixed, so egui makes no `panel.__resize` widgets; the draggable edges
+    // DESIGN-W's panels are fixed, so egui makes no `panel.__resize` widgets; the draggable edges
     // are `Id::unique(("panel_edge", ...))`. They sense the pointer but must not be focusable, or
     // Tab/F6 would stop on an unnamed control.
     let (mut u, _, _) = setup();

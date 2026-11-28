@@ -1,9 +1,9 @@
 [package]
-name = "figcraft-geom"
+name = "design-w-geom"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "FigCraft geometry: affine transforms, shape path builders (rounded/smoothed corners, polygons, stars, arcs)"
+description = "DESIGN-W geometry: affine transforms, shape path builders (rounded/smoothed corners, polygons, stars, arcs)"
 
 [lints]
 workspace = true

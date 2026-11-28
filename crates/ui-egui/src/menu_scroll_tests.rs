@@ -1,8 +1,8 @@
 //! A panel menu taller than the window scrolls, so its last rows can be reached and picked: the
 //! page's variable mode menu of a collection with more modes than fit.
 
+use design_w_engine::Session;
 use egui::{Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, TouchPhase, vec2};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

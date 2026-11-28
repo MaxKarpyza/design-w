@@ -4,8 +4,8 @@
 //! them (`present/tests.rs`, and the `icon_size_tests` modules of `versions`, `proto_panel`,
 //! `online` and the style picker).
 
+use design_w_engine::Session;
 use egui::{Rect, pos2, vec2};
-use figcraft_engine::Session;
 
 use crate::header_icon_size_tests::{painted_rects, paints_icon_at_button_size};
 use crate::icons::Icon;

@@ -21,7 +21,7 @@ pub(super) fn store_clipboard(
     cmd: &str,
     nodes: Vec<(NodeId, Vec<Node>)>,
     images: BTreeMap<String, ImageData>,
-    bounds: Option<figcraft_geom::Rect>,
+    bounds: Option<design_w_geom::Rect>,
 ) -> Result<()> {
     let ds = s.ds()?;
     let (source, source_path, uid) = (ds.doc.clone(), ds.path.clone(), ds.uid);
@@ -42,7 +42,7 @@ pub(super) fn store_clipboard(
     Ok(())
 }
 
-type Copied = (Vec<(NodeId, Vec<Node>)>, BTreeMap<String, ImageData>, Option<figcraft_geom::Rect>);
+type Copied = (Vec<(NodeId, Vec<Node>)>, BTreeMap<String, ImageData>, Option<design_w_geom::Rect>);
 
 fn copied(doc: &Document, ids: &[NodeId]) -> Copied {
     let ids = z_sorted(doc, &roots(doc, ids));
@@ -66,7 +66,7 @@ fn copied(doc: &Document, ids: &[NodeId]) -> Copied {
 pub(super) fn collect_images(doc: &Document, nodes: &[Node], images: &mut BTreeMap<String, ImageData>) {
     for n in nodes {
         for p in n.fills.iter().chain(n.strokes.iter()) {
-            if let figcraft_color::PaintKind::Image(img) = &p.kind
+            if let design_w_color::PaintKind::Image(img) = &p.kind
                 && let Some(d) = doc.images.get(&img.image)
             {
                 images.insert(img.image.clone(), d.clone());
@@ -103,7 +103,7 @@ pub fn design_clipboard_buffer(html: &str) -> Option<Vec<u8>> {
     let start = html.find(CLIP_OPEN)? + CLIP_OPEN.len();
     let len = html.get(start..)?.find(CLIP_CLOSE)?;
     let bytes = clip_base64(html.get(start..start + len)?)?;
-    figcraft_format::fig::is_fig(&bytes).then_some(bytes)
+    design_w_format::fig::is_fig(&bytes).then_some(bytes)
 }
 
 /// Paste design layers from clipboard HTML or base64 `data`: decode and reject missing,
@@ -169,9 +169,9 @@ const MAX_MISSING_NAMED: usize = 20;
 
 /// The names of the layers under `ids` with an image fill or stroke whose image the paste didn't
 /// carry (#1646): it shows the importer's missing-image placeholder, or nothing at all.
-fn layers_missing_images(doc: &figcraft_doc::Document, ids: &[NodeId]) -> Vec<String> {
-    let missing = |p: &figcraft_color::Paint| match &p.kind {
-        figcraft_color::PaintKind::Image(img) => doc.images.get(&img.image).is_none_or(figcraft_format::rest::is_missing_image),
+fn layers_missing_images(doc: &design_w_doc::Document, ids: &[NodeId]) -> Vec<String> {
+    let missing = |p: &design_w_color::Paint| match &p.kind {
+        design_w_color::PaintKind::Image(img) => doc.images.get(&img.image).is_none_or(design_w_format::rest::is_missing_image),
         _ => false,
     };
     let mut names: Vec<String> = Vec::new();
@@ -288,7 +288,7 @@ fn paste_layers(s: &mut Session, parent: NodeId, at: Option<(f64, f64)>, as_vari
         crate::cmd::component::fit_set(doc, parent);
     }
     // Board connectors pasted with what they join join the pasted copies.
-    let originals: Vec<(NodeId, figcraft_doc::BoardItem)> =
+    let originals: Vec<(NodeId, design_w_doc::BoardItem)> =
         clip.nodes.iter().flat_map(|(_, nodes)| nodes).filter_map(|n| Some((*all.get(&n.id)?, n.board.clone()?))).collect();
     crate::board::rejoin(doc, &originals, &all, !copy_local);
     if let Some(src) = foreign {
@@ -301,7 +301,7 @@ fn paste_layers(s: &mut Session, parent: NodeId, at: Option<(f64, f64)>, as_vari
 /// Lock the aspect ratio of a layer pasted into an auto layout frame when it shows an image cropped
 /// to it and fills one axis while fixed on the other, so layout can't squash the image.
 fn keep_a_cropped_images_proportions(doc: &mut Document, pasted: NodeId, parent: NodeId) {
-    use figcraft_doc::Sizing;
+    use design_w_doc::Sizing;
     if doc.node(parent).is_none_or(|p| p.layout.is_none()) {
         return;
     }
@@ -309,7 +309,7 @@ fn keep_a_cropped_images_proportions(doc: &mut Document, pasted: NodeId, parent:
     let cropped = n
         .fills
         .iter()
-        .any(|f| f.visible && matches!(&f.kind, figcraft_color::PaintKind::Image(i) if i.scale_mode == figcraft_color::ImageScaleMode::Crop));
+        .any(|f| f.visible && matches!(&f.kind, design_w_color::PaintKind::Image(i) if i.scale_mode == design_w_color::ImageScaleMode::Crop));
     let sizing = (n.child_layout.sizing_h, n.child_layout.sizing_v);
     if cropped && matches!(sizing, (Sizing::Fill, Sizing::Fixed) | (Sizing::Fixed, Sizing::Fill)) {
         n.constrain_proportions = true;
@@ -358,7 +358,7 @@ pub(super) fn paste(s: &mut Session, p: &Value) -> Result<Value> {
                 (Some(t), Some(b)) => {
                     let tb = doc.world_bounds(t);
                     match tb {
-                        Some(tb) if tb.contains(b.origin()) && tb.contains(figcraft_geom::Point::new(b.x1, b.y1)) => None,
+                        Some(tb) if tb.contains(b.origin()) && tb.contains(design_w_geom::Point::new(b.x1, b.y1)) => None,
                         Some(tb) => Some((tb.center().x - b.width() / 2.0, tb.center().y - b.height() / 2.0)),
                         None => None,
                     }
@@ -367,7 +367,7 @@ pub(super) fn paste(s: &mut Session, p: &Value) -> Result<Value> {
                     // Off-screen originals paste at the viewport centre.
                     let v = &s.ds()?.view;
                     let (ox, oy) = v.origin();
-                    let vr = figcraft_geom::Rect::new(ox, oy, ox + v.vw / v.zoom.max(1e-9), oy + v.vh / v.zoom.max(1e-9));
+                    let vr = design_w_geom::Rect::new(ox, oy, ox + v.vw / v.zoom.max(1e-9), oy + v.vh / v.zoom.max(1e-9));
                     if vr.intersect(b).is_zero_area() { Some((v.cx - b.width() / 2.0, v.cy - b.height() / 2.0)) } else { None }
                 }
                 _ => None,
@@ -461,7 +461,7 @@ fn last_seen(doc: &Document, sel: &[NodeId]) -> Option<(NodeId, Option<(f64, f64
         let last = sel.iter().copied().max_by_key(|i| doc.index_in_parent(*i))?;
         return Some((last, top_left(last)));
     }
-    let boxes: Vec<(NodeId, figcraft_geom::Rect)> = sel.iter().filter_map(|i| Some((*i, doc.world_bounds(*i)?))).collect();
+    let boxes: Vec<(NodeId, design_w_geom::Rect)> = sel.iter().filter_map(|i| Some((*i, doc.world_bounds(*i)?))).collect();
     let (lowest, low) = *boxes.iter().max_by(|(_, a), (_, b)| a.y1.total_cmp(&b.y1).then(a.x1.total_cmp(&b.x1)))?;
     if let Some(above) = boxes.iter().filter(|(_, o)| o.y1 <= low.y0).map(|(_, o)| o.y1).max_by(f64::total_cmp) {
         return Some((lowest, Some((low.x0, low.y1 + (low.y0 - above)))));

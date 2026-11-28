@@ -1,9 +1,9 @@
 //! The vector edit panel's Point section: X and Y show the value the selected points share, or
 //! "Mixed", and a typed value sets every selected point's own coordinate.
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::{Key, Modifiers};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::field_tests::{field, scrub, type_into, undo_steps};
@@ -27,7 +27,7 @@ fn xs(u: &Ui, id: NodeId) -> Vec<(f64, f64)> {
     let doc = u.app.session.doc().unwrap();
     // In the parent's coordinates: the layer re-fits its box after an edit.
     let t = doc.node(id).unwrap().transform;
-    figcraft_engine::vectoredit::network(doc, id).unwrap().vertices.iter().map(|v| t * v.point()).map(|p| (p.x, p.y)).collect()
+    design_w_engine::vectoredit::network(doc, id).unwrap().vertices.iter().map(|v| t * v.point()).map(|p| (p.x, p.y)).collect()
 }
 
 #[test]

@@ -3,10 +3,10 @@
 
 use std::path::Path;
 
+use design_w_color::ColorProfile;
+use design_w_doc::{ExportFormat, ExportSetting, ExportSize, NodeId};
+use design_w_engine::cmd::file::{export_jobs, exportable_layers};
 use egui::{Align2, Context, CornerRadius, RichText, Sense, Stroke, vec2};
-use figcraft_color::ColorProfile;
-use figcraft_doc::{ExportFormat, ExportSetting, ExportSize, NodeId};
-use figcraft_engine::cmd::file::{export_jobs, exportable_layers};
 use serde_json::{Value, json};
 
 use crate::FigApp;
@@ -40,7 +40,7 @@ pub mod variables_panel;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Where a report goes.
-const ISSUES: &str = "https://github.com/mibazarow/design-s/issues";
+const ISSUES: &str = "https://github.com/mibazarow/design-w/issues";
 
 /// What the desktop app says when its window couldn't open with `error` (no frame was drawn: the
 /// language is the one [`i18n::set`] picked from the preferences). `backend_set`: `WGPU_BACKEND`
@@ -49,11 +49,11 @@ const ISSUES: &str = "https://github.com/mibazarow/design-s/issues";
 pub fn window_failed(error: &str, backend_set: bool, tried: Option<&str>) -> String {
     let hint = if let Some(apis) = tried {
         trf(
-            "DESIGN-S tried {apis}, then again with lower requirements on the power-saving GPU. Updating the graphics driver often helps.",
+            "DESIGN-W tried {apis}, then again with lower requirements on the power-saving GPU. Updating the graphics driver often helps.",
             &[("apis", &apis)],
         )
     } else if backend_set {
-        tr("WGPU_BACKEND is set and names the graphics API to use; unsetting it lets DESIGN-S choose.").to_string()
+        tr("WGPU_BACKEND is set and names the graphics API to use; unsetting it lets DESIGN-W choose.").to_string()
     } else if cfg!(windows) {
         // Direct3D 12 and OpenGL are both offered, but wgpu keeps the Direct3D 12 adapter it picked
         // even when its device then fails, so naming OpenGL alone can still help.
@@ -61,8 +61,8 @@ pub fn window_failed(error: &str, backend_set: bool, tried: Option<&str>) -> Str
             "{}
 
 set WGPU_BACKEND=gl
-figcraft.exe",
-            tr("Updating the graphics driver often helps. To use OpenGL only, start DESIGN-S from a Command Prompt with:")
+design-w.exe",
+            tr("Updating the graphics driver often helps. To use OpenGL only, start DESIGN-W from a Command Prompt with:")
         )
     } else {
         tr("Updating the graphics driver often helps. WGPU_BACKEND (vulkan, gl, metal) names another graphics API to try.").to_string()
@@ -73,7 +73,7 @@ figcraft.exe",
 {hint}
 
 {}",
-        trf("DESIGN-S couldn't open its window: {error}", &[("error", &error)]),
+        trf("DESIGN-W couldn't open its window: {error}", &[("error", &error)]),
         trf("If it keeps happening, please report it at {link} with this message.", &[("link", &ISSUES)])
     )
 }
@@ -153,7 +153,7 @@ fn about_body(ui: &mut egui::Ui, t: &Tokens) {
             if crate::channel::is_nightly() {
                 let build = crate::channel::describe();
                 ui.label(RichText::new(build).color(t.text_secondary).font(regular(11.0)));
-                ui.hyperlink_to("Report a problem", "https://github.com/mibazarow/design-s/issues/new/choose");
+                ui.hyperlink_to("Report a problem", "https://github.com/mibazarow/design-w/issues/new/choose");
             }
         });
     });
@@ -226,7 +226,7 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
     let t = Tokens::get(ctx);
     if app.ui.about {
         let mut open = true;
-        window(tr("About DESIGN-S"), ctx).open(&mut open).show(ctx, |ui| {
+        window(tr("About DESIGN-W"), ctx).open(&mut open).show(ctx, |ui| {
             ui.set_width(ABOUT_WIDTH);
             tab_strip(ui, &t, &AboutTab::ALL, AboutTab::label, &mut app.ui.about_tab);
             ui.add_space(12.0);
@@ -287,7 +287,7 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
                 ui.label(tr("Your name"));
                 // Empty while it is the default: comments are signed with this name.
                 let name = prefs.user_name.trim();
-                let shown = if name == figcraft_engine::cmd::comment::DEFAULT_AUTHOR { String::new() } else { name.to_string() };
+                let shown = if name == design_w_engine::cmd::comment::DEFAULT_AUTHOR { String::new() } else { name.to_string() };
                 if let Some(name) = crate::widgets::text_field(ui, egui::Id::unique("pref_user_name"), &shown, 160.0, tr("Your name")) {
                     app.run("pref.userName", json!({"name": name}));
                     app.services.save_prefs(&app.session.prefs);

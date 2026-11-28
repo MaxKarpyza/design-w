@@ -2,10 +2,10 @@
 //! to it (On click, Instant), as in Figma (#2158); onto the set's background or its own variant it
 //! makes nothing, and onto a frame outside the set it still navigates.
 
+use design_w_doc::NodeId;
+use design_w_doc::proto::{Action, Transition, Trigger};
+use design_w_engine::Session;
 use egui::{Pos2, pos2};
-use figcraft_doc::NodeId;
-use figcraft_doc::proto::{Action, Transition, Trigger};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::FigApp;
@@ -69,7 +69,7 @@ fn drag(t: &mut Setup, source: NodeId, to: Pos2) {
     t.u.frames(2, Vec::new);
 }
 
-fn interactions(t: &Setup, n: NodeId) -> Vec<figcraft_doc::proto::Interaction> {
+fn interactions(t: &Setup, n: NodeId) -> Vec<design_w_doc::proto::Interaction> {
     t.u.app.session.doc().unwrap().node(n).unwrap().interactions.clone()
 }
 

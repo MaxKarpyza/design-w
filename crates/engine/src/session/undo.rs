@@ -136,7 +136,7 @@ impl Session {
         if self.clipboard.source_doc == uid {
             self.clipboard.copied_components.retain(|id| {
                 doc.node(*id)
-                    .is_some_and(|n| matches!(n.kind, figcraft_doc::NodeKind::Component { .. } | figcraft_doc::NodeKind::ComponentSet { .. }))
+                    .is_some_and(|n| matches!(n.kind, design_w_doc::NodeKind::Component { .. } | design_w_doc::NodeKind::ComponentSet { .. }))
             });
         }
         Ok(true)

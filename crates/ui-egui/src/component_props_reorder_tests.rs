@@ -2,9 +2,9 @@
 //! headless: a property dragged by its left margin moves in one undo step (its values go with it,
 //! instances follow), its fields don't start a drag, and Escape cancels.
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::{Event, Pos2, vec2};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

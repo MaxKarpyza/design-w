@@ -3,11 +3,11 @@
 use std::sync::Arc;
 
 use base64::Engine as _;
-use figcraft_doc::{
+use design_w_doc::{
     BOARD_PAGE, Document, ExportColorProfile, ExportFormat, ExportSetting, ExportSize, FileKind, LineHeight, Node, NodeId, NodeKind, PrintSettings,
     StyleKind, TextStyle, VdCompat,
 };
-use figcraft_format::Version;
+use design_w_format::Version;
 use serde_json::{Value, json};
 
 use super::{CommandSpec, ok};
@@ -77,7 +77,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "file.open",
             "Open",
-            "{path | data (base64) + name (tells the format; opens as a new unsaved document), variables? (REST: the local variables JSON as an object, JSON text or a path; default `<name>.variables.json` or `variables.json` next to the file), reload? (a file already open: read it again into its tab, which must have no unsaved changes)} (.figcraft, .json: DESIGN-S or REST API file JSON, .fig (best effort), .penpot, .sketch (Sketch 48 or newer, best effort), .svg, .png, .jpg …); REST, .fig, .penpot and .sketch imports return `warnings`; a file opened anew returns `summary` {name, pages, layers, images} (one that was already open returns its `index`, with `stale: true` when the file changed on disk since the tab read or saved it, or `reloaded: true` after `reload`)",
+            "{path | data (base64) + name (tells the format; opens as a new unsaved document), variables? (REST: the local variables JSON as an object, JSON text or a path; default `<name>.variables.json` or `variables.json` next to the file), reload? (a file already open: read it again into its tab, which must have no unsaved changes)} (.designw — legacy `.figcraft` files open the same way —, .json: DESIGN-W or REST API file JSON, .fig (best effort), .penpot, .sketch (Sketch 48 or newer, best effort), .svg, .png, .jpg …); REST, .fig, .penpot and .sketch imports return `warnings`; a file opened anew returns `summary` {name, pages, layers, images} (one that was already open returns its `index`, with `stale: true` when the file changed on disk since the tab read or saved it, or `reloaded: true` after `reload`)",
             false,
             open
         ),
@@ -105,7 +105,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "file.saveAs",
             "Save as",
-            "{path | data: true (no path: returns the file as base64 `data` with its `name`, for a download)} (no extension adds .figcraft); a .fig path writes an experimental export copy of the shown document with `warnings`, keeping the native path, unsaved changes and version preview",
+            "{path | data: true (no path: returns the file as base64 `data` with its `name`, for a download)} (no extension adds .designw); a .fig path writes an experimental export copy of the shown document with `warnings`, keeping the native path, unsaved changes and version preview",
             false,
             save_as
         ),
@@ -153,7 +153,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "file.import",
             "Import",
-            "{path | data (base64) + name, x?, y?, center? (SVG: centre it on x, y), variables? (REST: the local variables JSON as an object, JSON text or a path)}  SVG becomes an editable frame (shapes, text, gradients, masks, effects; with `warnings` for what it left out), images become image layers, .figcraft, .penpot, REST API file JSON, .fig and .sketch pages are appended with their variables and flows (REST, .fig, .penpot and .sketch: with `warnings`; those return `summary` {name, pages, layers, images} of the file read)",
+            "{path | data (base64) + name, x?, y?, center? (SVG: centre it on x, y), variables? (REST: the local variables JSON as an object, JSON text or a path)}  SVG becomes an editable frame (shapes, text, gradients, masks, effects; with `warnings` for what it left out), images become image layers, .designw, .penpot, REST API file JSON, .fig and .sketch pages are appended with their variables and flows (REST, .fig, .penpot and .sketch: with `warnings`; those return `summary` {name, pages, layers, images} of the file read)",
             true,
             import
         ),
@@ -256,11 +256,11 @@ pub fn specs() -> Vec<CommandSpec> {
             let i = version_index(CMD, ds, p)?;
             let description = string(p, "description");
             let v = ds.versions_mut().get_mut(i).ok_or_else(|| bad(CMD, "no such version"))?;
-            v.name = figcraft_format::clip(name.trim(), figcraft_format::MAX_VERSION_NAME);
+            v.name = design_w_format::clip(name.trim(), design_w_format::MAX_VERSION_NAME);
             // A titled autosave is a named version (never dropped to make room).
             v.auto = false;
             if let Some(d) = description {
-                v.description = figcraft_format::clip(d.trim(), figcraft_format::MAX_VERSION_DESCRIPTION);
+                v.description = design_w_format::clip(d.trim(), design_w_format::MAX_VERSION_DESCRIPTION);
             }
             Ok(version_json(i, v))
         }),
@@ -363,7 +363,7 @@ pub fn export_file(doc: &Document, ids: &[NodeId], setting: &ExportSetting, scal
     }
     let drawn = drawn_layers(doc, ids, setting);
     if setting.format.is_vector() {
-        figcraft_render::check_export_depth(doc, &drawn).map_err(|e| EngineError::Other(e.to_string()))?;
+        design_w_render::check_export_depth(doc, &drawn).map_err(|e| EngineError::Other(e.to_string()))?;
     }
     let area = export_area(doc, ids, setting).ok_or_else(nothing)?;
     // The layers' own area unless an option or a slice says otherwise.
@@ -374,14 +374,14 @@ pub fn export_file(doc: &Document, ids: &[NodeId], setting: &ExportSetting, scal
         // SVG and RGB PDF colors are sRGB: a Display P3 file exports converted (out-of-gamut colours clip).
         // PDF with `cmyk` converts from those sRGB colors to DeviceCMYK.
         ExportFormat::Svg => {
-            let opts = figcraft_svg::SvgOptions {
+            let opts = design_w_svg::SvgOptions {
                 include_ids: setting.svg_id_attribute,
                 outline_text: setting.svg_outline_text,
                 simplify_stroke: setting.svg_simplify_stroke,
                 bounds: Some(area),
             };
-            let svg = figcraft_svg::try_export_svg(&doc.in_srgb(), &drawn, &opts).map_err(|e| match e {
-                figcraft_svg::SvgError::Empty => nothing(),
+            let svg = design_w_svg::try_export_svg(&doc.in_srgb(), &drawn, &opts).map_err(|e| match e {
+                design_w_svg::SvgError::Empty => nothing(),
                 other => EngineError::Other(other.to_string()),
             })?;
             Ok((svg.into_bytes(), Vec::new()))
@@ -389,13 +389,13 @@ pub fn export_file(doc: &Document, ids: &[NodeId], setting: &ExportSetting, scal
         // Android colours are sRGB too.
         ExportFormat::VectorDrawable => {
             let compat = match setting.vd_compat {
-                VdCompat::BestEffort => figcraft_vectordrawable::Compat::BestEffort,
-                VdCompat::Exact => figcraft_vectordrawable::Compat::Exact,
-                VdCompat::Ignore => figcraft_vectordrawable::Compat::Ignore,
+                VdCompat::BestEffort => design_w_vectordrawable::Compat::BestEffort,
+                VdCompat::Exact => design_w_vectordrawable::Compat::Exact,
+                VdCompat::Ignore => design_w_vectordrawable::Compat::Ignore,
             };
-            let opts = figcraft_vectordrawable::VdOptions { bounds: Some(area), include_names: setting.svg_id_attribute, compat };
-            let out = figcraft_vectordrawable::try_export(&doc.in_srgb(), &drawn, &opts).map_err(|e| match e {
-                figcraft_vectordrawable::VdError::Empty => nothing(),
+            let opts = design_w_vectordrawable::VdOptions { bounds: Some(area), include_names: setting.svg_id_attribute, compat };
+            let out = design_w_vectordrawable::try_export(&doc.in_srgb(), &drawn, &opts).map_err(|e| match e {
+                design_w_vectordrawable::VdError::Empty => nothing(),
                 other => EngineError::Other(other.to_string()),
             })?;
             Ok((out.xml.into_bytes(), out.warnings))
@@ -411,7 +411,7 @@ pub fn export_file(doc: &Document, ids: &[NodeId], setting: &ExportSetting, scal
             // Layers exported on their own still read the page beneath them for a background blur
             // or glass (#2213); a "contents only" off export already draws the whole page.
             let page = if setting.contents_only { backdrop_layers(doc, ids) } else { Vec::new() };
-            let mut pix = figcraft_render::render_area_over(doc, &drawn, &page, area, scale)
+            let mut pix = design_w_render::render_area_over(doc, &drawn, &page, area, scale)
                 .ok_or_else(|| EngineError::Other("render failed (empty or too large)".into()))?;
             // The render is in the document's profile; the setting's profile converts the pixels
             // (out-of-gamut colors clip) and tags the file.
@@ -429,7 +429,7 @@ pub fn export_file(doc: &Document, ids: &[NodeId], setting: &ExportSetting, scal
                 }
             }
             conversion.apply_pixels(pix.data_mut());
-            let bytes = figcraft_render::encode_export_with(&pix, setting.format, profile, setting.quality());
+            let bytes = design_w_render::encode_export_with(&pix, setting.format, profile, setting.quality());
             Ok((bytes.map_err(EngineError::Other)?, Vec::new()))
         }
     }

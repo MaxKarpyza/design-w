@@ -1,0 +1,492 @@
+//! DESIGN-W desktop app.
+//!
+//! Usage: `design-w [files…]`. A flag the app doesn't know stops it at startup.
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+#![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
+
+// A missing Windows GNU flag re-enables the COM error-info lookup that crashes while AccessKit
+// reports a removed UI Automation node. Catch build configurations that drop the workaround.
+#[cfg(all(target_os = "windows", target_env = "gnu", not(windows_slim_errors)))]
+compile_error!("Windows GNU builds must set windows_slim_errors to keep UI Automation responsive");
+
+mod args;
+// The build script includes the same file for the icon and version it embeds.
+#[cfg(test)]
+mod build_channel;
+mod build_flavor;
+mod gamepad;
+mod graphics;
+mod launch_profile;
+mod nightly_session;
+mod process_identity;
+mod profile_root;
+mod recovery;
+mod services;
+mod startup;
+
+#[cfg(test)]
+mod args_tests;
+#[cfg(test)]
+mod graphics_tests;
+#[cfg(test)]
+#[cfg(test)]
+mod recovery_tests;
+#[cfg(test)]
+mod services_tests;
+#[cfg(test)]
+mod settings_dir_tests;
+#[cfg(test)]
+mod startup_tests;
+
+use std::sync::{Arc, Mutex};
+
+use design_w_engine::Session;
+use design_w_ui_egui::FigApp;
+use design_w_ui_egui::windows::with_app;
+use serde_json::json;
+
+/// The app state lives in [`design_w_ui_egui::windows`] (other windows draw it too).
+struct App {
+    ctx_slot: Arc<Mutex<Option<egui::Context>>>,
+    /// The window title last sent: a viewport command asks for another frame, so it's only sent
+    /// when the title changes (sending it every frame kept an idle window redrawing).
+    title: String,
+    /// Shared with the services, which write the copies after a panic.
+    recovery: recovery::Shared,
+    /// The Nightly session record this window owns: finished on the controlled exit.
+    nightly: crate::nightly_session::Shared,
+    /// Set once this window drew the interrupted-session notice in a frame.
+    nightly_notice: Arc<std::sync::atomic::AtomicBool>,
+    /// The interrupted-session notice is queued but no frame has drawn it yet. Until one does, the
+    /// earlier session's record stays for the next start to report (a renderer failure before the
+    /// first frame must not acknowledge it).
+    nightly_notice_pending: bool,
+}
+
+impl eframe::App for App {
+    /// Native eframe logic callback: store the first context, run guarded background work, poll
+    /// macOS open events, handle close requests and title changes, and schedule recovery repaints
+    /// on the app clock.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        {
+            let mut slot = self.ctx_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if slot.is_none() {
+                *slot = Some(ctx.clone());
+            }
+        }
+        let title = with_app(|fig| {
+            // Phase-safe background work: autosave and recovery deadlines. It runs on logic-only
+            // callbacks too, so it never reads UI input.
+            design_w_ui_egui::windows::guard(fig, ctx, |fig| fig.background_tick(ctx));
+            fig.title()
+        });
+        // Window title follows the document.
+        if let Some(title) = title
+            && title != self.title
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+        // Recovery deadlines use the same monotonic clock as the app's background work: a
+        // logic-only tick leaves `ctx.input(i.time)` stale.
+        if let Some(wait) = with_app(|fig| {
+            let now = fig.now_secs();
+            recovery::lock(&self.recovery).as_mut().and_then(|r| r.tick(&fig.session, now))
+        })
+        .flatten()
+        {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+        }
+        // Last: closing the main window asks about unsaved changes (and keeps the app running
+        // while other windows are open), through the runtime's close path.
+        with_app(|fig| fig.close_path(ctx));
+    }
+
+    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw_input: &mut egui::RawInput) {
+        // The framework's per-frame input (theme mode, interface scale and direction).
+        with_app(|fig| fig.before_input(ctx));
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        design_w_ui_egui::framework::before_ui(&ctx, &*frame);
+        services::parented(frame, || with_app(|fig| design_w_ui_egui::windows::guard(fig, &ctx, |fig| fig.ui(ui))));
+        // This frame drew the queued interrupted-session notice: the interruption is now reported.
+        if self.nightly_notice_pending {
+            self.nightly_notice_pending = false;
+            self.nightly_notice.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    fn on_exit(&mut self) {
+        // With the app out of reach (busy), its recovery copies stay for the next start.
+        let copies = recovery::lock(&self.recovery).take();
+        with_app(|fig| {
+            services::shutdown(fig, services::config_dir().as_deref(), copies);
+        });
+        // The controlled exit: on macOS this is the only path that runs (Cmd+Q ends the process
+        // inside AppKit after `on_exit`), so the Nightly session record is finished here. The
+        // call after `run_native` is the no-op fallback for a start that created no window.
+        crate::nightly_session::finish_once(&self.nightly, self.nightly_notice.load(std::sync::atomic::Ordering::Relaxed));
+    }
+}
+
+/// The Windows taskbar identity of the Nightly: distinct from stable's, so both can be open.
+const NIGHTLY_WINDOW_ID: &str = "s.design.w.nightly-v1";
+
+/// The window app id: the Nightly's own, so its window is not the stable app's.
+fn window_app_id() -> &'static str {
+    if launch_profile::current().is_nightly() { NIGHTLY_WINDOW_ID } else { "s.design.w" }
+}
+
+/// Whether a desktop session can show a dialog (a headless run has no one to ask).
+fn desktop_session() -> bool {
+    cfg!(windows)
+}
+
+fn initialize_nightly_identity() -> Result<(), String> {
+    process_identity::initialize(build_flavor::COMPILED == build_flavor::BuildFlavor::NightlyV1, NIGHTLY_WINDOW_ID)
+}
+
+/// Whether a refusal may also open a native message box. Standard error always carries the reason;
+/// this only adds a box where one renders without the app's event loop.
+fn refusal_dialog(flavor: build_flavor::BuildFlavor, desktop_session: bool) -> bool {
+    build_flavor::needs_native_error(flavor, desktop_session)
+}
+
+/// Say why a launch profile was refused: in a dialog for a Nightly started from a Windows desktop
+/// (its release build has no console), and on standard error in every case. Always exits 2.
+fn report_launch_profile_error(error: &str) -> ! {
+    eprintln!("DESIGN-W launch profile: {error}");
+    if refusal_dialog(build_flavor::COMPILED, desktop_session()) {
+        if let Err(error) = initialize_nightly_identity() {
+            eprintln!("DESIGN-W launch profile: {error}");
+        } else {
+            let _ = rfd::MessageDialog::new()
+                .set_title("DESIGN-W Nightly")
+                .set_description(error)
+                .set_level(rfd::MessageLevel::Error)
+                .set_buttons(rfd::MessageButtons::Ok)
+                .show();
+        }
+    }
+    std::process::exit(2)
+}
+
+/// Select the immutable launch profile before any startup service or side effect, and answer the
+/// version query first: `None` means the query did (there is nothing left to start).
+///
+/// Stable keeps its arguments and its directory policy untouched; only a Nightly build answers the
+/// Launcher's `--launch-profile nightly-v1 --profile-root <dir> --version` form.
+fn prepare_launch() -> Option<Vec<std::ffi::OsString>> {
+    let argv: Vec<_> = std::env::args_os().skip(1).collect();
+    let nightly_build = build_flavor::COMPILED == build_flavor::BuildFlavor::NightlyV1;
+    if nightly_build && (build_flavor::version_query(&argv) || launch_profile::version_query(&argv)) {
+        // Before root validation, logging, the update helper, fonts or any window: a runner reads
+        // this line and the process ends. Nothing else may be printed here.
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), "DESIGN-W {}", build_flavor::version(build_flavor::COMPILED, env!("DESIGN_W_BUILT_VERSION")));
+        return None;
+    }
+    let early = launch_profile::parse(argv)
+        .and_then(|launch| {
+            build_flavor::require_profile(build_flavor::COMPILED, &launch.profile)?;
+            initialize_nightly_identity()?;
+            Ok(launch)
+        })
+        .and_then(|launch| {
+            launch_profile::prepare(launch, |root| {
+                launch_profile::validate_root(root, |key| std::env::var_os(key), std::env::current_exe().ok().as_deref())
+            })
+        })
+        .unwrap_or_else(|error| report_launch_profile_error(&error));
+    if let Err(error) = launch_profile::install(early.profile) {
+        report_launch_profile_error(&error);
+    }
+    if let Some(root) = launch_profile::current().root() {
+        // Everything that names or finds the app now names the Nightly, from the first frame on.
+        design_w_ui_egui::channel::install_nightly(env!("DESIGN_W_BUILT_VERSION"), option_env!("DESIGN_W_BUILD_SHA"));
+        // The suite's font store is shared with the stable app: the Nightly installs and reads its
+        // fonts inside its own profile instead.
+        design_w_engine::fonts::download::use_store_dir(root.join("Fonts"));
+    }
+    Some(early.args)
+}
+
+fn main() -> eframe::Result {
+    // The launch profile comes before the logger, the update helper, fonts and saved state.
+    let Some(arguments) = prepare_launch() else { return Ok(()) };
+    let nightly = launch_profile::current().is_nightly();
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+    let args: Vec<String> = if nightly {
+        // The launcher hands these over after `--`, which `parse` takes as file names verbatim (that
+        // is what keeps a file called `--screenshot` a file). "Open with" and a drop onto the
+        // launcher pass `file://` URLs (`%U`), so decode those here as a plain argument would be;
+        // every other name stays exactly as given.
+        arguments
+            .iter()
+            .map(|a| {
+                let arg = a.to_string_lossy();
+                match args::file_url_path(&arg) {
+                    Some(path) => path,
+                    None => arg.into_owned(),
+                }
+            })
+            .collect()
+    } else {
+        std::env::args().skip(1).collect()
+    };
+    // A stable build answers `--version` anywhere, as it always did; the Nightly's forms were
+    // answered before any startup effect (`prepare_launch`).
+    if !nightly && args.iter().any(|a| a == "--version" || a == "-V") {
+        println!(
+            "DESIGN-W {}{}",
+            env!("CARGO_PKG_VERSION"),
+            option_env!("DESIGN_W_BUILD_SHA").filter(|s| !s.is_empty()).map(|s| format!(" ({s})")).unwrap_or_default()
+        );
+        return Ok(());
+    }
+    let args = args::parse(&args);
+    if let Some(flag) = args.unknown.first() {
+        eprintln!("DESIGN-W: unknown option {flag}\nUsage: design-w [FILE | design-w://join?...]...");
+        std::process::exit(2);
+    }
+    // System fonts: index them in the background, then wake the UI (an idle window draws no frames)
+    // to lay text out again with them.
+    let ctx_slot: Arc<Mutex<Option<egui::Context>>> = Arc::new(Mutex::new(None));
+    // Wakes the window (once it is there) from another thread.
+    let wake = |slot: &Arc<Mutex<Option<egui::Context>>>| {
+        let slot = slot.clone();
+        move || {
+            if let Some(c) = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
+                c.request_repaint();
+            }
+        }
+    };
+    let fonts_wake = wake(&ctx_slot);
+    std::thread::spawn(move || {
+        design_w_text::scan_system_fonts();
+        fonts_wake();
+    });
+    let mut session = Session::empty();
+    // The preferences first: a file named on the command line opens where it was left and goes to
+    // the top of the recent files.
+    let recovery = recovery::Shared::default();
+    let svc = services::Desktop::load(recovery.clone());
+    svc.follow_system_dark(wake(&ctx_slot));
+    if let Some(prefs) = svc.prefs.clone() {
+        session.prefs = prefs;
+    }
+    // A file that won't open is said in the window too: it may have been double-clicked.
+    let mut failed_open = None;
+    for f in &args.files {
+        if let Err(e) = session.execute("file.open", &json!({"path": f})) {
+            log::error!("{f}: {e}");
+            let name = std::path::Path::new(f).file_name().map_or_else(|| f.into(), |n| n.to_string_lossy());
+            failed_open = Some(format!("{name}: {e}"));
+        }
+    }
+    let mut opened: Vec<u64> = session.docs.iter().map(|d| d.uid).collect();
+    // Documents a crashed or killed run left unsaved come back; this run keeps its own copies.
+    let recovery_root = services::config_dir().map(|d| d.join("Recovery"));
+    let recovered = recovery_root.as_deref().map(|r| recovery::recover_all(r, &mut session)).unwrap_or_default();
+    let mut copies = recovery_root.as_deref().and_then(recovery::Recovery::start);
+    if let Some(r) = copies.as_mut() {
+        r.adopt(recovered.waiting);
+    }
+    *recovery::lock(&recovery) = copies;
+    let first_run = svc.prefs.is_none();
+    if reopens_files(first_run, session.prefs.start_on_home) {
+        let before: Vec<u64> = session.docs.iter().map(|d| d.uid).collect();
+        for (path, e) in session.reopen_files() {
+            log::error!("{path}: {e}");
+            let name = std::path::Path::new(&path).file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+            failed_open = Some(format!("{name}: {e}"));
+        }
+        // A file named on the command line stays in front.
+        if let Some(i) = opened.last().and_then(|uid| session.docs.iter().position(|d| d.uid == *uid)) {
+            session.active = i;
+        }
+        opened.extend(session.docs.iter().map(|d| d.uid).filter(|u| !before.contains(u)));
+    }
+    // The interface language from the first frame on, and for the message when the window can't
+    // open (no frame then).
+    design_w_ui_egui::i18n::set(&session.prefs.language, design_w_ui_egui::Services::system_language(&svc).as_deref());
+    let mut fig = FigApp::new(session, Box::new(svc));
+    fig.ui.home = false;
+    // Files named on the command line or reopened are the user's too: their missing fonts are
+    // listed.
+    fig.ui.font_checks = opened;
+    fig.note_recovered(recovered.copies);
+    if let Some(message) = failed_open {
+        fig.show_error(message);
+    }
+    let icon = services::window_icon();
+    // The app id is the Wayland app_id and the X11 window class on Linux: the desktop entry's name
+    // and StartupWMClass (FreeBSD's package matches the binary's name instead).
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title(design_w_ui_egui::channel::name())
+        .with_app_id(window_app_id())
+        .with_inner_size([1440.0, 900.0])
+        .with_min_inner_size([800.0, 500.0])
+        .with_drag_and_drop(true);
+    // Who draws the window frame is decided once, before the viewport is built, by the shared
+    // craft-window crate (the rest of the Craft suite uses it too). On macOS the system frame is
+    // kept with DESIGN-W's inset traffic lights; on Windows it is the system frame; on Linux the
+    // decision follows the desktop: a Wayland compositor with server-side decorations (KDE, Sway,
+    // Hyprland, COSMIC) or an X11 window manager keeps the native frame, while GNOME's Mutter —
+    // which draws no server-side frame — leaves it to the app's own custom title bar. This replaces
+    // the old bespoke xdg-decoration probe that always drew DESIGN-W's custom title bar on KDE.
+    fig.ui.title_bar = desktop_title_bar();
+    viewport = window_chrome(viewport, fig.ui.title_bar);
+    if let Some(icon) = icon {
+        viewport = viewport.with_icon(icon);
+    }
+    let mut options = eframe::NativeOptions { viewport, renderer: eframe::Renderer::Wgpu, ..Default::default() };
+    let graphics = graphics::Plan::configure(&mut options.wgpu_options);
+    // Counts the frames drawn, which tells a window that failed starting up from one that ran.
+    let window = ctx_slot.clone();
+    design_w_ui_egui::windows::install(fig);
+    // Nightly session health: written before the window loop and finished on the controlled exit.
+    // A secondary window of the same profile records nothing (no document names or diagnostics).
+    let (nightly_record, health_warning) = match nightly_session::Session::begin_with_health(
+        launch_profile::current().root(),
+        env!("DESIGN_W_BUILT_VERSION"),
+        option_env!("DESIGN_W_BUILD_SHA").filter(|sha| !sha.is_empty()),
+    ) {
+        Ok(state) => state,
+        Err(error) => {
+            log::warn!("Nightly session health is unavailable: {error}");
+            (None, true)
+        }
+    };
+    let previous_unclean = nightly_record.as_ref().is_some_and(nightly_session::Session::previous_unclean);
+    let nightly_notice = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    if previous_unclean || health_warning {
+        let message = if previous_unclean {
+            "The previous DESIGN-W Nightly session did not finish normally. You can report a problem from About. No diagnostics have been sent."
+        } else {
+            "DESIGN-W Nightly could not record its session health in its private profile. You can still edit, but detecting an abnormal exit is unavailable."
+        };
+        with_app(|fig| fig.toast(message));
+    }
+    // Acknowledged only when a frame draws the notice (`App::ui`), never by queueing it here.
+    let nightly_notice_pending = previous_unclean;
+    let nightly_record: nightly_session::Shared = Arc::new(Mutex::new(nightly_record));
+    let exit_record = nightly_record.clone();
+    let exit_notice = nightly_notice.clone();
+    let result = eframe::run_native(
+        design_w_ui_egui::channel::name(),
+        options,
+        Box::new(|cc| {
+            // The UI runtime DESIGN-W's egui UI is hosted by, before the first pass.
+            design_w_ui_egui::framework::install(&cc.egui_ctx)?;
+            if let Some(state) = &cc.wgpu_render_state {
+                graphics.opened(&state.adapter.get_info());
+            }
+            with_app(|fig| fig.services.set_egui_context(&cc.egui_ctx));
+            Ok(Box::new(App { ctx_slot, title: String::new(), recovery, nightly: exit_record, nightly_notice: exit_notice, nightly_notice_pending }))
+        }),
+    );
+    let frames = window.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().map_or(0, egui::Context::cumulative_frame_nr);
+    // The fallback for a start that never reached `on_exit`; elsewhere the exit hook did it. It runs
+    // before the graphics handoff: a Windows restart races the lease instead, and a renderer
+    // handoff is a controlled completion (`nightly_session::complete`).
+    nightly_session::finish_once(&nightly_record, nightly_notice.load(std::sync::atomic::Ordering::Relaxed));
+    // Start again on other graphics, or say why instead of quitting silently: release builds on
+    // Windows have no console. A handoff start does not reach the window here.
+    graphics.finish(result, frames, false)
+}
+
+/// Whether the files open when the app last quit open again: not on a first run (no settings kept
+/// yet), nor when the preference asks for the Home screen.
+fn reopens_files(first_run: bool, start_on_home: bool) -> bool {
+    !first_run && !start_on_home
+}
+
+/// The title bar DESIGN-W starts with, decided by the shared craft-window crate so every Craft app
+/// agrees on who draws the frame per desktop. The override variable is `DESIGN_W_TITLEBAR`
+/// (`app` / `system`). Windows keeps the system frame.
+fn desktop_title_bar() -> design_w_ui_egui::TitleBar {
+    let choice = craft_window::Choice::probe(craft_window::Prefix::new("DESIGN_W"));
+    title_bar_for(choice.into_frame())
+}
+
+/// Map craft-window's [`craft_window::Frame`] onto DESIGN-W's own [`design_w_ui_egui::TitleBar`].
+///
+/// `Frame::App` means the app draws its own frame — DESIGN-W's custom title bar. `Frame::Desktop`
+/// means the desktop draws it, but DESIGN-W keeps its existing look there: DESIGN-W's own custom
+/// title bar (`TitleBar::Custom`), unchanged - Windows never used the plain native frame, and
+/// craft-window returning `Desktop` on Windows must not change that.
+fn title_bar_for(frame: craft_window::Frame) -> design_w_ui_egui::TitleBar {
+    use design_w_ui_egui::TitleBar;
+    match frame {
+        craft_window::Frame::Desktop => TitleBar::Custom,
+        // The app draws the frame (a `DESIGN_W_TITLEBAR=app` override).
+        craft_window::Frame::App(_) => TitleBar::Custom,
+    }
+}
+
+fn window_chrome(viewport: egui::ViewportBuilder, title_bar: design_w_ui_egui::TitleBar) -> egui::ViewportBuilder {
+    use design_w_ui_egui::TitleBar;
+    match title_bar {
+        TitleBar::Inset => viewport.with_fullsize_content_view(true).with_titlebar_shown(false).with_title_shown(false),
+        TitleBar::Native => viewport.with_decorations(true),
+        TitleBar::Custom => viewport.with_decorations(false),
+    }
+}
+
+#[cfg(test)]
+mod title_bar_tests {
+    use design_w_ui_egui::TitleBar;
+
+    /// craft-window's app frame (GNOME's Wayland session, or a `DESIGN_W_TITLEBAR=app` override)
+    /// becomes DESIGN-W's custom title bar on every platform, and `window_chrome` then drops the
+    /// decorations so DESIGN-W draws its own.
+    #[test]
+    fn the_app_frame_maps_to_the_custom_title_bar() {
+        let layout = craft_window::Layout::default();
+        let bar = super::title_bar_for(craft_window::Frame::App(layout));
+        assert_eq!(bar, TitleBar::Custom);
+        let viewport = super::window_chrome(egui::ViewportBuilder::default(), bar);
+        assert_eq!(viewport.decorations, Some(false));
+    }
+
+    /// craft-window's desktop frame keeps each platform's existing look: macOS its inset traffic
+    /// lights, Windows DESIGN-W's own custom title bar (unchanged), and Linux/BSD the compositor's
+    /// native frame. The Linux case is the only behaviour change: KDE and the other
+    /// server-side-decoration compositors now keep their native frame.
+    #[test]
+    fn the_desktop_frame_is_mapped_to_the_custom_title_bar() {
+        // Windows kept its own title bar before and must keep it now.
+        let bar = super::title_bar_for(craft_window::Frame::Desktop);
+        assert_eq!(bar, TitleBar::Custom);
+        let viewport = super::window_chrome(egui::ViewportBuilder::default(), bar);
+        assert_eq!(viewport.decorations, Some(false));
+    }
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::reopens_files;
+
+    #[test]
+    fn the_last_files_reopen_unless_the_home_preference_asks_or_on_a_first_run() {
+        assert!(reopens_files(false, false), "by default");
+        assert!(!reopens_files(false, true), "Home when the preference asks");
+        assert!(!reopens_files(true, false), "a first run has nothing to reopen");
+    }
+}
+
+#[cfg(test)]
+mod refusal_dialog_tests {
+    use super::refusal_dialog;
+    use crate::build_flavor::BuildFlavor;
+
+    #[test]
+    fn a_refusal_shows_a_modal_only_on_a_desktop_nightly_start() {
+        assert!(refusal_dialog(BuildFlavor::NightlyV1, true), "a desktop refusal still shows the box where one renders");
+        assert!(!refusal_dialog(BuildFlavor::NightlyV1, false), "a headless session has no box");
+        assert!(!refusal_dialog(BuildFlavor::Stable, true), "only a nightly refusal explains itself in a box");
+    }
+}

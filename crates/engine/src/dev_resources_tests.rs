@@ -2,7 +2,7 @@
 //! component's instances, checked as web links (never fetched), saved, synced, undoable and in
 //! what agents inspect.
 
-use figcraft_doc::NodeId;
+use design_w_doc::NodeId;
 use serde_json::{Value, json};
 
 use crate::Session;
@@ -128,9 +128,9 @@ fn links_save_and_show_in_inspect() {
     let j = crate::inspect::node_json(s.doc().unwrap(), r, 0);
     assert_eq!(j["devResources"], json!([{"name": "Spec", "url": "https://example.com/spec", "index": 0}]));
     // Saved and reopened.
-    let dir = std::env::temp_dir().join(format!("figcraft-devres-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("design-w-devres-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("f.figcraft").to_string_lossy().into_owned();
+    let path = dir.join("f.designw").to_string_lossy().into_owned();
     ok(&mut s, "file.saveAs", json!({"path": path}));
     let mut t = Session::empty();
     ok(&mut t, "file.open", json!({"path": path}));

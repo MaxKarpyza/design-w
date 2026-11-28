@@ -1,4 +1,4 @@
-//! The DESIGN-S agent.
+//! The DESIGN-W agent.
 //!
 //! The agent is the reason the product exists: the user describes a design task in words, and the
 //! agent builds and edits it in the open document through the engine's command registry (R19).
@@ -54,4 +54,4 @@ pub use skills::{LoadedSkills, SkillEntry, SkillLibrary};
 pub use tools::{ToolEnvelope, ToolError, ToolGroup, ToolHost, ToolRegistry, ToolSpec};
 
 /// The product's user-facing name, kept in one place so the prompt and the UI cannot drift (R21).
-pub const PRODUCT_NAME: &str = "DESIGN-S";
+pub const PRODUCT_NAME: &str = "DESIGN-W";

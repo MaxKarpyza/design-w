@@ -64,7 +64,7 @@ mod vector_scale_tests;
 
 use std::collections::BTreeMap;
 
-use figcraft_doc::{Document, FileKind};
+use design_w_doc::{Document, FileKind};
 
 pub use export::export;
 
@@ -79,7 +79,7 @@ use craft_fig::{MAX_CANVAS, chunks, network};
 pub(crate) use craft_figma_rest::style_name;
 
 /// Largest image member read.
-const MAX_IMAGE: u64 = figcraft_doc::ImageData::MAX_BYTES;
+const MAX_IMAGE: u64 = design_w_doc::ImageData::MAX_BYTES;
 /// Total decompressed ZIP image bytes read per import: the native image budget (`IMAGE_BUDGET`) on
 /// 64-bit targets, lower on 32-bit targets to leave address space for the canvas, layers and
 /// decoded pixels.
@@ -147,7 +147,7 @@ fn corrupt(msg: impl Into<String>) -> FormatError {
 
 /// The `.fig` library names the upstream product in its messages; this app's name is its own.
 fn branded(text: String) -> String {
-    text.replace("FigCraft", "DESIGN-S")
+    text.replace("FigCraft", "DESIGN-W")
 }
 
 /// A `.fig` read or write failure as the app reports it (`Corrupt` already says `.fig file:`).

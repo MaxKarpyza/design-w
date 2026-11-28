@@ -3,9 +3,9 @@
 
 use std::time::Duration;
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::{Event, PointerButton, Pos2, RawInput, Rect, Shape, ViewportId, vec2};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::present_tests::id;

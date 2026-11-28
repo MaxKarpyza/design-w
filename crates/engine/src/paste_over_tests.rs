@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::Session;
 use crate::params::id_of;
-use figcraft_doc::NodeId;
+use design_w_doc::NodeId;
 
 fn id(v: &Value) -> NodeId {
     id_of(&v["id"]).unwrap()

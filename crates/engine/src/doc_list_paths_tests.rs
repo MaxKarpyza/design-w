@@ -6,7 +6,7 @@ use serde_json::json;
 use crate::Session;
 use crate::components::tests::ex;
 
-const SECRET: &str = "/home/someone/private/clients/acme.figcraft";
+const SECRET: &str = "/home/someone/private/clients/acme.designw";
 
 fn two_files() -> Session {
     let mut s = Session::new();

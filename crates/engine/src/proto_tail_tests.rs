@@ -1,10 +1,10 @@
 //! The prototyping tail, written from the public documentation: controller buttons on key/gamepad
 //! triggers and variable mode lookups in expressions. Each case states the rule and a one-line
-//! derivation; where the documentation is silent the case says so and pins what FigCraft does.
+//! derivation; where the documentation is silent the case says so and pins what DESIGN-W does.
 //! The player's side (injected controller presses) is `ui-egui`'s `present_tail_tests`.
 
-use figcraft_doc::proto::{Action, GAMEPAD_BUTTONS, KeyMods, Trigger, gamepad_button, uses_gamepad};
-use figcraft_doc::{NodeId, VariableValue};
+use design_w_doc::proto::{Action, GAMEPAD_BUTTONS, KeyMods, Trigger, gamepad_button, uses_gamepad};
+use design_w_doc::{NodeId, VariableValue};
 use serde_json::{Value, json};
 
 use crate::Session;
@@ -127,9 +127,9 @@ fn set_variable_mode_changes_what_later_expressions_read() {
     let (s, button, inner, a) = modes_session();
     let mut doc = s.doc().unwrap().clone();
     let size = doc.variables.get("size").unwrap().id.clone();
-    let cond = |text: &str, d: &figcraft_doc::Document| {
-        let e = figcraft_doc::proto::Expr::parse(text, &d.variables).unwrap();
-        vec![figcraft_doc::proto::ConditionalBlock { condition: Some(e), actions: vec![Action::Back] }]
+    let cond = |text: &str, d: &design_w_doc::Document| {
+        let e = design_w_doc::proto::Expr::parse(text, &d.variables).unwrap();
+        vec![design_w_doc::proto::ConditionalBlock { condition: Some(e), actions: vec![Action::Back] }]
     };
     assert!(branch(&doc, button, &cond("mode(Theme) == \"Dark\"", &doc)).is_empty(), "Light before the action");
     // The action switches the screen's mode for the prototype: a conditional after it sees Dark.
@@ -137,9 +137,9 @@ fn set_variable_mode_changes_what_later_expressions_read() {
     assert_eq!(branch(&doc, button, &cond("mode(Theme) == \"Dark\"", &doc)), vec![Action::Back]);
     assert_eq!(branch(&doc, button, &cond("size == 20", &doc)), vec![Action::Back], "plain references follow the new mode");
     // A set variable action computes its expression in the new mode.
-    let e = figcraft_doc::proto::Expr::parse("size[Light] + size", &doc.variables).unwrap();
+    let e = design_w_doc::proto::Expr::parse("size[Light] + size", &doc.variables).unwrap();
     assert!(set_variable(&mut doc, button, &size, &Value::Null, Some(&e)));
-    let resolve = |d: &figcraft_doc::Document, mode: &str| {
+    let resolve = |d: &design_w_doc::Document, mode: &str| {
         let m = std::collections::BTreeMap::from([(
             d.variables.collection("Theme").unwrap().id.clone(),
             d.variables.collection("Theme").unwrap().find_mode(mode).unwrap().id.clone(),

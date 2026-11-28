@@ -1,7 +1,7 @@
 //! A board's timer and votes: the commands, what undo leaves alone, saving, live sessions, clicks
 //! that vote, and junk parameters.
 
-use figcraft_doc::{BoardTimer, NodeId, VoteScope};
+use design_w_doc::{BoardTimer, NodeId, VoteScope};
 use serde_json::{Value, json};
 
 use crate::board_tests::{board, id};
@@ -201,18 +201,18 @@ fn the_timer_and_votes_save_and_old_files_open() {
     ex(&mut s, "board.vote", json!({"action": "start", "on": "stickies"}));
     ex(&mut s, "board.vote", json!({"action": "cast", "id": a}));
     let doc = s.doc().unwrap().clone();
-    let bytes = figcraft_format::save_bytes(&doc, None).unwrap();
-    let (back, _) = figcraft_format::load_bytes(&bytes).unwrap();
+    let bytes = design_w_format::save_bytes(&doc, None).unwrap();
+    let (back, _) = design_w_format::load_bytes(&bytes).unwrap();
     assert_eq!((back.timer, &back.vote, &back.votes), (doc.timer, &doc.vote, &doc.votes));
     // A file from before: none of the fields.
-    let mut v = figcraft_format::to_json(&doc).unwrap();
+    let mut v = design_w_format::to_json(&doc).unwrap();
     for k in ["timer", "vote", "votes"] {
         assert!(v.as_object_mut().unwrap().remove(k).is_some(), "{k} is saved");
     }
-    let (old, _) = figcraft_format::from_json(&v.to_string()).unwrap();
+    let (old, _) = design_w_format::from_json(&v.to_string()).unwrap();
     assert!(old.timer.is_none() && old.vote.is_none() && old.votes.is_empty());
     // Design files don't write them.
-    let plain = figcraft_format::to_json(&figcraft_doc::Document::new("D")).unwrap();
+    let plain = design_w_format::to_json(&design_w_doc::Document::new("D")).unwrap();
     assert!(plain.get("timer").is_none() && plain.get("vote").is_none() && plain.get("votes").is_none());
 }
 

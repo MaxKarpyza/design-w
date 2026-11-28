@@ -2,10 +2,10 @@
 //! more components than fit on the screen (an icon library), its menu scrolls, so the last one can
 //! be picked (#1338).
 
+use design_w_doc::{NodeId, NodeKind, PropDef};
+use design_w_engine::Session;
 use egui::accesskit::{Node, Role};
 use egui::{Event, MouseWheelUnit, Pos2, TouchPhase, pos2, vec2};
-use figcraft_doc::{NodeId, NodeKind, PropDef};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

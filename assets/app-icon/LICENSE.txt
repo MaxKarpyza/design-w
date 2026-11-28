@@ -1,13 +1,14 @@
-DESIGN-S app icon (design-s-1024.png and every file derived from it in this directory:
-design-s-<size>.png, design-s.icns, design-s.ico, hicolor/).
+DESIGN-W app icon (design-w-1024.png and every file derived from it in this directory:
+design-w-<size>.png, design-w.icns, design-w.ico, hicolor/).
 
 Original artwork made for this project by the project owner. No third-party material.
-Licensed like the rest of DESIGN-S, under either of
+Licensed like the rest of DESIGN-W, under either of
 
   * Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
   * MIT license (https://opensource.org/licenses/MIT)
 
 at your option.
 
-The inherited `figcraft-*` files in this directory are the original FigCraft icon and keep the
-FigCraft project's licence (MIT OR Apache-2.0); they are removed with the rename.
+The inherited `figcraft-*` files that used to sit in this directory are the original FigCraft
+icon and kept the FigCraft project's licence (MIT OR Apache-2.0); they were removed with the
+rename to DESIGN-W.

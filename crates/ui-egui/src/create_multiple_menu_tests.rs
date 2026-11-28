@@ -1,10 +1,10 @@
 //! With two or more layers selected the Design panel's component button opens a menu (Create
 //! component, Create multiple components, Create component set); one layer keeps the plain click (#2088): drawn headless.
 
+use design_w_doc::{NodeId, NodeKind};
+use design_w_engine::Session;
 use egui::accesskit::Node;
 use egui::{Event, PointerButton, Pos2, Rect, pos2};
-use figcraft_doc::{NodeId, NodeKind};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

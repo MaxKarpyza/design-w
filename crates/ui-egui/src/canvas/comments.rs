@@ -4,11 +4,11 @@
 //! in place of the Design panel while the Comment tool is active (search, filter, sort, keyboard
 //! navigation) and pins on a presented frame. Every change goes through a `comment.*` command.
 
+use design_w_doc::{Comment, Message, NodeId, mention_ranges};
+use design_w_engine::ToolId;
+use design_w_engine::cmd::comment::{self as cc, Filter, Query, Sort};
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
 use egui::{Align2, Color32, CornerRadius, Id, Key, Modifiers, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
-use figcraft_doc::{Comment, Message, NodeId, mention_ranges};
-use figcraft_engine::ToolId;
-use figcraft_engine::cmd::comment::{self as cc, Filter, Query, Sort};
 use serde_json::{Value, json};
 
 use crate::FigApp;

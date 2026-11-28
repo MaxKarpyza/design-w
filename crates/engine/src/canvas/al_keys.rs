@@ -18,9 +18,9 @@
 //! Children ignoring auto layout, and children of frames without it, nudge as usual (the caller
 //! handles those).
 
-use figcraft_doc::{AutoLayout, Document, LayoutMode, NodeId};
-use figcraft_geom::Point;
-use figcraft_layout::{GridCell, flow_children, grid_place};
+use design_w_doc::{AutoLayout, Document, LayoutMode, NodeId};
+use design_w_geom::Point;
+use design_w_layout::{GridCell, flow_children, grid_place};
 
 use crate::Result;
 use crate::components::structure_locked;

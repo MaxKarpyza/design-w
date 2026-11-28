@@ -1,8 +1,8 @@
 //! The Frame tool's panel: New from selection, then frame presets by category. Clicking a preset
 //! adds a frame of that size next to the page's frames; either returns to the Move tool.
 
+use design_w_doc::{Document, NodeId, NodeKind};
 use egui::{Align2, CornerRadius, Id, Sense, Ui, pos2, vec2};
-use figcraft_doc::{Document, NodeId, NodeKind};
 use serde_json::json;
 
 use crate::FigApp;
@@ -17,9 +17,9 @@ use crate::widgets::{self, PAD};
 fn can_frame(doc: &Document, selection: &[NodeId]) -> bool {
     !selection.is_empty()
         && selection.iter().all(|i| doc.node(*i).is_some_and(|n| n.parent.is_some() && !matches!(n.kind, NodeKind::Section { .. })))
-        && figcraft_engine::cmd::edit::roots(doc, selection)
+        && design_w_engine::cmd::edit::roots(doc, selection)
             .iter()
-            .all(|id| doc.node(*id).and_then(|n| n.parent).is_some_and(|parent| !figcraft_engine::components::structure_locked(doc, parent)))
+            .all(|id| doc.node(*id).and_then(|n| n.parent).is_some_and(|parent| !design_w_engine::components::structure_locked(doc, parent)))
 }
 
 /// Draw New from selection and the expandable frame-preset categories. New from selection wraps
@@ -46,7 +46,7 @@ pub fn panel(app: &mut FigApp, ui: &mut Ui) {
     }
     let w = ui.available_width();
     let mut cats: Vec<&str> = Vec::new();
-    for (c, ..) in figcraft_engine::cmd::create::FRAME_PRESETS {
+    for (c, ..) in design_w_engine::cmd::create::FRAME_PRESETS {
         if !cats.contains(c) {
             cats.push(c);
         }
@@ -73,7 +73,7 @@ pub fn panel(app: &mut FigApp, ui: &mut Ui) {
         if !open {
             continue;
         }
-        for (_, name, pw, ph) in figcraft_engine::cmd::create::FRAME_PRESETS.iter().filter(|(c, ..)| *c == cat) {
+        for (_, name, pw, ph) in design_w_engine::cmd::create::FRAME_PRESETS.iter().filter(|(c, ..)| *c == cat) {
             let (r, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
             if resp.hovered() {
                 ui.painter().rect_filled(r.shrink2(vec2(8.0, 1.0)), CornerRadius::same(5), t.hover);

@@ -1,8 +1,8 @@
 //! Drop shadows cast from a layer's outline ([`crate::shadow::outline_caster`]) look as the ones
 //! cast from its pixels do, in every piece a view is rendered in, and cost what shows of them.
 
-use figcraft_color::{Color, Paint};
-use figcraft_doc::{EffectKind, NodeId, Shadow};
+use design_w_color::{Color, Paint};
+use design_w_doc::{EffectKind, NodeId, Shadow};
 
 use crate::shadow::FROM_PIXELS;
 use crate::zoom_bench_tests::{Card, SCALE, card, close_up};
@@ -135,7 +135,7 @@ fn layers_that_are_not_their_outline_cast_from_their_pixels() {
     // A child past the card's edge, or in the corner its rounding cuts off, casts a shadow too.
     assert!(!caster(|c| {
         let picture = c.doc.node(c.shape).unwrap().parent.unwrap();
-        c.doc.get_mut(picture).unwrap().transform = figcraft_geom::Affine::translate((300.0, 12.0));
+        c.doc.get_mut(picture).unwrap().transform = design_w_geom::Affine::translate((300.0, 12.0));
         c.card
     }));
     assert!(!caster(|c| {
@@ -144,12 +144,12 @@ fn layers_that_are_not_their_outline_cast_from_their_pixels() {
     }));
     assert!(!caster(|c| {
         let picture = c.doc.node(c.shape).unwrap().parent.unwrap();
-        c.doc.get_mut(picture).unwrap().transform = figcraft_geom::Affine::translate((1.0, 1.0));
+        c.doc.get_mut(picture).unwrap().transform = design_w_geom::Affine::translate((1.0, 1.0));
         c.card
     }));
     assert!(caster(|c| {
         let picture = c.doc.node(c.shape).unwrap().parent.unwrap();
-        c.doc.get_mut(picture).unwrap().transform = figcraft_geom::Affine::translate((1.0, 1.0));
+        c.doc.get_mut(picture).unwrap().transform = design_w_geom::Affine::translate((1.0, 1.0));
         c.doc.get_mut(c.card).unwrap().clip = true;
         c.card
     }));
@@ -158,20 +158,20 @@ fn layers_that_are_not_their_outline_cast_from_their_pixels() {
             .get_mut(c.card)
             .unwrap()
             .effects
-            .push(figcraft_doc::Effect { kind: EffectKind::LayerBlur(figcraft_doc::Blur::uniform(2.0)), visible: true });
+            .push(design_w_doc::Effect { kind: EffectKind::LayerBlur(design_w_doc::Blur::uniform(2.0)), visible: true });
         c.card
     }));
 }
 
 /// A rectangle with a dark shadow of `radius` and `spread`, drawn through `transform`.
-fn slab(transform: figcraft_geom::Affine, size: (f64, f64), radius: f64, spread: f64) -> (figcraft_doc::Document, NodeId) {
-    let mut d = figcraft_doc::Document::new("slab");
+fn slab(transform: design_w_geom::Affine, size: (f64, f64), radius: f64, spread: f64) -> (design_w_doc::Document, NodeId) {
+    let mut d = design_w_doc::Document::new("slab");
     let page = d.first_page().unwrap();
-    let r = d.create(page, figcraft_doc::NodeKind::Rectangle, "Slab", 0.0, 0.0, size.0, size.1).unwrap();
+    let r = d.create(page, design_w_doc::NodeKind::Rectangle, "Slab", 0.0, 0.0, size.0, size.1).unwrap();
     let n = d.get_mut(r).unwrap();
     n.transform = transform;
     n.fills = vec![Paint::solid(Color::WHITE)];
-    n.effects.push(figcraft_doc::Effect {
+    n.effects.push(design_w_doc::Effect {
         kind: EffectKind::DropShadow(Shadow { radius, spread, offset: (0.0, 0.0), color: Color::BLACK, ..Shadow::default() }),
         visible: true,
     });
@@ -183,7 +183,7 @@ fn slab(transform: figcraft_geom::Affine, size: (f64, f64), radius: f64, spread:
 /// (here 1) says.
 #[test]
 fn a_spread_reaches_as_far_as_the_layer_is_stretched() {
-    let stretched = figcraft_geom::Affine::translate((120.0, 60.0)) * figcraft_geom::Affine::scale_non_uniform(6.0, 1.0 / 6.0);
+    let stretched = design_w_geom::Affine::translate((120.0, 60.0)) * design_w_geom::Affine::scale_non_uniform(6.0, 1.0 / 6.0);
     let (d, page) = slab(stretched, (20.0, 240.0), 0.0, 10.0);
     let v = View { origin: (0.0, 0.0), scale: 1.0, width: 360, height: 160 };
     let new = render_view_single(&d, page, &v, &white()).unwrap();
@@ -201,7 +201,7 @@ fn a_spread_reaches_as_far_as_the_layer_is_stretched() {
 /// blur's reach wider still.
 #[test]
 fn a_shadow_shows_across_the_widest_view() {
-    let (d, page) = slab(figcraft_geom::Affine::translate((-100.0, 4.0)), (17_000.0, 10.0), 6.0, 0.0);
+    let (d, page) = slab(design_w_geom::Affine::translate((-100.0, 4.0)), (17_000.0, 10.0), 6.0, 0.0);
     let v = View { origin: (0.0, 0.0), scale: 1.0, width: 16_384, height: 30 };
     let pix = render_view_single(&d, page, &v, &white()).unwrap();
     // Two rows under the slab (white without a shadow), at both ends and in the middle.

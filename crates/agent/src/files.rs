@@ -354,7 +354,7 @@ mod tests {
 
     impl Temp {
         fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("design-s-files-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("design-w-files-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).expect("temp dir");
             Self(dir)
@@ -390,7 +390,7 @@ mod tests {
     fn a_write_outside_the_roots_is_refused() {
         let temp = Temp::new("outside");
         let mut tools = tools(&temp);
-        let envelope = tools.write(&json!({"path": "/etc/design-s-test", "content": "x"}), true);
+        let envelope = tools.write(&json!({"path": "/etc/design-w-test", "content": "x"}), true);
         assert!(!envelope.ok);
         assert!(envelope.to_text().contains("permission_denied"));
     }

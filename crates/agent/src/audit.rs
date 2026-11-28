@@ -3,10 +3,10 @@
 //! Read-only: it inspects nodes and returns findings with ids, a severity and, where the fix is
 //! unambiguous, the name to give a duplicate. Fixes themselves run through the command registry.
 
-use figcraft_doc::{Document, NodeId, NodeKind};
+use design_w_doc::{Document, NodeId, NodeKind};
 use serde::Serialize;
 
-use figcraft_engine::Session;
+use design_w_engine::Session;
 
 /// What part of the document to audit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,7 +190,7 @@ pub fn audit(session: &Session, scope: Scope) -> Result<Audit, AuditError> {
 /// Siblings sharing a name (case-insensitive), flagging the later ones with a unique name.
 fn duplicate_names(doc: &Document, ids: &[NodeId]) -> Vec<Finding> {
     use std::collections::{BTreeMap, BTreeSet};
-    let mut by_parent: BTreeMap<Option<NodeId>, Vec<&figcraft_doc::Node>> = BTreeMap::new();
+    let mut by_parent: BTreeMap<Option<NodeId>, Vec<&design_w_doc::Node>> = BTreeMap::new();
     for id in ids {
         if let Some(node) = doc.node(*id) {
             by_parent.entry(node.parent).or_default().push(node);
@@ -322,7 +322,7 @@ pub enum AuditError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use figcraft_engine::Session;
+    use design_w_engine::Session;
     use serde_json::json;
 
     fn session_with_problems() -> (Session, u64, u64, u64, u64) {
@@ -362,7 +362,7 @@ mod tests {
     fn an_off_frame_layer_is_reported() {
         // Built through the document API: a command clamps a new child into its parent, and this
         // check is about what is already there.
-        let mut doc = figcraft_doc::Document::new("Audit");
+        let mut doc = design_w_doc::Document::new("Audit");
         let page = doc.first_page().expect("page");
         let frame = doc.create(page, NodeKind::Frame, "Frame", 0.0, 0.0, 100.0, 100.0).expect("frame");
         doc.create(frame, NodeKind::Rectangle, "Lost", 500.0, 500.0, 10.0, 10.0).expect("child");

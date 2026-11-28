@@ -63,21 +63,21 @@ impl Session {
 
     /// [`Session::hit`] for a pick (a press, a hover, a right-click) with Cmd/Ctrl held when
     /// `deep`: it reaches through a nested frame, component or instance where that has no
-    /// visible fill (see [`figcraft_doc::geometry::HitOpts::deep`]).
+    /// visible fill (see [`design_w_doc::geometry::HitOpts::deep`]).
     pub fn hit_pick(&self, doc: &Document, page: NodeId, p: Point, tol: f64, deep: bool) -> Option<NodeId> {
-        let opts = figcraft_doc::geometry::HitOpts { deep, ..Default::default() };
+        let opts = design_w_doc::geometry::HitOpts { deep, ..Default::default() };
         let sel = self.selection();
         let result = crate::booleans::result_outline(doc, &sel);
         let focus = self.ds().ok().and_then(crate::DocState::focused);
         // Outline mode draws no fills: shapes are clicked on their outlines, reaching what's behind.
         if let Some(v) = self.ds().ok().map(|d| &d.view).filter(|v| v.outlines) {
             // What it draws besides the shapes can be clicked too.
-            let also = figcraft_doc::geometry::OutlineHits { hidden: v.outline_hidden, bounds: v.outline_bounds };
-            return figcraft_doc::geometry::hit_outlines(doc, focus.unwrap_or(page), p, tol, Some(&result), also);
+            let also = design_w_doc::geometry::OutlineHits { hidden: v.outline_hidden, bounds: v.outline_bounds };
+            return design_w_doc::geometry::hit_outlines(doc, focus.unwrap_or(page), p, tol, Some(&result), also);
         }
         match focus {
-            Some(f) => figcraft_doc::geometry::hit_in_opts(doc, f, p, tol, Some(&result), opts),
-            None => figcraft_doc::geometry::hit_leaf_opts(doc, page, p, tol, Some(&result), opts),
+            Some(f) => design_w_doc::geometry::hit_in_opts(doc, f, p, tol, Some(&result), opts),
+            None => design_w_doc::geometry::hit_leaf_opts(doc, page, p, tol, Some(&result), opts),
         }
     }
 

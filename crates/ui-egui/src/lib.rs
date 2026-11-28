@@ -1,6 +1,6 @@
-//! The FigCraft egui frontend.
+//! The DESIGN-W egui frontend.
 //!
-//! A thin shell over [`figcraft_engine::Session`]: panels read engine state and act by running
+//! A thin shell over [`design_w_engine::Session`]: panels read engine state and act by running
 //! commands; the canvas forwards pointer events to the engine's tools and draws overlays. Nothing
 //! below this crate knows about egui, so the frontend can be replaced.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
@@ -370,8 +370,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context as TaskContext, Poll, Wake, Waker};
 
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use serde_json::{Value, json};
 
 mod app;
@@ -432,7 +432,7 @@ pub struct UiState {
     pub right_panel_rect: Option<egui::Rect>,
     /// The layers the Design panel showed, and the pass it did, while one of its fields had the
     /// keyboard (see `design_selection`).
-    pub field_selection: Option<(u64, Vec<figcraft_doc::NodeId>)>,
+    pub field_selection: Option<(u64, Vec<design_w_doc::NodeId>)>,
     pub right_tab: RightTab,
     /// The tab of the previous frame, to see the right panel change mode.
     pub last_right_tab: RightTab,
@@ -558,9 +558,9 @@ pub struct UiState {
     /// The Export dialog is open.
     pub export_preview: bool,
     /// The Export dialog's PDF print options (bleed, marks, CMYK).
-    pub pdf_print: figcraft_doc::PrintSettings,
+    pub pdf_print: design_w_doc::PrintSettings,
     /// The Color profile dialog is open, with this profile chosen.
-    pub color_profile: Option<figcraft_color::ColorProfile>,
+    pub color_profile: Option<design_w_color::ColorProfile>,
     /// The open style picker.
     pub style_picker: Option<style_picker::Picker>,
     /// The style picker's popover while it is open (its place survives a drag).
@@ -593,7 +593,7 @@ pub struct UiState {
     /// Dev Mode: annotations on the canvas and the ready-for-dev list.
     pub dev: dev_mode::DevUi,
 
-    /// What FigCraft last put on the system clipboard: when the clipboard still holds it, a paste
+    /// What DESIGN-W last put on the system clipboard: when the clipboard still holds it, a paste
     /// uses our copied layers; anything else there (an image, SVG, text) came from another app.
     /// `None` also means a programmatic copy changed the engine clipboard without writing the OS
     /// clipboard, so the system text is no longer known to be ours.
@@ -604,7 +604,7 @@ pub struct UiState {
     pub last_copy_generation: u64,
     /// The formatting of the characters last copied as text: a paste into a text edit of those
     /// same characters keeps it.
-    pub text_copy: Option<figcraft_engine::textedit::RichText>,
+    pub text_copy: Option<design_w_engine::textedit::RichText>,
     /// The fill, stroke or effect row highlighted in the Design panel: Cmd/Ctrl+C copies it.
     pub property_row: Option<property_rows::Highlight>,
     /// A paint or effect copied from its row: Cmd/Ctrl+V pastes it while it's the last copy.
@@ -717,7 +717,7 @@ impl Default for UiState {
             render_ms: 0.0,
             quit: false,
             export_preview: false,
-            pdf_print: figcraft_doc::PrintSettings::default(),
+            pdf_print: design_w_doc::PrintSettings::default(),
             color_profile: None,
             style_picker: None,
             style_picker_popover: None,
@@ -757,7 +757,7 @@ impl Default for UiState {
     }
 }
 
-/// The whole FigCraft UI.
+/// The whole DESIGN-W UI.
 pub struct FigApp {
     pub session: Session,
     pub ui: UiState,
@@ -770,7 +770,7 @@ pub struct FigApp {
     /// faces for these CJK scripts ([`cjk`]) in this UI language's order.
     script_fonts: Option<(u8, &'static str)>,
     /// The tab (uid) and document version whose names were last checked for CJK scripts.
-    cjk_checked: Option<(u64, Arc<figcraft_doc::Document>)>,
+    cjk_checked: Option<(u64, Arc<design_w_doc::Document>)>,
     /// The language preference the UI strings follow (applied when it changes).
     language: Option<String>,
     /// A field had the keyboard when the last frame ended.
@@ -782,7 +782,7 @@ pub struct FigApp {
     /// The other windows (desktop app).
     pub windows: windows::Windows,
     /// `window.new` / `window.focus` asked for by commands, for the end of the frame.
-    window_requests: Vec<figcraft_engine::UiRequest>,
+    window_requests: Vec<design_w_engine::UiRequest>,
     /// Commands waiting for a server ([`FigApp::run_background`]) and what to do with their results.
     waiting: Vec<(String, Done)>,
     /// Native dialogs complete asynchronously so their modal event loop never re-enters winit.
@@ -799,7 +799,7 @@ pub struct FigApp {
     pub(crate) ime: egui::ime_context::ImeContextTracker,
     /// The framework dialogs (the update dialogs), run once per frame after the main window's UI.
     pub framework_dialogs: craft_ui::dialog::DialogHost,
-    /// Who FigCraft is to the framework's dialogs ([`framework::host`]).
+    /// Who DESIGN-W is to the framework's dialogs ([`framework::host`]).
     pub(crate) framework_host: std::sync::Arc<craft_host::Host>,
     /// Test-only count of the one IME observation each viewport pass makes.
     #[cfg(test)]

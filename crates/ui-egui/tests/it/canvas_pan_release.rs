@@ -2,9 +2,9 @@
 //! released, even when the release happens over a panel: returning to the canvas with no button held
 //! must not move the view.
 
+use design_w_engine::Session;
+use design_w_ui_egui::{FigApp, NoServices};
 use egui::{Event, Key, PointerButton, Pos2, RawInput, Rect, vec2};
-use figcraft_engine::Session;
-use figcraft_ui_egui::{FigApp, NoServices};
 use serde_json::json;
 
 struct Frames {
@@ -17,7 +17,7 @@ impl Frames {
     fn new() -> Self {
         let mut session = Session::new();
         session.execute("shape.rectangle", &json!({"x": 100, "y": 100, "width": 300, "height": 200})).unwrap();
-        let mut f = Frames { ctx: figcraft_ui_egui::framework::headless_context(), app: FigApp::new(session, Box::new(NoServices)), time: 0.0 };
+        let mut f = Frames { ctx: design_w_ui_egui::framework::headless_context(), app: FigApp::new(session, Box::new(NoServices)), time: 0.0 };
         for _ in 0..3 {
             f.frame(vec![]);
         }

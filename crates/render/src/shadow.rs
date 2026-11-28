@@ -12,9 +12,9 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use figcraft_color::{Paint, PaintKind};
-use figcraft_doc::{Document, EffectKind, Node, NodeKind, SPREAD_MITER_LIMIT, Shadow};
-use figcraft_geom::{Affine, BezPath};
+use design_w_color::{Paint, PaintKind};
+use design_w_doc::{Document, EffectKind, Node, NodeKind, SPREAD_MITER_LIMIT, Shadow};
+use design_w_geom::{Affine, BezPath};
 use tiny_skia::{FillRule, Pixmap, PixmapPaint, Transform};
 
 use crate::draw::{fill_to_stroke_middle, hash_path, node_outline, stroke_area, stroke_rule, ts_path, ts_transform};
@@ -76,7 +76,7 @@ fn outlines_with(doc: &Document, n: &Node, fill_counts: fn(&Paint) -> bool, kids
     {
         return None;
     }
-    let closed = is_bool || is_text || figcraft_doc::geometry::is_closed(n);
+    let closed = is_bool || is_text || design_w_doc::geometry::is_closed(n);
     let outline = node_outline(doc, n);
     let mut out = Vec::new();
     if has_fill
@@ -89,7 +89,7 @@ fn outlines_with(doc: &Document, n: &Node, fill_counts: fn(&Paint) -> bool, kids
     }
     if n.has_visible_stroke() {
         // Booleans and text are stroked along the outline they fill.
-        let geom = if is_bool || is_text { outline.map(|(p, _)| p) } else { figcraft_doc::geometry::stroke_geometry(n) };
+        let geom = if is_bool || is_text { outline.map(|(p, _)| p) } else { design_w_doc::geometry::stroke_geometry(n) };
         if let Some(g) = geom {
             out.push(((*stroke_area(n, &g, closed)).clone(), stroke_rule(n, closed)));
         }
@@ -114,7 +114,7 @@ fn band(path: &BezPath, rule: FillRule, half: f64, shrink: bool, res: f32) -> Op
     if let Some(b) = band_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key) {
         return b.clone();
     }
-    let simplified = (shrink && rule == FillRule::Winding).then(|| figcraft_pathops::simplify(path).ok()).flatten();
+    let simplified = (shrink && rule == FillRule::Winding).then(|| design_w_pathops::simplify(path).ok()).flatten();
     let stroke = tiny_skia::Stroke {
         width: (half * 2.0) as f32,
         line_join: tiny_skia::LineJoin::Miter,
@@ -169,7 +169,7 @@ pub(crate) fn whole_px(v: f64) -> i32 {
     if v.is_finite() { v.round().clamp(-100_000.0, 100_000.0) as i32 } else { 0 }
 }
 
-fn color4(c: figcraft_color::Color) -> [f32; 4] {
+fn color4(c: design_w_color::Color) -> [f32; 4] {
     let c = c.sanitized();
     [c.r, c.g, c.b, c.a]
 }
@@ -301,7 +301,7 @@ fn inner_from(mut big: Pixmap, pad: u32, cover: &Pixmap, scale: f64, s: &Shadow)
 
 /// Whether `p` paints every pixel it covers at full alpha: a visible, opaque solid colour.
 fn opaque(p: &Paint) -> bool {
-    p.visible && p.opacity >= 1.0 && p.blend == figcraft_color::BlendMode::Normal && matches!(&p.kind, PaintKind::Solid { color } if color.a >= 1.0)
+    p.visible && p.opacity >= 1.0 && p.blend == design_w_color::BlendMode::Normal && matches!(&p.kind, PaintKind::Solid { color } if color.a >= 1.0)
 }
 
 /// The outlines node `n`'s drop shadows are cast from when its pixels are those outlines, filled:
@@ -319,7 +319,7 @@ pub fn outline_caster(doc: &Document, n: &Node) -> Option<Vec<Outline>> {
     let plain = n.effects.iter().filter(|e| e.visible).all(|e| matches!(e.kind, EffectKind::DropShadow(_) | EffectKind::InnerShadow(_)));
     let fills = n.fills.iter().any(opaque);
     let strokes = !n.has_visible_stroke() || n.strokes.iter().filter(|s| s.visible).all(opaque);
-    if !(shape && plain && fills && strokes && figcraft_doc::geometry::is_closed(n)) {
+    if !(shape && plain && fills && strokes && design_w_doc::geometry::is_closed(n)) {
         return None;
     }
     // A frame that doesn't clip is its outline too while its children stay inside it. Its
@@ -341,7 +341,7 @@ fn children_within(doc: &Document, n: &Node) -> bool {
         crate::draw::paint_bounds(doc, *c).is_some_and(|b| {
             [(b.x0, b.y0), (b.x1, b.y0), (b.x1, b.y1), (b.x0, b.y1)]
                 .into_iter()
-                .all(|p| crate::draw::in_box(n, to_local * figcraft_geom::Point::new(p.0, p.1)))
+                .all(|p| crate::draw::in_box(n, to_local * design_w_geom::Point::new(p.0, p.1)))
         })
     })
 }
@@ -413,8 +413,8 @@ pub fn outline_drop_shadow(
     let px = stretch(xf);
     let grown = if px.is_finite() { (spread.abs() * px * SPREAD_MITER_LIMIT).min(MAX_SPREAD_PX) } else { 0.0 };
     let shape =
-        outlines.iter().map(|(p, _)| figcraft_geom::transform_rect_bbox(cast, figcraft_geom::Shape::bounding_box(p))).reduce(|a, b| a.union(b))?;
-    let shows = shape.inflate(grown + reach, grown + reach).intersect(figcraft_geom::Rect::new(0.0, 0.0, f64::from(size.0), f64::from(size.1)));
+        outlines.iter().map(|(p, _)| design_w_geom::transform_rect_bbox(cast, design_w_geom::Shape::bounding_box(p))).reduce(|a, b| a.union(b))?;
+    let shows = shape.inflate(grown + reach, grown + reach).intersect(design_w_geom::Rect::new(0.0, 0.0, f64::from(size.0), f64::from(size.1)));
     let (x0, w) = span(shows.x0.floor(), shows.x1.ceil(), MAX_SIDE)?;
     let (y0, h) = span(shows.y0.floor(), shows.y1.ceil(), MAX_SIDE)?;
     let smaller = if sigma >= FULL_RES_SIGMA { (2f64.powi((sigma / 4.0).log2().floor() as i32) as u32).clamp(1, MAX_SMALLER) } else { 1 };

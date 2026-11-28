@@ -2,10 +2,10 @@
 //! through egui headless: characters with different fills show as mixed content and + replaces
 //! them on every character; characters that all share fills the layer doesn't have show those.
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::accesskit::Role;
 use egui::{Pos2, pos2};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

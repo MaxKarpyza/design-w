@@ -17,13 +17,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use figcraft_doc::color::{BlendMode, Color, GradientKind, ImageScaleMode, Paint, PaintKind};
-use figcraft_doc::geom::kurbo::PathEl;
-use figcraft_doc::geom::{Affine, BezPath};
-use figcraft_doc::proto::{
+use design_w_doc::color::{BlendMode, Color, GradientKind, ImageScaleMode, Paint, PaintKind};
+use design_w_doc::geom::kurbo::PathEl;
+use design_w_doc::geom::{Affine, BezPath};
+use design_w_doc::proto::{
     Action, Direction, Easing, GAMEPAD_BUTTONS, Interaction, KeyMods, Overflow, OverlayPosition, ScrollPosition, Transition, Trigger,
 };
-use figcraft_doc::{
+use design_w_doc::{
     AutoLayout, BoolOp, ContentAlign, CrossAlign, Document, EffectKind, ExportSize, GridAlign, GridKind, GridTrack, HConstraint, LayoutMode,
     LetterSpacing, LineHeight, ListStyle, MainAlign, MaskType, Node, NodeId, NodeKind, NoiseMode, PropDef, Sizing, StrokeAlign, StrokeCap,
     StrokeJoin, StyleKind, TextAlignH, TextAlignV, TextAutoResize, TextCase, TextData, TextDecoration, TextDirection, TextStyle, VConstraint,
@@ -379,7 +379,7 @@ fn join_name(j: StrokeJoin) -> &'static str {
 
 /// A geometry blob (`craft_fig::path`), with every value finite.
 fn path_blob(p: &BezPath) -> Vec<u8> {
-    let pt = |q: figcraft_doc::geom::Point| [finite(q.x) as f32, finite(q.y) as f32];
+    let pt = |q: design_w_doc::geom::Point| [finite(q.x) as f32, finite(q.y) as f32];
     let commands: Vec<path::Command> = p
         .elements()
         .iter()
@@ -485,7 +485,7 @@ impl<'d> Exporter<'d> {
 
     /// A node's ruler `guides` field: Y is a horizontal guide and X a vertical one, the offset the ruler's reading (a
     /// page's in page coordinates, a frame's in the frame's own).
-    fn guides(&mut self, guides: &[figcraft_doc::Guide], f: &mut Fields) {
+    fn guides(&mut self, guides: &[design_w_doc::Guide], f: &mut Fields) {
         // A guide whose offset isn't finite shows nowhere in the document: it is left out, not written at 0.
         let list: Vec<Kv<'static>> = guides
             .iter()
@@ -561,7 +561,7 @@ impl<'d> Exporter<'d> {
     fn message(&mut self) -> Kv<'static> {
         let doc = self.doc;
         self.assign();
-        let profile = if doc.color_profile == figcraft_doc::color::ColorProfile::DisplayP3 { "DISPLAY_P3" } else { "SRGB" };
+        let profile = if doc.color_profile == design_w_doc::color::ColorProfile::DisplayP3 { "DISPLAY_P3" } else { "SRGB" };
         let mut root: Fields = vec![("guid", guid(0, 0)), ("phase", e("CREATED")), ("type", e("DOCUMENT")), ("name", s(&doc.name))];
         root.extend(root_fields());
         root.push(("documentColorProfile", e(profile)));
@@ -585,7 +585,7 @@ impl<'d> Exporter<'d> {
 }
 
 /// The plugin id and key under which a layer written as an outline keeps what it was.
-pub(super) const STASH: (&str, &str) = ("figcraft", "stroke");
+pub(super) const STASH: (&str, &str) = ("designw", "stroke");
 
 /// An image's name in the file: the SHA-1 of its bytes (lowercase hex). Paints refer to images by
 /// these 20 bytes, and readers reject other hash lengths (the document's own SHA-256 key is not

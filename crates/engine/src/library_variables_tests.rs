@@ -2,7 +2,7 @@
 //! explicit modes from a library, read-only copies, updates, components that bind variables, and
 //! files that bring copies along.
 
-use figcraft_doc::*;
+use design_w_doc::*;
 use serde_json::{Value, json};
 
 use crate::Session;
@@ -31,7 +31,7 @@ fn healthy(s: &Session) {
 
 /// A scratch directory for one test.
 fn dir(name: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("figcraft-libvars-{}-{name}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("design-w-libvars-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
@@ -88,8 +88,8 @@ fn publishing_collections_hides_and_versions_variables() {
     assert!(var("tmp").is_none());
     assert_eq!(lib.doc.variables.variables.len(), 4);
     // Saved and read back, the manifest and snapshot are the same.
-    let bytes = figcraft_format::save_bytes(s.doc().unwrap(), None).unwrap();
-    let read = figcraft_format::read_library(std::io::Cursor::new(&bytes)).unwrap().unwrap();
+    let bytes = design_w_format::save_bytes(s.doc().unwrap(), None).unwrap();
+    let read = design_w_format::read_library(std::io::Cursor::new(&bytes)).unwrap().unwrap();
     assert_eq!(read.manifest, *m);
     assert_eq!(read.doc.variables, lib.doc.variables);
 
@@ -144,7 +144,7 @@ fn assert_copies_read_only(s: &mut Session, local: &str) {
 /// `bind_alias_mode_read_only_and_updates`: saved and reopened, the file renders without the library.
 fn reopened_without_library(s: &mut Session, d: &std::path::Path, lib_path: &str, lid: &str, outer: NodeId) {
     // Saved and reopened, the copies, records and bindings stay; the file renders without the library.
-    let user_path = path_str(&d.join("app.figcraft"));
+    let user_path = path_str(&d.join("app.designw"));
     ex(s, "file.saveAs", json!({"path": user_path}));
     std::fs::remove_file(lib_path).unwrap();
     let mut t = Session::empty();
@@ -186,7 +186,7 @@ fn library_update_follows(s: &mut Session, lib: &mut Session, local: &str, [inne
 #[test]
 fn bind_alias_mode_read_only_and_updates() {
     let d = dir("flow");
-    let lib_path = path_str(&d.join("theme.figcraft"));
+    let lib_path = path_str(&d.join("theme.designw"));
     let mut lib = Session::new();
     theme(&mut lib);
     let lid = publish_to(&mut lib, &lib_path);
@@ -270,7 +270,7 @@ fn bind_alias_mode_read_only_and_updates() {
 #[test]
 fn library_colour_calculations_read_the_copies() {
     let d = dir("calc");
-    let lib_path = path_str(&d.join("theme.figcraft"));
+    let lib_path = path_str(&d.join("theme.designw"));
     let mut lib = Session::new();
     theme(&mut lib);
     ex(
@@ -328,7 +328,7 @@ fn library_colour_calculations_read_the_copies() {
 #[test]
 fn library_components_keep_their_variable_bindings() {
     let d = dir("components");
-    let lib_path = path_str(&d.join("kit.figcraft"));
+    let lib_path = path_str(&d.join("kit.designw"));
     let mut lib = Session::new();
     theme(&mut lib);
     let f = idv(&ex(&mut lib, "frame.create", json!({"x": 0, "y": 0, "width": 100, "height": 40, "name": "Chip"})));
@@ -373,7 +373,7 @@ fn library_components_keep_their_variable_bindings() {
     healthy(&s);
 
     // Another file importing these pages brings the copies and their records along.
-    let user_path = path_str(&d.join("user.figcraft"));
+    let user_path = path_str(&d.join("user.designw"));
     ex(&mut s, "file.saveAs", json!({"path": user_path}));
     let mut t = Session::new();
     ex(&mut t, "file.import", json!({"path": user_path}));
@@ -388,7 +388,7 @@ fn library_components_keep_their_variable_bindings() {
 #[test]
 fn a_file_bringing_older_copies_of_the_same_library_variables_shares_them() {
     let d = dir("older-copies");
-    let lib_path = path_str(&d.join("kit.figcraft"));
+    let lib_path = path_str(&d.join("kit.designw"));
     let mut lib = Session::new();
     theme(&mut lib);
     let lid = publish_to(&mut lib, &lib_path);
@@ -396,7 +396,7 @@ fn a_file_bringing_older_copies_of_the_same_library_variables_shares_them() {
     ex(&mut s, "library.add", json!({"path": lib_path}));
     let r = idv(&ex(&mut s, "shape.rectangle", json!({"width": 10, "height": 10, "name": "Swatch"})));
     ex(&mut s, "library.bindVariable", json!({"library": lid, "variable": "primary", "field": "fill", "ids": [r]}));
-    let old_path = path_str(&d.join("old.figcraft"));
+    let old_path = path_str(&d.join("old.designw"));
     ex(&mut s, "file.saveAs", json!({"path": old_path}));
     // The copies take an update; the saved file keeps the older ones under the same ids.
     ex(&mut lib, "variable.set", json!({"variable": "primary", "mode": "Light", "value": "#444444"}));
@@ -427,7 +427,7 @@ fn library_variable_commands_fail_cleanly() {
 #[test]
 fn library_style_bindings_ignore_unrelated_local_variables() {
     let d = dir("style-bound");
-    let path = path_str(&d.join("lib.figcraft"));
+    let path = path_str(&d.join("lib.designw"));
     let mut lib = Session::new();
     ex(&mut lib, "variable.createCollection", json!({"name": "Tokens"}));
     let var = ex(&mut lib, "variable.create", json!({"collection": "Tokens", "name": "Brand", "type": "color", "value": "#0000ff"}))["id"].clone();
@@ -481,7 +481,7 @@ fn modal_icon(s: &Session, inst: NodeId) -> NodeId {
 #[test]
 fn modes_set_inside_nested_instances_come_along() {
     let d = dir("nested-modes");
-    let lib_path = path_str(&d.join("kit.figcraft"));
+    let lib_path = path_str(&d.join("kit.designw"));
     let mut lib = Session::new();
     let (button, _) = nested_mode_kit(&mut lib);
     let lid = publish_to(&mut lib, &lib_path);
@@ -503,7 +503,7 @@ fn modes_set_inside_nested_instances_come_along() {
 #[test]
 fn a_library_published_before_modes_were_overrides_keeps_the_modes_set_inside_nested_instances() {
     let d = dir("nested-modes-old");
-    let lib_path = path_str(&d.join("kit.figcraft"));
+    let lib_path = path_str(&d.join("kit.designw"));
     let mut lib = Session::new();
     let (_, nested) = nested_mode_kit(&mut lib);
     // Published before `modes` was an override group: the copy has its mode but no marker.
@@ -567,7 +567,7 @@ fn styled_library(path: &str, coll: &str, var: &str, main: &str, alt: &str) -> (
 #[test]
 fn accepting_updates_keeps_variables_only_library_styles_use() {
     let d = dir("accept-style-vars");
-    let (pa, pb) = (path_str(&d.join("a.figcraft")), path_str(&d.join("b.figcraft")));
+    let (pa, pb) = (path_str(&d.join("a.designw")), path_str(&d.join("b.designw")));
     let (mut a, la) = styled_library(&pa, "TokensA", "accent", "#1565c0", "#2e7d32");
     let (_b, lb) = styled_library(&pb, "TokensB", "primary", "#7b1fa2", "#00838f");
 

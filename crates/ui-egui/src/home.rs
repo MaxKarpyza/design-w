@@ -5,8 +5,8 @@
 
 use std::collections::BTreeMap;
 
+use design_w_engine::templates::{Kind, TEMPLATES, Template};
 use egui::{Align2, Color32, CornerRadius, Id, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
-use figcraft_engine::templates::{Kind, TEMPLATES, Template};
 use serde_json::json;
 
 use crate::FigApp;
@@ -178,7 +178,7 @@ fn dropped(app: &mut FigApp, ctx: &egui::Context) {
     let files = ctx.input(|i| i.raw.dropped_files.clone());
     for f in files {
         if !crate::opens(f.path()) {
-            app.toast(tr("Drop a .figcraft, .fig, .jam, .sketch, .json, .svg or image file."));
+            app.toast(tr("Drop a .designw, .fig, .jam, .sketch, .json, .svg or image file."));
             continue;
         }
         crate::pending_open::open_dropped(app, &f);
@@ -241,7 +241,7 @@ fn sidebar(app: &mut FigApp, ui: &mut Ui, t: &Tokens, left: Rect) {
         ui.painter().rect_filled(r, CornerRadius::same(5), if current { t.selected_row } else { t.hover });
     }
     focus_ring(ui, t, r, &resp, 5);
-    let key_label = figcraft_engine::keymap::display("Cmd+,", crate::shortcuts::platform());
+    let key_label = design_w_engine::keymap::display("Cmd+,", crate::shortcuts::platform());
     if crate::i18n::right_to_left() {
         icons::paint(ui.painter(), Rect::from_min_size(pos2(r.max.x - 26.0, r.center().y - 8.0), vec2(16.0, 16.0)), Icon::Adjust, t.icon);
         ui.painter().text(pos2(r.max.x - 36.0, r.center().y), Align2::RIGHT_CENTER, tr("Preferences"), regular(12.0), t.text);
@@ -335,8 +335,8 @@ fn recents(app: &mut FigApp, ui: &mut Ui, t: &Tokens) {
     ui.horizontal_wrapped(|ui| {
         new_file = action_card(ui, t, Icon::PenNib, tr("New design file"), tr("Start from a blank canvas"));
         new_board = action_card(ui, t, Icon::Board, tr("New board"), tr("Sticky notes, shapes and connectors"));
-        new_project = action_card(ui, t, Icon::Page, tr("New project"), tr("A folder with DESIGN-S.md"));
-        open = action_card(ui, t, Icon::Page, tr("Open file"), tr("Open .figcraft, .svg or images"));
+        new_project = action_card(ui, t, Icon::Page, tr("New project"), tr("A folder with DESIGN-W.md"));
+        open = action_card(ui, t, Icon::Page, tr("Open file"), tr("Open .designw, .svg or images"));
     });
     if new_file || new_board {
         app.run(if new_board { "file.newBoard" } else { "file.new" }, json!({}));
@@ -366,7 +366,7 @@ fn recents(app: &mut FigApp, ui: &mut Ui, t: &Tokens) {
 /// The Open files list: the documents whose name or path has `query` (lower case; all for ""), a
 /// row each; choosing one shows its tab. How many are listed.
 fn open_files(app: &mut FigApp, ui: &mut Ui, t: &Tokens, query: &str) -> usize {
-    let hit = |d: &&figcraft_engine::DocState| file_matches(&d.doc.name, d.path.as_deref().unwrap_or_default(), query);
+    let hit = |d: &&design_w_engine::DocState| file_matches(&d.doc.name, d.path.as_deref().unwrap_or_default(), query);
     let count = app.session.docs.iter().filter(hit).count();
     if count == 0 {
         return 0;
@@ -524,18 +524,18 @@ struct Thumb {
 struct Thumbs(BTreeMap<(&'static str, bool), Option<Thumb>>);
 
 /// Build `template` and render the top of its first page to fit a card.
-fn thumbnail(ctx: &egui::Context, template: &Template, background: figcraft_color::Color) -> Option<Thumb> {
+fn thumbnail(ctx: &egui::Context, template: &Template, background: design_w_color::Color) -> Option<Thumb> {
     let doc = template.build(background).ok()?;
     let frames = doc.node(doc.first_page()?)?.children.clone();
-    let bounds = frames.iter().filter_map(|id| figcraft_render::export_bounds(&doc, *id)).reduce(|a, b| a.union(b))?;
+    let bounds = frames.iter().filter_map(|id| design_w_render::export_bounds(&doc, *id)).reduce(|a, b| a.union(b))?;
     if !(bounds.width() > 0.0 && bounds.height() > 0.0) {
         return None;
     }
     // A page much taller than a card shows its top, as wide as the card.
     let (w, h) = (f64::from(CARD_W - 22.0), f64::from(THUMB_H - 22.0));
-    let area = figcraft_geom::Rect::new(bounds.x0, bounds.y0, bounds.x1, bounds.y1.min(bounds.y0 + bounds.width() * h / w * 1.5));
+    let area = design_w_geom::Rect::new(bounds.x0, bounds.y0, bounds.x1, bounds.y1.min(bounds.y0 + bounds.width() * h / w * 1.5));
     let scale = (w / area.width()).min(h / area.height()) * f64::from(ctx.pixels_per_point());
-    let pix = figcraft_render::render_area(&doc, &frames, area, scale.min(1.0))?;
+    let pix = design_w_render::render_area(&doc, &frames, area, scale.min(1.0))?;
     let image = crate::render_worker::screen_image(&pix, doc.color_profile);
     let texture = ctx.load_texture(format!("template-thumb-{}", template.id), image, egui::TextureOptions::LINEAR);
     Some(Thumb { texture, page: crate::theme::c32(background) })

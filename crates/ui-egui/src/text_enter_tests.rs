@@ -4,10 +4,10 @@
 //! selected; Tab while editing goes on to the next text layer; File ▸ New in the dark theme makes
 //! a dark page.
 
+use design_w_color::Color;
+use design_w_doc::{NodeId, NodeKind};
+use design_w_engine::Session;
 use egui::{Event, Key, Modifiers};
-use figcraft_color::Color;
-use figcraft_doc::{NodeId, NodeKind};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

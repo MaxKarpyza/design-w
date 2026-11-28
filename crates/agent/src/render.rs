@@ -2,8 +2,8 @@
 //!
 //! The renderer is CPU-side, so the app, the CLI and the tests all see the same picture.
 
-use figcraft_doc::{ExportFormat, NodeId};
-use figcraft_engine::Session;
+use design_w_doc::{ExportFormat, NodeId};
+use design_w_engine::Session;
 
 /// Renders `ids` (the page when empty) at `scale` and encodes a PNG.
 pub fn render_png(session: &Session, ids: &[NodeId], scale: f64) -> Result<Vec<u8>, String> {
@@ -17,20 +17,20 @@ pub fn render_png(session: &Session, ids: &[NodeId], scale: f64) -> Result<Vec<u
     // A vision model downsizes anything past about 2k pixels, so rendering larger only costs
     // request bytes and time.
     let scale = scale.clamp(0.01, 2_048.0 / side);
-    let view = figcraft_render::View {
+    let view = design_w_render::View {
         origin: (bounds.x0, bounds.y0),
         scale,
         width: (bounds.width() * scale).ceil().max(1.0) as u32,
         height: (bounds.height() * scale).ceil().max(1.0) as u32,
     };
-    let pixmap = figcraft_render::render_view(doc, page, &view, &Default::default()).ok_or_else(|| "render failed".to_string())?;
-    figcraft_render::encode_export(&pixmap, ExportFormat::Png, doc.color_profile)
+    let pixmap = design_w_render::render_view(doc, page, &view, &Default::default()).ok_or_else(|| "render failed".to_string())?;
+    design_w_render::encode_export(&pixmap, ExportFormat::Png, doc.color_profile)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use figcraft_engine::Session;
+    use design_w_engine::Session;
     use serde_json::json;
 
     #[test]

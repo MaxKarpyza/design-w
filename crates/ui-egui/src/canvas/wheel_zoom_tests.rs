@@ -2,8 +2,8 @@
 //! Cmd/Ctrl+wheel scrolls it; Shift+wheel still scrolls sideways, and trackpads and pinches are
 //! unchanged. Off (the default), a wheel scrolls and Cmd/Ctrl+wheel zooms.
 
+use design_w_engine::Session;
 use egui::{Event, Modifiers, MouseWheelSource, MouseWheelUnit, Pos2, RawInput, Rect, TouchPhase, Vec2, vec2};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use super::input::{invert_zoom_factor, is_mouse_wheel, swap_wheel};

@@ -79,7 +79,7 @@ impl Session {
         // layers in it is like the canvas (a press starts a marquee inside it) unless the frame is
         // selected; stepping out from a selected descendant is handled by the marquee below.
         // An empty frame (or a board object such as a sticky) is picked and dragged.
-        let in_section = |n: &figcraft_doc::Node| n.parent.and_then(|p| doc.node(p)).is_some_and(|p| matches!(p.kind, NodeKind::Section { .. }));
+        let in_section = |n: &design_w_doc::Node| n.parent.and_then(|p| doc.node(p)).is_some_and(|p| matches!(p.kind, NodeKind::Section { .. }));
         let board_background = |leaf: NodeId| {
             (ev.cmd || !sel.contains(&leaf))
                 && doc.node(leaf).is_some_and(|n| {
@@ -593,7 +593,7 @@ impl Session {
                 let len = v.hypot();
                 let world = Affine::translate(a.to_vec2()) * Affine::rotate(v.atan2());
                 doc.set_world_transform(id, world)?;
-                figcraft_layout::set_size(doc, id, len, 0.0);
+                design_w_layout::set_size(doc, id, len, 0.0);
                 Ok(())
             })?;
             self.tool.overlay.guides = guides;
@@ -650,7 +650,7 @@ impl Session {
                 if kept.is_empty() {
                     crate::cmd::props::resize_node(doc, *id, nw.max(0.01), nh.max(0.01))?;
                 } else {
-                    figcraft_layout::set_size(doc, *id, nw.max(0.01), nh.max(0.01));
+                    design_w_layout::set_size(doc, *id, nw.max(0.01), nh.max(0.01));
                     crate::cmd::props::restore_worlds(doc, &kept)?;
                 }
                 let n = doc.get_mut(*id)?;
@@ -678,7 +678,7 @@ impl Session {
             for (id, world, w, h) in &nodes {
                 let local = inv * *world;
                 let center = local * Point::new(w / 2.0, h / 2.0);
-                let (kw, kh) = figcraft_layout::axis_factors(local, sx, sy);
+                let (kw, kh) = design_w_layout::axis_factors(local, sx, sy);
                 let (w2, h2) = (w * kw, h * kh);
                 let lin = (mirror * local).with_translation(Vec2::ZERO);
                 let origin = Point::new(x0 + center.x * sx, y0 + center.y * sy) - lin * Point::new(w2 / 2.0, h2 / 2.0);
@@ -728,7 +728,7 @@ impl Session {
             PaintKind::Image(img) if img.scale_mode != ImageScaleMode::Tile => {
                 let data = snapshot.images.get(&img.image)?;
                 let crop = img.effective_crop(f64::from(data.width), f64::from(data.height), n.width, n.height);
-                let (x0, y0, x1, y1) = figcraft_doc::color::ImagePaint::crop_rect(crop);
+                let (x0, y0, x1, y1) = design_w_doc::color::ImagePaint::crop_rect(crop);
                 Some((x0 * n.width, y0 * n.height, x1 * n.width, y1 * n.height))
             }
             _ => None,
@@ -837,11 +837,11 @@ fn only_shifted(doc: &Document, moving: &[NodeId]) -> bool {
 /// the layer's transform before the drag).
 fn cropped_image_fills(
     doc: &Document,
-    before: &figcraft_doc::Node,
+    before: &design_w_doc::Node,
     world: Affine,
     dragged: Affine,
     (nw, nh): (f64, f64),
-) -> Vec<figcraft_doc::color::Paint> {
+) -> Vec<design_w_doc::color::Paint> {
     let (w, h) = (before.width.max(1e-6), before.height.max(1e-6));
     let to_before = Affine::scale_non_uniform(1.0 / w, 1.0 / h) * world.inverse() * dragged * Affine::scale_non_uniform(nw.max(0.01), nh.max(0.01));
     let mut fills = before.fills.clone();

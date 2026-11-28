@@ -37,7 +37,7 @@ exit 0 на HEAD `8d58c82`, дерево чистое. Отчёт честно �
   тест самодельного энкодера удалён (крейт тестируется сам).
 - Удалён мёртвый `ContentPart` (только объявление и ре-экспорт) и обёртка
   `render_design_state` (только пересылка).
-- Из `crates/agent/Cargo.toml` убраны неиспользуемые `figcraft-geom` и `log`.
+- Из `crates/agent/Cargo.toml` убраны неиспользуемые `design-w-geom` и `log`.
 - Удалены две заглушки с `#[allow(dead_code)]`: `fn unused` в
   `crates/engine/src/cmd/view.rs` и `crates/engine/src/canvas/tools/handles.rs`, вместе с
   осиротевшими импортами.

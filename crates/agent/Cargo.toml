@@ -1,18 +1,18 @@
 [package]
-name = "figcraft-agent"
+name = "design-w-agent"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "DESIGN-S agent: provider client, run loop, tool registry and context assembly"
+description = "DESIGN-W agent: provider client, run loop, tool registry and context assembly"
 
 [lints]
 workspace = true
 
 [dependencies]
-figcraft-engine = { workspace = true }
-figcraft-doc = { workspace = true }
-figcraft-format = { workspace = true }
-figcraft-render = { workspace = true }
+design-w-engine = { workspace = true }
+design-w-doc = { workspace = true }
+design-w-format = { workspace = true }
+design-w-render = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

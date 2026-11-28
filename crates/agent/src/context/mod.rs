@@ -471,9 +471,9 @@ mod tests {
 
     #[test]
     fn design_state_omits_empty_sections() {
-        let state = DesignState { file: Some("a.figcraft".into()), ..DesignState::default() };
+        let state = DesignState { file: Some("a.designw".into()), ..DesignState::default() };
         let out = state.render(2_000).expect("block");
-        assert!(out.contains("file: a.figcraft"));
+        assert!(out.contains("file: a.designw"));
         assert!(!out.contains("selection:"));
         assert!(DesignState::default().render(2_000).is_none());
     }

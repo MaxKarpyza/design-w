@@ -1,8 +1,8 @@
 //! The Design panel's Variable modes section for the page, driven headless: with nothing
 //! selected a collection with several modes lists them, as Figma's Page section does.
 
+use design_w_engine::Session;
 use egui::{Event, Modifiers, PointerButton, Pos2};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

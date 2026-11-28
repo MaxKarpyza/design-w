@@ -1,13 +1,13 @@
 //! The player's side of the prototyping tail, written from the public documentation: controller
 //! buttons play key/gamepad triggers (from the system's controllers, no physical controller
 //! needed). Each case states the rule and a one-line derivation; "docs silent" cases pin what
-//! FigCraft does. The model's side is the engine's `proto_tail_tests`.
+//! DESIGN-W does. The model's side is the engine's `proto_tail_tests`.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use serde_json::{Value, json};
 
 use crate::Services;
@@ -130,5 +130,5 @@ fn the_interaction_editor_picks_a_controller_button() {
     }
     at(&mut u, "Gamepad Menu");
     let trigger = u.app.session.doc().unwrap().node(layer).unwrap().interactions[0].trigger.clone();
-    assert_eq!(trigger, figcraft_doc::proto::Trigger::KeyPress { key: "Gamepad Menu".into() });
+    assert_eq!(trigger, design_w_doc::proto::Trigger::KeyPress { key: "Gamepad Menu".into() });
 }

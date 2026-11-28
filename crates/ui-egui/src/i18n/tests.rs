@@ -9,7 +9,7 @@ use super::{Forms, LANGS, Lang, Plural, Text, chain, fill, find, lookup, plural,
 /// Keys looked up from data rather than written as `tr("…")` in the code: the main menu's
 /// submenu names (the engine's menu catalog) and labels of engine and document enums.
 fn dynamic_keys() -> BTreeSet<String> {
-    let mut keys: BTreeSet<String> = figcraft_engine::catalog::MENU.iter().flat_map(|m| m.menu.split('/')).map(str::to_string).collect();
+    let mut keys: BTreeSet<String> = design_w_engine::catalog::MENU.iter().flat_map(|m| m.menu.split('/')).map(str::to_string).collect();
     keys.extend(dynamic_labels().into_iter().map(str::to_string));
     keys
 }
@@ -127,28 +127,28 @@ const DATA_LABELS: &[&str] = &[
 
 /// Labels of engine enums the UI shows through `tr(x.label())`, read from the engine, plus [`DATA_LABELS`].
 fn dynamic_labels() -> Vec<&'static str> {
-    use figcraft_engine::keymap::{GESTURES, Group};
-    let mut v: Vec<&'static str> = figcraft_engine::ToolId::ALL.iter().map(|t| t.label()).collect();
-    v.extend(figcraft_engine::vectoredit::VTool::ALL.iter().map(|t| t.label()));
+    use design_w_engine::keymap::{GESTURES, Group};
+    let mut v: Vec<&'static str> = design_w_engine::ToolId::ALL.iter().map(|t| t.label()).collect();
+    v.extend(design_w_engine::vectoredit::VTool::ALL.iter().map(|t| t.label()));
     // Board shapes, stamps and code languages (the board tools' flyouts and the contextual bar).
-    v.extend(figcraft_doc::BoardShape::ALL.iter().map(|b| b.label()));
-    v.extend(figcraft_doc::Stamp::ALL.iter().map(|b| b.label()));
-    v.extend(figcraft_doc::CodeLanguage::ALL.iter().map(|l| l.label()));
-    v.extend(figcraft_engine::board_templates::TEMPLATES.iter().map(|t| t.name));
+    v.extend(design_w_doc::BoardShape::ALL.iter().map(|b| b.label()));
+    v.extend(design_w_doc::Stamp::ALL.iter().map(|b| b.label()));
+    v.extend(design_w_doc::CodeLanguage::ALL.iter().map(|l| l.label()));
+    v.extend(design_w_engine::board_templates::TEMPLATES.iter().map(|t| t.name));
     v.extend(Group::ALL.iter().map(|g| g.label()));
     v.extend(GESTURES.iter().flat_map(|(_, label, mac, other)| [*label, *mac, *other]));
     v.extend(DATA_LABELS);
     // The starter templates' names, descriptions and kinds.
-    v.extend(figcraft_engine::templates::TEMPLATES.iter().flat_map(|t| [t.name, t.description, t.kind.label()]));
+    v.extend(design_w_engine::templates::TEMPLATES.iter().flat_map(|t| [t.name, t.description, t.kind.label()]));
     v
 }
 
 /// Ids of main-menu items whose label isn't the command's (besides a closing "…").
 fn menu_worded_differently() -> BTreeSet<&'static str> {
     let bare = |s: &'static str| s.trim_end_matches('…');
-    figcraft_engine::catalog::MENU
+    design_w_engine::catalog::MENU
         .iter()
-        .filter(|m| figcraft_engine::find_command(m.id).is_some_and(|c| bare(c.label) != bare(m.label)))
+        .filter(|m| design_w_engine::find_command(m.id).is_some_and(|c| bare(c.label) != bare(m.label)))
         .map(|m| m.id)
         .collect()
 }
@@ -330,10 +330,10 @@ fn english_text_is_its_key_except_plurals() {
 
 /// The ids `[commands]` entries translate: every command and every main-menu item.
 fn command_ids() -> BTreeSet<&'static str> {
-    figcraft_engine::all_commands()
+    design_w_engine::all_commands()
         .iter()
         .map(|c| c.id)
-        .chain(figcraft_engine::catalog::MENU.iter().map(|m| m.id).filter(|id| !id.is_empty()))
+        .chain(design_w_engine::catalog::MENU.iter().map(|m| m.id).filter(|id| !id.is_empty()))
         .collect()
 }
 
@@ -418,7 +418,7 @@ fn russian_language_tags_and_integer_plurals() {
 
 #[test]
 fn the_language_preference_takes_language_codes() {
-    let mut s = figcraft_engine::Session::new();
+    let mut s = design_w_engine::Session::new();
     assert_eq!(s.prefs.language, "system");
     s.execute("pref.language", &serde_json::json!({"language": "es-419"})).unwrap();
     assert_eq!(s.prefs.language, "es-419");

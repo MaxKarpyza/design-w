@@ -25,7 +25,7 @@ impl Drop for Dir {
 }
 
 fn dir(name: &str) -> Dir {
-    let d = std::env::temp_dir().join(format!("figcraft-file-views-{}-{name}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("design-w-file-views-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     Dir(d)
 }
@@ -58,7 +58,7 @@ fn look(s: &mut Session, cx: f64, cy: f64, zoom: f64) {
 #[test]
 fn a_file_opens_again_where_it_was_left() {
     let d = dir("left");
-    let path = d.join("two.figcraft").to_string_lossy().into_owned();
+    let path = d.join("two.designw").to_string_lossy().into_owned();
     let mut s = Session::new();
     let (first, second) = two_pages(&mut s, &path);
     let saved = std::fs::read(&path).unwrap();
@@ -86,7 +86,7 @@ fn a_file_opens_again_where_it_was_left() {
 #[test]
 fn quitting_keeps_each_open_files_view() {
     let d = dir("quit");
-    let (a, b) = (d.join("a.figcraft").to_string_lossy().into_owned(), d.join("b.figcraft").to_string_lossy().into_owned());
+    let (a, b) = (d.join("a.designw").to_string_lossy().into_owned(), d.join("b.designw").to_string_lossy().into_owned());
     let mut s = Session::new();
     let (a_page, _) = two_pages(&mut s, &a);
     look(&mut s, 1.0, 2.0, 3.0);
@@ -109,7 +109,7 @@ fn quitting_keeps_each_open_files_view() {
 #[test]
 fn a_view_that_no_longer_fits_the_file_is_left_out() {
     let d = dir("stale");
-    let path = d.join("one.figcraft").to_string_lossy().into_owned();
+    let path = d.join("one.designw").to_string_lossy().into_owned();
     let mut s = Session::new();
     let (first, _) = two_pages(&mut s, &path);
     ex(&mut s, "file.close", json!({}));
@@ -128,9 +128,9 @@ fn the_most_recently_left_files_are_kept() {
     let mut s = Session::new();
     for k in 0..MAX_FILE_VIEWS + 5 {
         ex(&mut s, "file.new", json!({}));
-        s.ds_mut().unwrap().path = Some(format!("/nowhere/{k}.figcraft"));
+        s.ds_mut().unwrap().path = Some(format!("/nowhere/{k}.designw"));
         ex(&mut s, "file.close", json!({"force": true}));
     }
     assert_eq!(s.prefs.file_views.len(), MAX_FILE_VIEWS);
-    assert_eq!(s.prefs.file_views[0].path, format!("/nowhere/{}.figcraft", MAX_FILE_VIEWS + 4));
+    assert_eq!(s.prefs.file_views[0].path, format!("/nowhere/{}.designw", MAX_FILE_VIEWS + 4));
 }

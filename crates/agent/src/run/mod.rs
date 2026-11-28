@@ -768,7 +768,7 @@ mod tests {
                 ToolEnvelope::ok(json!({}))
             }
             fn design_state(&mut self) -> Option<DesignState> {
-                Some(DesignState { file: Some("a.figcraft".into()), ..DesignState::default() })
+                Some(DesignState { file: Some("a.designw".into()), ..DesignState::default() })
             }
         }
         let provider = Scripted::new(vec![text_response("done")]);
@@ -777,7 +777,7 @@ mod tests {
         agent.transcript_mut().push(Message::user("x"));
         assert_eq!(agent.run(), RunOutcome::Done { steps: 1 });
         // The request is not observable here, but the block renderer is covered in the context tests.
-        assert!(DesignState { file: Some("a.figcraft".into()), ..DesignState::default() }.render(2_000).is_some());
+        assert!(DesignState { file: Some("a.designw".into()), ..DesignState::default() }.render(2_000).is_some());
     }
 
     #[test]

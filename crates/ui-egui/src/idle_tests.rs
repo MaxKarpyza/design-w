@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use design_w_engine::Session;
 use egui::{Event, Pos2, RawInput, Rect, ViewportId, vec2};
-use figcraft_engine::Session;
 use serde_json::{Value, json};
 
 use crate::present_tests::id;
@@ -29,7 +29,7 @@ impl Harness {
         // The one system font scan bumps the layout generation, which makes the canvas render
         // again: scanned here, before the first frame, rather than by whichever test happens to
         // run first while this one waits for idle (#333).
-        figcraft_text::scan_system_fonts();
+        design_w_text::scan_system_fonts();
         Self { ctx: crate::framework::headless_context(), app: FigApp::new(s, Box::new(NoServices)), time: 0.0 }
     }
 
@@ -230,7 +230,7 @@ fn a_finished_background_render_wakes_the_ui() {
     worker.submit(crate::render_worker::Job {
         doc: ds.doc.clone(),
         page: ds.page,
-        view: figcraft_render::View { origin: (0.0, 0.0), scale: 1.0, width: 120, height: 120 },
+        view: design_w_render::View { origin: (0.0, 0.0), scale: 1.0, width: 120, height: 120 },
         outline: false,
         outline_extras: Default::default(),
         outlined: vec![],
@@ -308,9 +308,9 @@ fn cjk_names_are_looked_for_in_edits_not_on_every_pan() {
 
 #[test]
 fn auto_save_writes_a_changed_file_then_rests() {
-    let dir = std::env::temp_dir().join(format!("figcraft-auto-save-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("design-w-auto-save-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("auto.figcraft").to_string_lossy().to_string();
+    let path = dir.join("auto.designw").to_string_lossy().to_string();
     let (mut h, _) = document();
     h.run("file.save", json!({"path": path}));
     h.run("pref.autoSave", json!({"on": true}));

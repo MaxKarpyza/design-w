@@ -3,9 +3,9 @@
 //! The window edits the active profile and saves it to `agent.json`; the agent panel owns the
 //! conversation, Stop and cost display.
 
+use design_w_agent::provider::{Profile, Secret};
+use design_w_agent::settings::AgentSettings;
 use egui::{Context, RichText};
-use figcraft_agent::provider::{Profile, Secret};
-use figcraft_agent::settings::AgentSettings;
 
 use crate::FigApp;
 use crate::i18n::tr;
@@ -46,7 +46,7 @@ impl Default for State {
 }
 
 fn state_id() -> egui::Id {
-    egui::Id::unique("design_s_agent_dialog")
+    egui::Id::unique("design_w_agent_dialog")
 }
 
 /// Open the window from Preferences.
@@ -156,7 +156,7 @@ fn refresh_models(state: &mut State) {
         state.status = "Enter the base URL first".into();
         return;
     }
-    match figcraft_agent::provider::list_models(state.base_url.trim(), &Secret::new(state.key.trim())) {
+    match design_w_agent::provider::list_models(state.base_url.trim(), &Secret::new(state.key.trim())) {
         Ok(models) => {
             let count = models.len();
             state.models = models.into_iter().map(|m| (m.id, m.context_window)).collect();
@@ -173,7 +173,7 @@ fn apply_context(state: &mut State, window: Option<u64>) {
             state.context_note = format!("Context window from the provider: {window}");
         }
         None => {
-            state.window = figcraft_agent::provider::profiles::DEFAULT_CONTEXT_WINDOW;
+            state.window = design_w_agent::provider::profiles::DEFAULT_CONTEXT_WINDOW;
             state.context_note = format!("Could not determine the model's context window; using {}.", state.window);
         }
     }

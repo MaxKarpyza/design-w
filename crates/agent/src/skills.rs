@@ -252,7 +252,7 @@ mod tests {
     fn the_screen_and_doctrine_skills_build_in_the_canvas() {
         let library = SkillLibrary::embedded();
         let screen = library.body("plugin87/design-screen", false).expect("the screen skill");
-        assert!(screen.contains("DESIGN-S is a canvas"));
+        assert!(screen.contains("DESIGN-S is a canvas"), "the vendored skill body names the product it was written for");
         assert!(screen.contains("create the first frame"));
         assert!(!screen.contains("node ${CLAUDE_SKILL_DIR}"), "no gate scripts in the app skill");
         let doctrine = library.body("plugin87/design-doctrine", false).expect("the doctrine skill");

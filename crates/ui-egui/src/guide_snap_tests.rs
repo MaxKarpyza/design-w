@@ -1,9 +1,9 @@
 //! Guides dragged out of a ruler snap to nearby layer edges and centres (Snap to Objects), on the
 //! guide's own axis, and Cmd/Ctrl suspends that while the guides keep their pixel snapping.
 
+use design_w_doc::NodeId;
+use design_w_engine::Session;
 use egui::{Event, Modifiers, Pos2};
-use figcraft_doc::NodeId;
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

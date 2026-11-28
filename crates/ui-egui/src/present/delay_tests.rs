@@ -1,10 +1,10 @@
 //! Delays on mouse enter, leave, down and up triggers, and manual overlay positions, in the
 //! player: gestures go through egui headless on the harness's clock (a frame is 1/60 s).
 
+use design_w_doc::NodeId;
+use design_w_doc::proto::OverlayPosition;
+use design_w_engine::Session;
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
-use figcraft_doc::NodeId;
-use figcraft_doc::proto::OverlayPosition;
-use figcraft_engine::Session;
 use serde_json::{Value, json};
 
 use super::overlay_rect;

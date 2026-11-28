@@ -17,8 +17,8 @@ mod tests;
 
 use serde_json::{Map, Value, json};
 
-use figcraft_engine::Session;
-use figcraft_engine::doc::NodeId;
+use design_w_engine::Session;
+use design_w_engine::doc::NodeId;
 
 use crate::context::DesignState;
 use crate::files::FileTools;
@@ -26,7 +26,7 @@ use crate::skills::{LoadedSkills, SkillLibrary};
 use crate::tools::{ToolEnvelope, ToolHost};
 
 /// The agent's name, as it appears in presence and comment authorship.
-pub const AGENT_NAME: &str = "DESIGN-S";
+pub const AGENT_NAME: &str = "DESIGN-W";
 
 /// Renders layers to PNG for `screenshot`. The app supplies this (it owns the renderer); a
 /// headless host leaves it out and the tool says so instead of pretending.
@@ -181,11 +181,11 @@ pub(super) fn command_error(id: &str, message: &str) -> ToolEnvelope {
         "not_allowed" => "the document or preview refuses this command right now; report it instead of forcing it",
         _ => "read the document state and adjust the call instead of retrying unchanged",
     };
-    ToolEnvelope::err(code, format!("{id}: {message}").replace("FigCraft", "DESIGN-S")).with_hint(hint)
+    ToolEnvelope::err(code, format!("{id}: {message}").replace("FigCraft", "DESIGN-W")).with_hint(hint)
 }
 
 pub(super) fn id_of(value: &Value) -> Option<NodeId> {
-    figcraft_engine::params::id_of(value)
+    design_w_engine::params::id_of(value)
 }
 
 pub(super) fn ids_of(value: Option<&Value>) -> Option<Vec<NodeId>> {
@@ -196,7 +196,7 @@ pub(super) fn ids_of(value: Option<&Value>) -> Option<Vec<NodeId>> {
 pub(super) fn normalize_props(props: &mut Map<String, Value>) {
     for key in ["fill", "stroke", "background"] {
         if let Some(value) = props.get_mut(key) {
-            figcraft_engine::params::normalize_paint(value);
+            design_w_engine::params::normalize_paint(value);
         }
     }
 }
@@ -266,7 +266,7 @@ pub fn design_state(session: &mut Session) -> Option<DesignState> {
             page.children
                 .iter()
                 .filter_map(|id| ds.doc.node(*id))
-                .filter(|n| matches!(n.kind, figcraft_engine::doc::NodeKind::Frame))
+                .filter(|n| matches!(n.kind, design_w_engine::doc::NodeKind::Frame))
                 .map(|n| n.name.clone())
                 .take(12)
                 .collect()

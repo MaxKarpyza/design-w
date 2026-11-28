@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::Session;
 use crate::components::tests::{copy_of, ex, healthy, idv, node};
-use figcraft_doc::NodeId;
+use design_w_doc::NodeId;
 
 /// The scale factor an instance stores (1 when the file has none), read through the saved form.
 fn factor(s: &Session, id: NodeId) -> f64 {
@@ -104,9 +104,9 @@ fn a_file_with_a_scaled_instance_keeps_its_factor_and_bound_gap_after_save_and_o
     let plain = serde_json::to_value(node(&s, i)).unwrap();
     assert!(plain.get("scale_factor").is_none(), "an unscaled instance saves no factor: {plain}");
     ex(&mut s, "transform.scale", json!({"ids": [i], "factor": 0.5}));
-    let dir = std::env::temp_dir().join(format!("figcraft-scale-bound-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("design-w-scale-bound-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("scaled.figcraft");
+    let path = dir.join("scaled.designw");
     ex(&mut s, "file.saveAs", json!({"path": path.to_string_lossy()}));
     let mut back = Session::empty();
     back.execute("file.open", &json!({"path": path.to_string_lossy()})).unwrap();
@@ -185,7 +185,7 @@ fn an_instance_inside_a_scaled_instance_is_drawn_at_the_outer_factor_once() {
     ex(&mut s, "node.set", json!({"id": a_main, "props": {"fills": ["#ff0000"]}}));
     ex(&mut s, "shape.rectangle", json!({"x": 0, "y": 0, "width": 2, "height": 2, "parent": a_main}));
     let inner =
-        s.doc().unwrap().subtree(ia).into_iter().find(|d| *d != ia && matches!(node(&s, *d).kind, figcraft_doc::NodeKind::Instance { .. })).unwrap();
+        s.doc().unwrap().subtree(ia).into_iter().find(|d| *d != ia && matches!(node(&s, *d).kind, design_w_doc::NodeKind::Instance { .. })).unwrap();
     assert!(near(gap(&s, inner), 4.0), "after the main changed: gap {}", gap(&s, inner));
     healthy(&s);
 }
@@ -208,9 +208,9 @@ fn restoring_the_main_from_a_scaled_instance_keeps_its_lengths_and_drops_their_v
 
 #[test]
 fn a_library_instance_whose_main_is_missing_lands_as_a_frame_with_the_lengths_as_drawn() {
-    let dir = std::env::temp_dir().join(format!("figcraft-scale-lib-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("design-w-scale-lib-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let lib_path = dir.join("kit.figcraft").to_string_lossy().to_string();
+    let lib_path = dir.join("kit.designw").to_string_lossy().to_string();
     let mut lib = Session::new();
     let (b, _a, _i) = row_instance(&mut lib);
     let fa = idv(&ex(&mut lib, "frame.create", json!({"x": 0, "y": 200, "width": 100, "height": 60, "name": "Holder"})));
@@ -226,14 +226,14 @@ fn a_library_instance_whose_main_is_missing_lands_as_a_frame_with_the_lengths_as
     let lid = r["id"].as_str().unwrap().to_string();
     let placed = idv(&ex(&mut s, "library.place", json!({"library": lid, "component": "Holder", "x": 300, "y": 300})));
     let main = match node(&s, placed).kind {
-        figcraft_doc::NodeKind::Component { .. } => placed,
-        figcraft_doc::NodeKind::Instance { component, .. } => component,
+        design_w_doc::NodeKind::Component { .. } => placed,
+        design_w_doc::NodeKind::Instance { component, .. } => component,
         _ => panic!("not a component or instance"),
     };
     let _ = std::fs::remove_dir_all(&dir);
     let doc = s.doc().unwrap();
     let row = doc.subtree(main).into_iter().find(|d| *d != main && node(&s, *d).layout.is_some()).expect("the row frame");
-    assert!(matches!(node(&s, row).kind, figcraft_doc::NodeKind::Frame), "{:?}", node(&s, row).kind);
+    assert!(matches!(node(&s, row).kind, design_w_doc::NodeKind::Frame), "{:?}", node(&s, row).kind);
     assert!(near(gap(&s, row), 4.0), "gap {}", gap(&s, row));
     assert!(near(factor(&s, row), 1.0), "factor {}", factor(&s, row));
     assert!(!node(&s, row).bound.contains_key("gap"), "binding dropped: {:?}", node(&s, row).bound);

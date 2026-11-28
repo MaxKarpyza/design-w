@@ -1,4 +1,4 @@
-use figcraft_doc::NodeId;
+use design_w_doc::NodeId;
 use serde_json::{Value, json};
 
 use crate::Session;

@@ -1,9 +1,9 @@
 //! Boards in the UI: the toolbar's templates picker (pictures, a template or a table placed with
 //! a click) and the table's part of the bar over the selection.
 
+use design_w_doc::{BoardItem, NodeId};
+use design_w_engine::Session;
 use egui::{Event, Modifiers, PointerButton, Pos2, pos2};
-use figcraft_doc::{BoardItem, NodeId};
-use figcraft_engine::Session;
 use serde_json::json;
 
 use crate::layers_drag_tests::Ui;

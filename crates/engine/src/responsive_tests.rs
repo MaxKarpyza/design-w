@@ -83,7 +83,7 @@ fn marking_is_undoable_saved_and_clearable() {
     let mut s = session();
     let f = frame(&mut s, "Home", 1440);
     s.execute("responsive.set", &json!({"id": f, "viewport": "desktop", "group": "Home"})).unwrap();
-    let path = std::env::temp_dir().join(format!("figcraft-responsive-{}.figcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("design-w-responsive-{}.designw", std::process::id()));
     s.execute("file.save", &json!({"path": path})).unwrap();
     let mut back = Session::new();
     back.execute("file.open", &json!({"path": path})).unwrap();
@@ -129,7 +129,7 @@ fn malformed_targets_are_refused_rather_than_read_as_the_selection() {
     for (command, p) in calls {
         assert!(s.execute(command, &p).is_err(), "{command} {p}");
     }
-    assert!(s.doc().unwrap().node(figcraft_doc::NodeId(f)).unwrap().annotations.is_empty(), "the selection wasn't used instead");
+    assert!(s.doc().unwrap().node(design_w_doc::NodeId(f)).unwrap().annotations.is_empty(), "the selection wasn't used instead");
 }
 
 #[test]
@@ -138,9 +138,9 @@ fn a_rule_keeps_to_the_limits_annotations_have() {
     let f = frame(&mut s, "Home", 1440);
     let long = "x".repeat(crate::annotations::MAX_LABEL + 50);
     let at = s.execute("responsive.rule", &json!({"id": f, "text": long})).unwrap()["index"].as_u64().unwrap() as usize;
-    let label = s.doc().unwrap().node(figcraft_doc::NodeId(f)).unwrap().annotations[at].label.chars().count();
+    let label = s.doc().unwrap().node(design_w_doc::NodeId(f)).unwrap().annotations[at].label.chars().count();
     assert_eq!(label, crate::annotations::MAX_LABEL, "capped like annotation.add");
-    while s.doc().unwrap().node(figcraft_doc::NodeId(f)).unwrap().annotations.len() < crate::annotations::MAX_PER_LAYER {
+    while s.doc().unwrap().node(design_w_doc::NodeId(f)).unwrap().annotations.len() < crate::annotations::MAX_PER_LAYER {
         s.execute("annotation.add", &json!({"id": f, "label": "note"})).unwrap();
     }
     assert!(s.execute("responsive.rule", &json!({"id": f, "text": "One too many"})).is_err(), "a layer's annotation limit holds");
@@ -166,7 +166,7 @@ fn a_walk_stopped_at_its_cap_says_so() {
         s.execute("node.create", &json!({"type": "rectangle", "parent": f, "width": 4, "height": 4})).unwrap();
     }
     let doc = s.doc().unwrap();
-    let id = figcraft_doc::NodeId(f);
+    let id = design_w_doc::NodeId(f);
     assert!(crate::responsive::context_within(doc, &[id], 100).get("truncated").is_none());
     assert_eq!(crate::responsive::context_within(doc, &[id], 5)["truncated"], true);
 }
@@ -180,7 +180,7 @@ fn overlapping_targets_count_each_layer_once() {
     let b = frame(&mut s, "B", 390);
     s.execute("responsive.rule", &json!({"id": b, "text": "B stacks"})).unwrap();
     let doc = s.doc().unwrap();
-    let ids = [figcraft_doc::NodeId(a), figcraft_doc::NodeId(c), figcraft_doc::NodeId(b)];
+    let ids = [design_w_doc::NodeId(a), design_w_doc::NodeId(c), design_w_doc::NodeId(b)];
     let distinct = {
         let mut all: Vec<_> = ids.iter().flat_map(|i| doc.ancestors(*i).into_iter().chain(doc.subtree(*i))).collect();
         all.sort_unstable();
@@ -197,7 +197,7 @@ fn overlapping_targets_count_each_layer_once() {
 fn a_page_takes_no_rule() {
     let mut s = session();
     let f = frame(&mut s, "Home", 1440);
-    let page = s.doc().unwrap().node(figcraft_doc::NodeId(f)).unwrap().parent.unwrap();
+    let page = s.doc().unwrap().node(design_w_doc::NodeId(f)).unwrap().parent.unwrap();
     let before = s.execute("annotation.categories", &json!({})).unwrap();
     assert!(s.execute("responsive.rule", &json!({"id": page.0, "text": "A rule"})).is_err());
     assert!(s.doc().unwrap().node(page).unwrap().annotations.is_empty());
@@ -224,9 +224,9 @@ fn stored_values_that_arent_marks_are_left_out() {
     let mut s = session();
     let f = frame(&mut s, "Home", 1440);
     let odd = frame(&mut s, "Odd", 800);
-    s.execute("node.set", &json!({"ids": [odd], "props": {"pluginData": {"figcraft.viewport": "watch"}}})).unwrap();
+    s.execute("node.set", &json!({"ids": [odd], "props": {"pluginData": {"designw.viewport": "watch"}}})).unwrap();
     let long = "g".repeat(500);
-    s.execute("node.set", &json!({"ids": [f], "props": {"pluginData": {"figcraft.viewport": "desktop", "figcraft.viewportGroup": long}}})).unwrap();
+    s.execute("node.set", &json!({"ids": [f], "props": {"pluginData": {"designw.viewport": "desktop", "designw.viewportGroup": long}}})).unwrap();
     let v = s.execute("responsive.list", &json!({})).unwrap();
     let versions = v["versions"].as_array().unwrap();
     assert_eq!(versions.len(), 1, "{v}");
@@ -249,4 +249,31 @@ fn developer_mode_makes_its_own_responsive_edits() {
     for id in ["responsive.set", "responsive.rule", "responsive.list"] {
         assert!(crate::devinspect::dev_mode_allows(id), "{id}");
     }
+}
+
+#[test]
+fn a_marking_saved_under_the_legacy_keys_still_resolves() {
+    // Files saved before the rename carry `figcraft.viewport`/`figcraft.viewportGroup`; their
+    // markings keep working, and re-marking moves them to the current keys.
+    let mut s = session();
+    let phone = frame(&mut s, "Home phone", 390);
+    s.doc_mut()
+        .unwrap()
+        .get_mut(crate::doc::NodeId((phone as u32).into()))
+        .unwrap()
+        .plugin_data
+        .insert(crate::responsive::LEGACY_VIEWPORT_KEY.into(), "mobile".into());
+    s.doc_mut()
+        .unwrap()
+        .get_mut(crate::doc::NodeId((phone as u32).into()))
+        .unwrap()
+        .plugin_data
+        .insert(crate::responsive::LEGACY_GROUP_KEY.into(), "Home".into());
+    let v = context(&mut s, phone);
+    assert_eq!(v["explicit"], json!(true));
+    assert_eq!(v["versions"][0]["group"], json!("Home"), "the legacy group key is read");
+    assert_eq!(v["versions"][0]["frames"][0]["viewport"], json!("mobile"), "the legacy viewport key is read");
+    s.execute("responsive.set", &json!({"id": phone, "viewport": "tablet", "group": "Home"})).unwrap();
+    let n = s.doc().unwrap().node(crate::doc::NodeId((phone as u32).into())).unwrap();
+    assert!(!n.plugin_data.contains_key(crate::responsive::LEGACY_VIEWPORT_KEY), "re-marking clears the legacy key");
 }

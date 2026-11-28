@@ -1905,6 +1905,294 @@ dependencies = [
 ]
 
 [[package]]
+name = "design-w"
+version = "1.0.0"
+dependencies = [
+ "arboard",
+ "craft-settings",
+ "craft-window",
+ "design-w-engine",
+ "design-w-format",
+ "design-w-text",
+ "design-w-ui-egui",
+ "eframe",
+ "egui",
+ "env_logger",
+ "image",
+ "log",
+ "rfd",
+ "serde_json",
+ "webbrowser",
+ "windows",
+ "winresource",
+ "winsafe",
+]
+
+[[package]]
+name = "design-w-agent"
+version = "1.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "design-w-doc",
+ "design-w-engine",
+ "design-w-format",
+ "design-w-render",
+ "pdf-extract",
+ "quick-xml 0.42.0",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml",
+ "ureq",
+ "zip 2.6.1",
+]
+
+[[package]]
+name = "design-w-cli"
+version = "1.0.0"
+dependencies = [
+ "clap",
+ "clap_complete",
+ "clap_mangen",
+ "design-w-agent",
+ "design-w-doc",
+ "design-w-engine",
+ "design-w-format",
+ "design-w-render",
+ "design-w-svg",
+ "design-w-text",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "design-w-color"
+version = "1.0.0"
+dependencies = [
+ "kurbo",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "design-w-doc"
+version = "1.0.0"
+dependencies = [
+ "design-w-color",
+ "design-w-geom",
+ "imbl",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "design-w-engine"
+version = "1.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "craft-docpath",
+ "craft-font-catalog",
+ "craft-font-store",
+ "design-w-color",
+ "design-w-doc",
+ "design-w-format",
+ "design-w-geom",
+ "design-w-layout",
+ "design-w-pathops",
+ "design-w-pdf",
+ "design-w-render",
+ "design-w-svg",
+ "design-w-text",
+ "design-w-vectordrawable",
+ "deunicode",
+ "image",
+ "log",
+ "regex",
+ "same-file",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "web-time",
+ "zip 2.6.1",
+]
+
+[[package]]
+name = "design-w-format"
+version = "1.0.0"
+dependencies = [
+ "craft-fig",
+ "craft-figcraft-format",
+ "craft-figma-rest",
+ "craft-image-codecs",
+ "craft-jpeg",
+ "craft-penpot",
+ "craft-sketch",
+ "craft-zip",
+ "design-w-doc",
+ "design-w-layout",
+ "design-w-pathops",
+ "flate2",
+ "image",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "zip 2.6.1",
+]
+
+[[package]]
+name = "design-w-geom"
+version = "1.0.0"
+dependencies = [
+ "kurbo",
+ "serde",
+]
+
+[[package]]
+name = "design-w-layout"
+version = "1.0.0"
+dependencies = [
+ "design-w-doc",
+ "design-w-geom",
+]
+
+[[package]]
+name = "design-w-pathops"
+version = "1.0.0"
+dependencies = [
+ "design-w-doc",
+ "design-w-geom",
+ "linesweeper",
+]
+
+[[package]]
+name = "design-w-pdf"
+version = "1.0.0"
+dependencies = [
+ "craft-pdf",
+ "design-w-color",
+ "design-w-doc",
+ "design-w-geom",
+ "design-w-pathops",
+ "design-w-render",
+ "design-w-text",
+ "flate2",
+ "krilla",
+ "log",
+ "thiserror 2.0.21",
+ "tiny-skia",
+]
+
+[[package]]
+name = "design-w-render"
+version = "1.0.0"
+dependencies = [
+ "craft-gif",
+ "craft-image-codecs",
+ "crc32fast",
+ "design-w-color",
+ "design-w-doc",
+ "design-w-format",
+ "design-w-geom",
+ "design-w-pathops",
+ "design-w-text",
+ "image",
+ "log",
+ "moxcms",
+ "png",
+ "rayon",
+ "tiny-skia",
+]
+
+[[package]]
+name = "design-w-svg"
+version = "1.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "craft-svg",
+ "craft-xml",
+ "design-w-color",
+ "design-w-doc",
+ "design-w-geom",
+ "design-w-pathops",
+ "design-w-render",
+ "design-w-text",
+ "flate2",
+ "thiserror 2.0.21",
+ "usvg",
+]
+
+[[package]]
+name = "design-w-text"
+version = "1.0.0"
+dependencies = [
+ "craft-font-catalog",
+ "design-w-doc",
+ "design-w-geom",
+ "flate2",
+ "harfrust 0.13.3",
+ "icu_segmenter",
+ "log",
+ "png",
+ "skrifa 0.47.0",
+ "unicode-bidi",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "design-w-ui-egui"
+version = "1.0.0"
+dependencies = [
+ "arboard",
+ "base64 0.22.1",
+ "chrono",
+ "craft-host",
+ "craft-i18n",
+ "craft-keymap",
+ "craft-theme",
+ "craft-ui",
+ "craft-window",
+ "design-w-agent",
+ "design-w-color",
+ "design-w-doc",
+ "design-w-engine",
+ "design-w-format",
+ "design-w-geom",
+ "design-w-layout",
+ "design-w-pathops",
+ "design-w-render",
+ "design-w-text",
+ "egui",
+ "egui_extras",
+ "image",
+ "log",
+ "serde",
+ "serde_json",
+ "toml",
+ "wat",
+ "web-time",
+]
+
+[[package]]
+name = "design-w-vectordrawable"
+version = "1.0.0"
+dependencies = [
+ "craft-vectordrawable",
+ "design-w-color",
+ "design-w-doc",
+ "design-w-geom",
+ "design-w-pathops",
+ "design-w-render",
+ "design-w-text",
+ "roxmltree 0.21.2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "deunicode"
 version = "1.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2436,294 +2724,6 @@ name = "fearless_simd"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b97b65636e5b9ef369943878ac74335ba1c55c1cb6adbf1e2c293c624248d693"
-
-[[package]]
-name = "figcraft"
-version = "1.0.0"
-dependencies = [
- "arboard",
- "craft-settings",
- "craft-window",
- "eframe",
- "egui",
- "env_logger",
- "figcraft-engine",
- "figcraft-format",
- "figcraft-text",
- "figcraft-ui-egui",
- "image",
- "log",
- "rfd",
- "serde_json",
- "webbrowser",
- "windows",
- "winresource",
- "winsafe",
-]
-
-[[package]]
-name = "figcraft-agent"
-version = "1.0.0"
-dependencies = [
- "base64 0.22.1",
- "chrono",
- "figcraft-doc",
- "figcraft-engine",
- "figcraft-format",
- "figcraft-render",
- "pdf-extract",
- "quick-xml 0.42.0",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "toml",
- "ureq",
- "zip 2.6.1",
-]
-
-[[package]]
-name = "figcraft-cli"
-version = "1.0.0"
-dependencies = [
- "clap",
- "clap_complete",
- "clap_mangen",
- "figcraft-agent",
- "figcraft-doc",
- "figcraft-engine",
- "figcraft-format",
- "figcraft-render",
- "figcraft-svg",
- "figcraft-text",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "figcraft-color"
-version = "1.0.0"
-dependencies = [
- "kurbo",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "figcraft-doc"
-version = "1.0.0"
-dependencies = [
- "figcraft-color",
- "figcraft-geom",
- "imbl",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "figcraft-engine"
-version = "1.0.0"
-dependencies = [
- "base64 0.22.1",
- "craft-docpath",
- "craft-font-catalog",
- "craft-font-store",
- "deunicode",
- "figcraft-color",
- "figcraft-doc",
- "figcraft-format",
- "figcraft-geom",
- "figcraft-layout",
- "figcraft-pathops",
- "figcraft-pdf",
- "figcraft-render",
- "figcraft-svg",
- "figcraft-text",
- "figcraft-vectordrawable",
- "image",
- "log",
- "regex",
- "same-file",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "web-time",
- "zip 2.6.1",
-]
-
-[[package]]
-name = "figcraft-format"
-version = "1.0.0"
-dependencies = [
- "craft-fig",
- "craft-figcraft-format",
- "craft-figma-rest",
- "craft-image-codecs",
- "craft-jpeg",
- "craft-penpot",
- "craft-sketch",
- "craft-zip",
- "figcraft-doc",
- "figcraft-layout",
- "figcraft-pathops",
- "flate2",
- "image",
- "ruzstd",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "zip 2.6.1",
-]
-
-[[package]]
-name = "figcraft-geom"
-version = "1.0.0"
-dependencies = [
- "kurbo",
- "serde",
-]
-
-[[package]]
-name = "figcraft-layout"
-version = "1.0.0"
-dependencies = [
- "figcraft-doc",
- "figcraft-geom",
-]
-
-[[package]]
-name = "figcraft-pathops"
-version = "1.0.0"
-dependencies = [
- "figcraft-doc",
- "figcraft-geom",
- "linesweeper",
-]
-
-[[package]]
-name = "figcraft-pdf"
-version = "1.0.0"
-dependencies = [
- "craft-pdf",
- "figcraft-color",
- "figcraft-doc",
- "figcraft-geom",
- "figcraft-pathops",
- "figcraft-render",
- "figcraft-text",
- "flate2",
- "krilla",
- "log",
- "thiserror 2.0.21",
- "tiny-skia",
-]
-
-[[package]]
-name = "figcraft-render"
-version = "1.0.0"
-dependencies = [
- "craft-gif",
- "craft-image-codecs",
- "crc32fast",
- "figcraft-color",
- "figcraft-doc",
- "figcraft-format",
- "figcraft-geom",
- "figcraft-pathops",
- "figcraft-text",
- "image",
- "log",
- "moxcms",
- "png",
- "rayon",
- "tiny-skia",
-]
-
-[[package]]
-name = "figcraft-svg"
-version = "1.0.0"
-dependencies = [
- "base64 0.22.1",
- "craft-svg",
- "craft-xml",
- "figcraft-color",
- "figcraft-doc",
- "figcraft-geom",
- "figcraft-pathops",
- "figcraft-render",
- "figcraft-text",
- "flate2",
- "thiserror 2.0.21",
- "usvg",
-]
-
-[[package]]
-name = "figcraft-text"
-version = "1.0.0"
-dependencies = [
- "craft-font-catalog",
- "figcraft-doc",
- "figcraft-geom",
- "flate2",
- "harfrust 0.13.3",
- "icu_segmenter",
- "log",
- "png",
- "skrifa 0.47.0",
- "unicode-bidi",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "figcraft-ui-egui"
-version = "1.0.0"
-dependencies = [
- "arboard",
- "base64 0.22.1",
- "chrono",
- "craft-host",
- "craft-i18n",
- "craft-keymap",
- "craft-theme",
- "craft-ui",
- "craft-window",
- "egui",
- "egui_extras",
- "figcraft-agent",
- "figcraft-color",
- "figcraft-doc",
- "figcraft-engine",
- "figcraft-format",
- "figcraft-geom",
- "figcraft-layout",
- "figcraft-pathops",
- "figcraft-render",
- "figcraft-text",
- "image",
- "log",
- "serde",
- "serde_json",
- "toml",
- "wat",
- "web-time",
-]
-
-[[package]]
-name = "figcraft-vectordrawable"
-version = "1.0.0"
-dependencies = [
- "craft-vectordrawable",
- "figcraft-color",
- "figcraft-doc",
- "figcraft-geom",
- "figcraft-pathops",
- "figcraft-render",
- "figcraft-text",
- "roxmltree 0.21.2",
- "thiserror 2.0.21",
-]
 
 [[package]]
 name = "filetime"
@@ -7686,7 +7686,7 @@ checksum = "9440ea3e5aeabb0ac63af70daf835274065238cdd0cec83418f417eae38bacee"
 name = "xtask"
 version = "1.0.0"
 dependencies = [
- "figcraft-engine",
+ "design-w-engine",
  "serde_json",
 ]
 

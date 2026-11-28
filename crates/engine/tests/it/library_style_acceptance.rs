@@ -1,7 +1,7 @@
 //! Accepting a library update that changes only a paint style refreshes the layers linked to it.
 
-use figcraft_doc::{NodeId, StyleKind};
-use figcraft_engine::Session;
+use design_w_doc::{NodeId, StyleKind};
+use design_w_engine::Session;
 use serde_json::{Value, json};
 
 fn run(s: &mut Session, command: &str, params: Value) -> Value {
@@ -29,10 +29,10 @@ impl Drop for Fixture {
 
 #[test]
 fn accepted_library_paint_reaches_linked_layer() {
-    let fixture = Fixture(std::env::temp_dir().join(format!("figcraft-style-accept-{}", std::process::id())));
+    let fixture = Fixture(std::env::temp_dir().join(format!("design-w-style-accept-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&fixture.0);
     std::fs::create_dir(&fixture.0).unwrap();
-    let path = fixture.0.join("library.figcraft");
+    let path = fixture.0.join("library.designw");
     let mut publisher = Session::new();
     run(&mut publisher, "style.create", json!({"type":"paint","name":"Brand","value":"#0000ff"}));
     let publication = run(&mut publisher, "library.publish", json!({}));

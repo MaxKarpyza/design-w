@@ -11,9 +11,9 @@ use crate::components::tests::{ex, idv};
 use crate::error::EngineError;
 use crate::paint_tests::fill;
 use crate::variables_behaviour_tests::vid;
-use figcraft_color::Color;
+use design_w_color::Color;
 
-fn rect(s: &mut Session, x: f64) -> figcraft_doc::NodeId {
+fn rect(s: &mut Session, x: f64) -> design_w_doc::NodeId {
     idv(&ex(s, "shape.rectangle", json!({"x": x, "y": 0, "width": 10, "height": 10})))
 }
 
@@ -231,7 +231,7 @@ fn deleting_a_source_flattens_its_calculations() {
     ex(&mut s, "variable.delete", json!({"variable": "ink"}));
     assert_eq!(fill(&s, b).to_rgba8(), [255, 0, 0, 128], "the bound layer keeps the colour it showed");
     let fade: Vec<_> = s.doc().unwrap().variables.get("fade").unwrap().values.values().cloned().collect();
-    assert_eq!(fade, [figcraft_doc::VariableValue::Color(Color::new(1.0, 0.0, 0.0, 0.5))], "the calculation became the colour it showed");
+    assert_eq!(fade, [design_w_doc::VariableValue::Color(Color::new(1.0, 0.0, 0.0, 0.5))], "the calculation became the colour it showed");
     ex(&mut s, "edit.undo", json!({}));
     assert_eq!(json!(s.doc().unwrap().variables), before, "undo restores every variable exactly");
 }
@@ -251,7 +251,7 @@ fn deleting_sources_together_flattens_every_reader() {
     ex(&mut s, "variable.create", json!({"collection": "App", "name": "tint", "type": "color", "value": tint}));
     let stored = |s: &Session, name: &str| s.doc().unwrap().variables.get(name).unwrap().values.values().next().cloned().unwrap();
     let plain = |s: &Session, name: &str| match stored(s, name) {
-        figcraft_doc::VariableValue::Color(c) => c.to_rgba8(),
+        design_w_doc::VariableValue::Color(c) => c.to_rgba8(),
         other => panic!("{name} is not a plain colour: {other:?}"),
     };
     let before = json!(s.doc().unwrap().variables);
@@ -264,7 +264,7 @@ fn deleting_sources_together_flattens_every_reader() {
 
     ex(&mut s, "variable.delete", json!({"variable": "fade"}));
     assert_eq!(plain(&s, "wash"), [255, 128, 128, 191], "a calculation of the deleted calculation keeps its colour");
-    assert!(matches!(stored(&s, "echo"), figcraft_doc::VariableValue::Alias(_)), "an alias of a surviving variable stays an alias");
+    assert!(matches!(stored(&s, "echo"), design_w_doc::VariableValue::Alias(_)), "an alias of a surviving variable stays an alias");
     ex(&mut s, "edit.undo", json!({}));
     assert_eq!(json!(s.doc().unwrap().variables), before);
 }
@@ -344,9 +344,9 @@ fn calculations_survive_save_and_load() {
         "variable.create",
         json!({"collection": "C", "name": "mixv", "type": "color", "value": {"mix": {"from": {"variable": "ink"}, "to": {"variable": "edge"}, "t": 0.4}}}),
     );
-    let dir = std::env::temp_dir().join(format!("figcraft-colour-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("design-w-colour-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("d.figcraft");
+    let path = dir.join("d.designw");
     ex(&mut s, "file.save", json!({"path": path.to_string_lossy()}));
     let mut t = Session::new();
     ex(&mut t, "file.open", json!({"path": path.to_string_lossy()}));
@@ -427,8 +427,8 @@ fn css_never_names_a_calculation_it_leaves_out() {
     let doc = s.doc_mut().unwrap();
     let ink = doc.variables.get("ink").unwrap().id.clone();
     let modes: Vec<String> = doc.variables.collection("T").unwrap().modes.iter().map(|m| m.id.clone()).collect();
-    let gone = figcraft_doc::VariableValue::ColorAlpha { variable: "gone".into(), opacity: 0.5 };
-    let half = figcraft_doc::VariableValue::ColorAlpha { variable: ink, opacity: 0.5 };
+    let gone = design_w_doc::VariableValue::ColorAlpha { variable: "gone".into(), opacity: 0.5 };
+    let half = design_w_doc::VariableValue::ColorAlpha { variable: ink, opacity: 0.5 };
     for v in &mut doc.variables.variables {
         match v.name.as_str() {
             "lost" => v.values = modes.iter().map(|m| (m.clone(), gone.clone())).collect(),

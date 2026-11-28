@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use figcraft_doc::{Annotation, AnnotationCategory, Document, Node, NodeId, NodeKind};
+use design_w_doc::{Annotation, AnnotationCategory, Document, Node, NodeId, NodeKind};
 use serde_json::{Value, json};
 
 use crate::annotations::{MAX_CATEGORIES, MAX_PER_LAYER, categories, category_of, find_category, free_category_id, parse_label, unused_color};
@@ -15,9 +15,13 @@ use crate::params::{get, req_targets};
 use crate::{Result, Session, bad, spec};
 
 /// Layer data key: which version of a design a frame is.
-pub const VIEWPORT_KEY: &str = "figcraft.viewport";
+pub const VIEWPORT_KEY: &str = "designw.viewport";
 /// Layer data key: which design it is a version of.
-pub const GROUP_KEY: &str = "figcraft.viewportGroup";
+pub const GROUP_KEY: &str = "designw.viewportGroup";
+/// The keys' names under the old product name: files saved before the rename still carry them,
+/// and their markings keep working (new marks are written under the current keys).
+pub const LEGACY_VIEWPORT_KEY: &str = "figcraft.viewport";
+pub const LEGACY_GROUP_KEY: &str = "figcraft.viewportGroup";
 /// The annotation category responsive rules go in.
 pub const RULES_CATEGORY: &str = "Responsive";
 /// The versions a frame can be.
@@ -35,13 +39,19 @@ pub fn can_mark(kind: &NodeKind) -> bool {
 /// The version `n` is marked as. Layer data can hold anything (`node.set {pluginData}`), so
 /// only the three versions count.
 pub fn viewport_of(n: &Node) -> Option<&str> {
-    n.plugin_data.get(VIEWPORT_KEY).map(String::as_str).filter(|v| VIEWPORTS.contains(v))
+    n.plugin_data.get(VIEWPORT_KEY).or_else(|| n.plugin_data.get(LEGACY_VIEWPORT_KEY)).map(String::as_str).filter(|v| VIEWPORTS.contains(v))
 }
 
 /// The design `n` is a version of: its stored group, or its name when there is none, or the
 /// stored one is empty or too long.
 pub fn group_of(n: &Node) -> &str {
-    n.plugin_data.get(GROUP_KEY).map(|g| g.trim()).filter(|g| !g.is_empty() && g.chars().count() <= MAX_GROUP).unwrap_or(&n.name)
+    let stored = n
+        .plugin_data
+        .get(GROUP_KEY)
+        .or_else(|| n.plugin_data.get(LEGACY_GROUP_KEY))
+        .map(|g| g.trim())
+        .filter(|g| !g.is_empty() && g.chars().count() <= MAX_GROUP);
+    stored.unwrap_or(&n.name)
 }
 
 /// A marked frame as JSON.
@@ -158,19 +168,24 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
         match &viewport {
             Some(v) => {
                 n.plugin_data.insert(VIEWPORT_KEY.into(), v.clone());
+                n.plugin_data.remove(LEGACY_VIEWPORT_KEY);
                 match &group {
                     Some(Some(g)) => {
                         n.plugin_data.insert(GROUP_KEY.into(), g.clone());
+                        n.plugin_data.remove(LEGACY_GROUP_KEY);
                     }
                     Some(None) => {
                         n.plugin_data.remove(GROUP_KEY);
+                        n.plugin_data.remove(LEGACY_GROUP_KEY);
                     }
                     None => {}
                 }
             }
             None => {
                 n.plugin_data.remove(VIEWPORT_KEY);
+                n.plugin_data.remove(LEGACY_VIEWPORT_KEY);
                 n.plugin_data.remove(GROUP_KEY);
+                n.plugin_data.remove(LEGACY_GROUP_KEY);
             }
         }
     }

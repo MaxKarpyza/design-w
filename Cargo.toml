@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*", "xtask"]
-# default-members = ["crates/*", "apps/figcraft", "apps/figcraft-cli", "xtask"]
+# default-members = ["crates/*", "apps/design-w", "apps/design-w-cli", "xtask"]
 
 [workspace.package]
 version = "1.0.0"
@@ -16,26 +16,26 @@ craft-svg = { version = "0.1.0", git = "https://github.com/storytold/craft-libs"
 craft-vectordrawable = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
 craft-pdf = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
 # internal
-figcraft-geom = { path = "crates/geom" }
-figcraft-color = { path = "crates/color" }
-figcraft-doc = { path = "crates/doc" }
-figcraft-layout = { path = "crates/layout" }
-figcraft-text = { path = "crates/text" }
-figcraft-pathops = { path = "crates/pathops" }
-figcraft-render = { path = "crates/render" }
-figcraft-svg = { path = "crates/svg" }
-figcraft-pdf = { path = "crates/pdf" }
-figcraft-vectordrawable = { path = "crates/vectordrawable" }
-figcraft-format = { path = "crates/format" }
-figcraft-engine = { path = "crates/engine" }
-figcraft-agent = { path = "crates/agent" }
-figcraft-ui-egui = { path = "crates/ui-egui" }
+design-w-geom = { path = "crates/geom" }
+design-w-color = { path = "crates/color" }
+design-w-doc = { path = "crates/doc" }
+design-w-layout = { path = "crates/layout" }
+design-w-text = { path = "crates/text" }
+design-w-pathops = { path = "crates/pathops" }
+design-w-render = { path = "crates/render" }
+design-w-svg = { path = "crates/svg" }
+design-w-pdf = { path = "crates/pdf" }
+design-w-vectordrawable = { path = "crates/vectordrawable" }
+design-w-format = { path = "crates/format" }
+design-w-engine = { path = "crates/engine" }
+design-w-agent = { path = "crates/agent" }
+design-w-ui-egui = { path = "crates/ui-egui" }
 
 # Keep every craft-libs crate on one rev.
 # Which paths stored in a document may be followed (craft-libs).
 craft-docpath = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
 # Who draws the window frame on Linux — the compositor or the app — so every Craft app shows the
-# same native titlebar per desktop (craft-libs). FigCraft reads the probe result and maps it to its
+# same native titlebar per desktop (craft-libs). DESIGN-W reads the probe result and maps it to its
 # own `TitleBar`; the UI runtime takes its window system from here too.
 craft-window = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
 # craft-update: app-specific pretend versions apply to startup and manual checks.
@@ -43,7 +43,7 @@ craft-window = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db6
 # indexes, and checksum-verified installs into the one folder every Craft app reads (craft-libs).
 craft-font-store = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
 craft-font-catalog = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
-# The UI runtime FigCraft's egui UI is hosted by (`crates/ui-egui/src/framework.rs`) and the
+# The UI runtime DESIGN-W's egui UI is hosted by (`crates/ui-egui/src/framework.rs`) and the
 # framework dialogs on it (craft-libs): who the app is to those dialogs, the runtime's key
 # bindings, the theme mode and the interface direction.
 craft-ui = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
@@ -71,7 +71,7 @@ craft-gif = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9
 # foundation
 kurbo = { version = "0.13", features = ["serde"] }
 thiserror = "2"
-# Command-line parsing for figcraft-cli (craft-contrib RFC-0012: clap derive, as photocraft does).
+# Command-line parsing for design-w-cli (craft-contrib RFC-0012: clap derive, as photocraft does).
 clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
@@ -96,7 +96,7 @@ unicode-bidi = "0.3"
 unicode-segmentation = "1.13"
 # Line breaks between the words of Thai, Lao, Khmer and Burmese, which are written without spaces
 # (#1219): ICU4X's line segmenter with its compiled data (pure Rust, Unicode-3.0 like the icu_*
-# crates already in the lock, whose version it matches). figcraft-text picks the dictionaries, or
+# crates already in the lock, whose version it matches). design-w-text picks the dictionaries, or
 # in the browser the smaller LSTM models.
 icu_segmenter = { version = "2.3", default-features = false, features = ["compiled_data"] }
 # Code export: layer names transliterated into ASCII identifiers (pure Rust data tables, zero
@@ -143,7 +143,7 @@ dbg_macro = "warn"
 # Style lints from newer toolchains that fight index-heavy pixel code.
 needless_range_loop = "allow"
 chunks_exact_to_as_chunks = "allow"
-# FigCraft never crashes: shipped code returns `Result`/`Option` instead of panicking (see
+# DESIGN-W never crashes: shipped code returns `Result`/`Option` instead of panicking (see
 # AGENTS.md › Never crash). Tests may unwrap (clippy.toml).
 unwrap_used = "deny"
 expect_used = "deny"

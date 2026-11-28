@@ -150,7 +150,7 @@ fn clipboard_without_a_host_implementation_says_so() {
 #[test]
 fn a_file_write_needs_a_path_and_confirmation() {
     let mut host = SessionHost::new(Session::new());
-    let no_confirm = host.call("save_file", &json!({"path": "/tmp/x.figcraft"}));
+    let no_confirm = host.call("save_file", &json!({"path": "/tmp/x.designw"}));
     assert!(!no_confirm.ok);
     assert!(no_confirm.to_text().contains("confirmation_required"));
     let no_path = host.call("export", &json!({"format": "png", "confirm": true}));
@@ -163,9 +163,9 @@ fn a_file_write_needs_a_path_and_confirmation() {
 
 #[test]
 fn save_and_open_round_trip_through_the_file_commands() {
-    let dir = std::env::temp_dir().join(format!("design-s-agent-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("design-w-agent-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
-    let path = dir.join("agent round trip.figcraft");
+    let path = dir.join("agent round trip.designw");
     let path_text = path.to_string_lossy().into_owned();
     let mut host = SessionHost::new(Session::new());
     let saved = host.call("save_file", &json!({"path": path_text, "confirm": true}));
@@ -178,9 +178,9 @@ fn save_and_open_round_trip_through_the_file_commands() {
 
 #[test]
 fn an_export_without_a_path_writes_next_to_the_document() {
-    let dir = std::env::temp_dir().join(format!("design-s-export-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("design-w-export-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
-    let path = dir.join("card.figcraft");
+    let path = dir.join("card.designw");
     let mut host = SessionHost::new(Session::new());
     assert!(host.call("save_file", &json!({"path": path.to_string_lossy(), "confirm": true})).ok);
     assert!(host.call("create_node", &json!({"type": "rectangle", "width": 20, "height": 20})).ok);

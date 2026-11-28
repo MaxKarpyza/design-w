@@ -5,8 +5,8 @@
 
 use std::collections::BTreeSet;
 
-use figcraft_color::Paint;
-use figcraft_doc::{
+use design_w_color::Paint;
+use design_w_doc::{
     AutoLayout, BoardItem, CODE_FONT, CODE_FONT_SIZE, CODE_GAP, CODE_MAX_CHARS, CODE_MAX_W, CODE_MIN_H, CODE_MIN_W, CODE_PAD, CODE_PANEL,
     CODE_RADIUS, CODE_TEXT, CODE_WIDTH, CodeLanguage, Document, LayoutMode, LineHeight, ListStyle, NodeId, NodeKind, ParaList, Sizing, StyleRun,
     TextAlignH, TextAutoResize, TextCase, TextData, TextDecoration, TextStyle, code_tokens,
@@ -90,7 +90,7 @@ pub(super) fn code_block_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     // non-finite centre, which `coord` refuses).
     let (vx, vy) = {
         let ds = s.ds()?;
-        let c = ds.doc.world_transform(parent).inverse() * figcraft_geom::Point::new(ds.view.cx, ds.view.cy);
+        let c = ds.doc.world_transform(parent).inverse() * design_w_geom::Point::new(ds.view.cx, ds.view.cy);
         (c.x, c.y)
     };
     let x = coord(cmd, p, "x", vx - width / 2.0)?;
