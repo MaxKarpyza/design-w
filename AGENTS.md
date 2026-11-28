@@ -91,6 +91,9 @@ nothing below L6 depends on egui/eframe/rfd/winit.
 - **Still present, scheduled for removal** (R18): `crates/collab`, `crates/collab-net`,
   `crates/plugin`, `crates/mcp`, `plugins/`, `apps/figcraft-web`, `apps/figcraft-server`,
   `engine/src/sharing`. Do not build new features on them; delete, don't extend.
+- Package identity is `s.design.bazarow` everywhere (R30). The MSI `UpgradeCode`
+  `DFDDE99B-0934-4DA0-89B9-A10C64F4E75B` never changes: it is what keeps DESIGN-S from
+  installing over FigCraft and vice versa.
 - Agent crate: `provider/`, `loop/`, `tools/`, `context/`, `skills/`, `files/`, `project/`,
   `attachments/`, `history/`, `journal` (spec §7.1). HTTP is `ureq`; no async runtime.
 - Skills live in `design-skills/<source>/<skill>/`; the routing table is

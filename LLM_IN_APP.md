@@ -1,7 +1,7 @@
 # DESIGN-S — ТЗ
 
 > Продукт: **DESIGN-S** — настольное приложение для дизайна с агентом-дизайнером внутри,
-> на базе FigCraft. Статус: **ТЗ закрыто, 29 решений (R1–R29)**.
+> на базе FigCraft. Статус: **ТЗ закрыто, 30 решений (R1–R30)**.
 
 ## 1. Цель
 
@@ -892,6 +892,41 @@ live-сессий (R18) убирает из зависимостей сетев�
 Это та же логика, что сжатие истории (R4.3), применённая к файлу: цель — не «помнить всё», а
 «помнить нужное».
 
+### R30. Свой идентификатор пакета: `s.design.bazarow`
+
+Идентификатор FigCraft занят, и часть его совпадений не косметическая, а разрушительная.
+Поэтому DESIGN-S получает свой id **до первой сборки** — позже его смена означает миграцию
+настроек и потерю связи с уже установленными копиями.
+
+| Что | Значение DESIGN-S | Было у FigCraft |
+|---|---|---|
+| macOS `CFBundleIdentifier` | `s.design.bazarow` | `ai.storyteller.figcraft` |
+| Linux flatpak / desktop / mime / metainfo id | `s.design.bazarow` | `ai.storyteller.figcraft` |
+| Windows MSI `UpgradeCode` | `DFDDE99B-0934-4DA0-89B9-A10C64F4E75B` | `7F8B9827-D065-41B7-A514-2A454B21F484` |
+| Папка настроек и истории | `Application Support/DESIGN-S` | `Application Support/FigCraft` |
+| URL-схема | `design-s://` | `figcraft://` |
+| Расширение файла | `.figcraft` (как есть) | `.figcraft` |
+
+**Почему `UpgradeCode` — самый опасный пункт.** MSI опознаёт продукт по нему, а не по имени.
+С прежним GUID установка DESIGN-S на машине с FigCraft выглядела бы как обновление FigCraft:
+Windows снёс бы чужое приложение, а обратная установка снесла бы наше. Новый GUID генерируется
+один раз и больше не меняется никогда — иначе пропадут обновления.
+
+**Расширение остаётся `.figcraft`.** Формат тот же, файлы FigCraft должны открываться и
+редактироваться. Цена: при установленных обоих приложениях система спросит, чем открывать
+файл, — это нормально и решается «открыть с помощью → всегда».
+
+**Что меняется вместе с id** (одним шагом, R24 этап 1): `APP_ID` в `packaging/linux/package.sh`,
+`CFBundleIdentifier` в `packaging/macos/Info.plist.in`, `UpgradeCode`/`Manufacturer`/имя продукта
+в `packaging/windows/figcraft.wxs`, имена `ai.storyteller.figcraft.desktop`, `.mime.xml`,
+`.metainfo.xml.in`, `packaging/linux/flatpak/*.yml`, `AppRun`, `NIGHTLY_WINDOW_ID` в
+`apps/figcraft/src/main.rs`, папка `services::config_dir`, схема в `Info.plist.in` и в
+`apps/figcraft/src/main.rs`.
+
+**Проверка**: `rg 'ai\.storyteller\.figcraft'` не находит ничего, кроме `NOTICE`/`ATTRIBUTION`
+(там имя исходного проекта остаётся законно). Установка рядом с FigCraft не трогает его файлы
+и настройки.
+
 ## 5. Открытые вопросы
 
 Закрыто:
@@ -928,6 +963,8 @@ live-сессий (R18) убирает из зависимостей сетев�
 28. ~~Библиотека скиллов~~ → раздел 8 (86 скиллов вшиты, провенанс, адаптация web-специфики).
 29. ~~Как агент выбирает скилл~~ → R29 (три уровня, триггеры-подсказки, `skill_search`,
     `manual_only`, не больше двух тел).
+30. ~~Идентификатор пакета~~ → R30 (`s.design.bazarow`, новый MSI `UpgradeCode`, `.figcraft`
+    остаётся).
 
 **Все вопросы закрыты.**
 
