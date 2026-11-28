@@ -219,12 +219,29 @@ pub fn default_catalog() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "inspect_document",
-            description: "The layer tree and properties without a screenshot.",
+            description: "The layer tree, or a compact map or search of it, without a screenshot. Use outline for a large file and find to locate layers by name, text, type or component.",
             group: Core,
             read_only: true,
-            parameters: object(
-                json!({"depth": integer("How many levels to include."), "fields": {"type": "array", "items": {"type": "string"}, "description": "Exact node keys to include."}}),
-            ),
+            parameters: object(json!({
+                "depth": integer("How many levels to include."),
+                "fields": {"type": "array", "items": {"type": "string"}, "description": "Exact node keys to include."},
+                "outline": {"type": "boolean", "description": "Compact map: id, name, type, text, main component and visibility, one line per layer."},
+                "allPages": {"type": "boolean", "description": "Include every page, not only the current one."},
+                "find": {
+                    "type": "object",
+                    "description": "Locate layers instead of listing the tree; all filters are case-insensitive substrings.",
+                    "properties": {
+                        "name": string("Substring of the layer name."),
+                        "text": string("Substring of a text layer's characters."),
+                        "type": string("Layer type, e.g. frame, text, rectangle."),
+                        "component": string("Substring of the main component's name, for instances."),
+                        "orphaned": {"type": "boolean", "description": "Only instances whose main component is gone."},
+                        "limit": integer("Most ids to collect (0-10000, default 100)."),
+                        "root": id("Search this node's subtree; the current page when omitted.")
+                    },
+                    "additionalProperties": false
+                }
+            })),
         },
         ToolSpec {
             name: "get_node",

@@ -250,6 +250,46 @@ impl ToolHost for SessionHost {
 
 impl SessionHost {
     fn inspect_document(&mut self, args: &Value) -> ToolEnvelope {
+        if let Some(find) = args.get("find") {
+            if args.get("outline").and_then(Value::as_bool) == Some(true) {
+                return ToolEnvelope::err("invalid_params", "`find` and `outline` are alternatives")
+                    .with_hint("ask for one: find locates layers, outline maps the tree");
+            }
+            let Some(obj) = find.as_object() else {
+                return ToolEnvelope::err("invalid_params", "`find` must be an object").with_hint("send {\"find\": {\"name\": \"hero\"}}");
+            };
+            let mut params = Map::new();
+            for key in ["name", "text", "type", "component", "orphaned", "limit", "root"] {
+                if let Some(value) = obj.get(key) {
+                    params.insert(key.to_string(), value.clone());
+                }
+            }
+            let envelope = self.run("node.find", &Value::Object(params));
+            if !envelope.ok {
+                return envelope;
+            }
+            let ids: Vec<_> = envelope.data.get("ids").and_then(Value::as_array).map(|a| a.iter().filter_map(id_of).collect()).unwrap_or_default();
+            let total = envelope.data.get("total").and_then(Value::as_u64).unwrap_or(ids.len() as u64);
+            let Ok(doc) = self.session.doc() else {
+                return ToolEnvelope::err("no_document", "no document is open").with_hint("open a file first");
+            };
+            let matches: Vec<Value> = ids
+                .iter()
+                .take(20)
+                .filter_map(|id| {
+                    let node = doc.node(*id)?;
+                    Some(json!({
+                        "id": id.0,
+                        "name": node.name,
+                        "type": node.kind.type_name().to_ascii_lowercase(),
+                        "parent": node.parent.map(|p| p.0),
+                        "visible": node.visible,
+                    }))
+                })
+                .collect();
+            return ToolEnvelope::ok(json!({"total": total, "shown": matches.len(), "matches": matches}))
+                .with_hint("get_node for properties; inspect_document {outline: true} shows the tree around them");
+        }
         let depth = args.get("depth").and_then(Value::as_u64).unwrap_or(4).min(64) as usize;
         let all_pages = args.get("allPages").and_then(Value::as_bool).unwrap_or(false);
         let options = match InspectOptions::parse(args) {
@@ -284,7 +324,9 @@ impl SessionHost {
             return missing("type");
         }
         let mut map = Map::new();
-        for key in ["type", "x", "y", "width", "height", "parent", "index", "name", "text", "path", "points", "closed", "select"] {
+        for key in
+            ["type", "x", "y", "width", "height", "parent", "index", "name", "text", "characters", "path", "points", "closed", "props", "select"]
+        {
             if let Some(value) = args.get(key).filter(|v| !v.is_null()) {
                 map.insert(key.to_string(), value.clone());
             }
@@ -628,6 +670,49 @@ mod tests {
     }
 
     #[test]
+    fn find_locates_layers_by_name_text_and_type() {
+        let mut host = host_with_document();
+        let frame = host.call("create_node", &json!({"type": "frame", "x": 0, "y": 0, "width": 300, "height": 200, "name": "Hero card"}));
+        assert!(frame.ok, "{}", frame.to_text());
+        let cta = host.call("run_command", &json!({"id": "text.create", "params": {"text": "Buy now", "name": "Cta"}}));
+        assert!(cta.ok, "{}", cta.to_text());
+
+        let by_name = host.call("inspect_document", &json!({"find": {"name": "hero"}}));
+        assert!(by_name.ok, "{}", by_name.to_text());
+        assert_eq!(by_name.data["total"], 1);
+        assert_eq!(by_name.data["matches"][0]["name"], "Hero card");
+        assert_eq!(by_name.data["matches"][0]["type"], "frame");
+
+        let by_text = host.call("inspect_document", &json!({"find": {"text": "buy"}}));
+        assert!(by_text.ok, "{}", by_text.to_text());
+        assert_eq!(by_text.data["total"], 1);
+        assert_eq!(by_text.data["matches"][0]["type"], "text");
+
+        let by_type = host.call("inspect_document", &json!({"find": {"type": "text"}}));
+        assert_eq!(by_type.data["total"], 1);
+
+        let conflict = host.call("inspect_document", &json!({"find": {"name": "x"}, "outline": true}));
+        assert!(!conflict.ok);
+        assert!(conflict.to_text().contains("alternatives"));
+    }
+
+    #[test]
+    fn an_outline_is_a_compact_map_not_the_full_tree() {
+        let mut host = host_with_document();
+        let created = host.call("create_node", &json!({"type": "rectangle", "x": 10, "y": 10, "width": 50, "height": 50, "name": "Card"}));
+        assert!(created.ok, "{}", created.to_text());
+        let id = created.data["node"]["id"].clone();
+        let filled = host.call("set_properties", &json!({"ids": [id], "props": {"fill": "#0f62fe"}}));
+        assert!(filled.ok, "{}", filled.to_text());
+
+        let outline = host.call("inspect_document", &json!({"outline": true}));
+        assert!(outline.ok, "{}", outline.to_text());
+        let text = outline.to_text();
+        assert!(text.contains("\"type\""), "{text}");
+        assert!(!text.contains("\"fills\""), "an outline carries no paint: {text}");
+    }
+
+    #[test]
     fn webfetch_refuses_a_private_host_by_default() {
         let mut host = SessionHost::new(Session::new());
         let envelope = host.call("webfetch", &json!({"url": "http://127.0.0.1:1/"}));
@@ -759,6 +844,18 @@ mod tests {
         assert!(undone.ok, "{}", undone.to_text());
         let read = host.call("get_node", &json!({"id": id.clone()}));
         assert_eq!(read.data["name"], "Card", "undo must restore the previous name");
+    }
+
+    #[test]
+    fn create_node_applies_props() {
+        let mut host = host_with_document();
+        let created =
+            host.call("create_node", &json!({"type": "rectangle", "x": 0, "y": 0, "width": 20, "height": 20, "props": {"fill": "#ff0000"}}));
+        assert!(created.ok, "{}", created.to_text());
+        let id = created.data["node"]["id"].clone();
+        let read = host.call("get_node", &json!({"id": id}));
+        let fills = read.data["fills"].as_array().cloned().unwrap_or_default();
+        assert!(!fills.is_empty(), "props reached node.create: {}", read.to_text());
     }
 
     #[test]

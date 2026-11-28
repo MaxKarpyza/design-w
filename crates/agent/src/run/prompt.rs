@@ -4,6 +4,83 @@
 //! model's job is to design in the open document, not to chat.
 
 use crate::PRODUCT_NAME;
+use crate::tools::{ToolGroup, default_catalog};
+
+/// The order groups are listed in: the layout work first, so a budget cut (none today) would keep it.
+const GROUP_ORDER: &[&str] = &[
+    "node",
+    "frame",
+    "shape",
+    "layout",
+    "text",
+    "component",
+    "instance",
+    "style",
+    "variable",
+    "fill",
+    "stroke",
+    "effect",
+    "image",
+    "object",
+    "arrange",
+    "align",
+    "distribute",
+    "transform",
+    "select",
+    "selection",
+    "view",
+    "tool",
+    "page",
+    "file",
+    "export",
+    "library",
+    "board",
+    "proto",
+    "comment",
+    "annotation",
+    "measure",
+    "guide",
+    "grid",
+    "inspect",
+    "vector",
+];
+
+/// Every engine command id, grouped by its prefix. This is the catalog the agent may run through
+/// `run_command`; `describe_command` gives a command's parameters.
+pub fn command_index() -> String {
+    let commands = figcraft_engine::all_commands();
+    let mut groups: std::collections::BTreeMap<&str, Vec<&str>> = std::collections::BTreeMap::new();
+    for command in commands {
+        let group = command.id.split('.').next().unwrap_or("other");
+        groups.entry(group).or_default().push(command.id);
+    }
+    let mut out = String::from("COMMAND INDEX (every engine command id; describe_command gives the parameters, list_commands filters)\n");
+    let mut emitted = std::collections::BTreeSet::new();
+    for group in GROUP_ORDER {
+        if let Some(ids) = groups.get(group) {
+            out.push_str(&format!("{group}: {}\n", ids.join(" ")));
+            emitted.insert(*group);
+        }
+    }
+    for (group, ids) in &groups {
+        if !emitted.contains(group) {
+            out.push_str(&format!("{group}: {}\n", ids.join(" ")));
+        }
+    }
+    out
+}
+
+/// The grouped tools the agent can turn on: names only, so the model knows what `enable_tools`
+/// makes available without carrying their schemas until it asks.
+pub fn tool_index() -> String {
+    let specs = default_catalog();
+    let mut out = String::from("TOOL GROUPS (off until enable_tools names the group; enabling adds their schemas)\n");
+    for group in [ToolGroup::Document, ToolGroup::Styles, ToolGroup::Ui, ToolGroup::Clipboard, ToolGroup::Files, ToolGroup::Net, ToolGroup::Browser] {
+        let names: Vec<&str> = specs.iter().filter(|s| s.group == group).map(|s| s.name).collect();
+        out.push_str(&format!("{}: {}\n", group.as_str(), names.join(", ")));
+    }
+    out
+}
 
 /// The base system prompt. The caller appends the stable blocks it owns (the project design
 /// system and the skill index), which are also byte-stable.
@@ -17,7 +94,9 @@ WHO YOU ARE
 - Your actions are visible to the user on the canvas as they happen. Do not describe work you did not do.
 
 HOW YOU WORK
-- Before the first edit, look at the document with design_context or inspect_document. When unsure about structure, colours or layer names, read the document instead of inventing them.
+- Before the first edit, look at the document with design_context. In a file with more than a few frames, map it with inspect_document {{outline: true}}: ids, names, types and text, one line per layer.
+- Find layers with inspect_document {{find: {{...}}}}: by name, text, type or component. The Assets panel is component.list, style.list, variable.list, library.list and file.fontReport through describe_command and run_command. The layer search is node.find.
+- When unsure about structure, colours or layer names, read the document instead of inventing them.
 - Reach the document only through the tools and the command catalog. Use run_command for anything the core tools do not cover, and describe_command when an id or its parameters are unsure.
 - Inside the document you may create, edit and delete freely: Undo covers it. Never ask for confirmation for an edit inside the document.
 - Before an edit that depends on a node, re-read that node. A node that vanished is a not_found: re-read the structure instead of guessing.
@@ -46,7 +125,10 @@ LANGUAGE
 - Tool errors and service lines are English; restate them for the user in their language when it matters.
 
 Never present partial or placeholder work as success. If you could not see the result, say so."#
-    )
+    ) + "\n"
+        + &tool_index()
+        + "\n"
+        + &command_index()
 }
 
 /// The system prompt with the always-visible skill index appended (R29.1).
@@ -78,6 +160,16 @@ mod tests {
     #[test]
     fn the_prompt_is_byte_stable() {
         assert_eq!(system_prompt(), system_prompt());
+    }
+
+    #[test]
+    fn the_prompt_lists_every_tool_group_and_command() {
+        let p = system_prompt();
+        for needle in ["TOOL GROUPS", "files: file_read", "COMMAND INDEX", "component.createSet", "board.table", "text.set", "layout"] {
+            assert!(p.contains(needle), "the prompt should mention {needle}");
+        }
+        assert!(p.len() < 20_000, "the prompt is {} chars", p.len());
+        assert_eq!(p, system_prompt(), "byte-stable");
     }
 
     #[test]
