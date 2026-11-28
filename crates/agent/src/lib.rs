@@ -31,6 +31,7 @@ pub mod journal;
 pub mod net;
 pub mod project;
 pub mod provider;
+pub mod render;
 pub mod run;
 pub mod settings;
 pub mod skills;

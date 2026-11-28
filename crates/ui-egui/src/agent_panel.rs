@@ -37,6 +37,7 @@ enum UiEvent {
     Text(String),
     ToolCall { name: String, args: Value },
     ToolResult { name: String, ok: bool, text: String },
+    CostApproval { cost: f64 },
     Done { outcome: RunOutcome, added: Vec<Message>, cost: f64 },
 }
 
@@ -55,6 +56,8 @@ pub struct AgentRuntime {
     tool_rx: Option<mpsc::Receiver<ToolRequest>>,
     event_rx: Option<mpsc::Receiver<UiEvent>>,
     stop: Option<StopToken>,
+    approval_tx: Option<mpsc::Sender<()>>,
+    awaiting_cost: Option<f64>,
     state: Arc<Mutex<Option<DesignState>>>,
 }
 
@@ -74,6 +77,8 @@ impl Default for AgentRuntime {
             tool_rx: None,
             event_rx: None,
             stop: None,
+            approval_tx: None,
+            awaiting_cost: None,
             state: Arc::new(Mutex::new(None)),
         }
     }
@@ -165,7 +170,20 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
                 rt.provider_loaded = false;
                 crate::dialogs::agent::open(ui.ctx());
             }
-            if rt.running {
+            if let Some(cost) = rt.awaiting_cost {
+                if ui.button(format!("Approve ${cost:.2}")).clicked() {
+                    if let Some(tx) = rt.approval_tx.take() {
+                        let _ = tx.send(());
+                    }
+                    rt.awaiting_cost = None;
+                    rt.status = "Working…".into();
+                }
+                if ui.button("Cancel").clicked() {
+                    rt.approval_tx = None;
+                    rt.awaiting_cost = None;
+                    rt.status = "Cancelled".into();
+                }
+            } else if rt.running {
                 if ui.button("Stop").clicked() {
                     if let Some(stop) = &rt.stop {
                         stop.stop();
@@ -271,10 +289,16 @@ fn on_event(app: &mut FigApp, event: UiEvent) {
             app.agent.lines.push(Line { role: "tool".into(), text: format!("{mark} {name}: {shown}") });
             app.agent.after_tool = true;
         }
+        UiEvent::CostApproval { cost } => {
+            app.agent.awaiting_cost = Some(cost);
+            app.agent.status = format!("This turn reached ${cost:.2}. Approve to continue.");
+        }
         UiEvent::Done { outcome, added, cost } => {
             let rt = &mut app.agent;
             rt.running = false;
             rt.stop = None;
+            rt.approval_tx = None;
+            rt.awaiting_cost = None;
             rt.tool_rx = None;
             rt.event_rx = None;
             rt.status = format!("{outcome:?}");
@@ -333,6 +357,7 @@ fn start_run(app: &mut FigApp) {
 
     let (tool_tx, tool_rx) = mpsc::channel();
     let (event_tx, event_rx) = mpsc::channel();
+    let (approval_tx, approval_rx) = mpsc::channel();
     let state = Arc::new(Mutex::new(None));
     let stop = StopToken::new();
     let worker_prompt = prompt.clone();
@@ -357,8 +382,7 @@ fn start_run(app: &mut FigApp) {
             model: worker_profile.default_model.clone(),
             temperature: worker_profile.temperature,
             max_steps: 40,
-            // The panel has no cost approval dialog yet; the turn runs to its own fuses.
-            cost_warning_usd: 1_000.0,
+            cost_warning_usd: 1.0,
             ..RunConfig::default()
         };
         let budget = Budget::for_window(worker_profile.window());
@@ -368,13 +392,25 @@ fn start_run(app: &mut FigApp) {
             agent.transcript_mut().push(message);
         }
         agent.transcript_mut().push(Message::user(worker_prompt));
-        let outcome = agent.run();
+        let outcome = loop {
+            let outcome = agent.run();
+            if let RunOutcome::CostApproval { cost_usd, .. } = &outcome {
+                let _ = worker_events.send(UiEvent::CostApproval { cost: *cost_usd });
+                if approval_rx.recv().is_err() {
+                    break outcome;
+                }
+                agent.approve_cost();
+                continue;
+            }
+            break outcome;
+        };
         let added = agent.transcript().messages_from(prior_len);
         let cost = agent.journal().total_cost();
         let _ = worker_events.send(UiEvent::Done { outcome, added, cost });
     });
 
     let rt = &mut app.agent;
+    rt.services.renderer = Some(Box::new(figcraft_agent::render::render_png));
     rt.running = true;
     rt.after_tool = false;
     rt.status = "Working…".into();
@@ -384,5 +420,7 @@ fn start_run(app: &mut FigApp) {
     rt.tool_rx = Some(tool_rx);
     rt.event_rx = Some(event_rx);
     rt.stop = Some(stop);
+    rt.approval_tx = Some(approval_tx);
+    rt.awaiting_cost = None;
     rt.state = state;
 }

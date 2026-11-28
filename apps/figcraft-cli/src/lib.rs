@@ -161,7 +161,7 @@ fn agent(a: &AgentArgs, io: &mut Io) -> CliResult<i32> {
     }
     let doc = files::load(&a.file, io)?;
     let document_path = std::path::PathBuf::from(&a.file);
-    let mut host = SessionHost::new(figcraft_engine::Session::with_document(doc));
+    let mut host = SessionHost::new(figcraft_engine::Session::with_document(doc)).with_renderer(Box::new(figcraft_agent::render::render_png));
     if let Some(folder) = document_path.parent() {
         host.file_tools().roots.add_document_folder(folder);
     }

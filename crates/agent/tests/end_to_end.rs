@@ -71,7 +71,7 @@ fn a_turn_creates_a_layer_in_the_open_document_and_reports_it() {
         call("c3", "screenshot", json!({"scale": 1.0})),
         answer("Added a blue hero card and checked the screenshot."),
     ]);
-    let mut host = SessionHost::new(Session::new()).with_renderer(Box::new(|_ids, _scale| Ok(vec![0x89, b'P', b'N', b'G'])));
+    let mut host = SessionHost::new(Session::new()).with_renderer(Box::new(|_session, _ids, _scale| Ok(vec![0x89, b'P', b'N', b'G'])));
     let system = system_with_skills(&SkillLibrary::embedded(), "make a hero card");
     let mut agent = AgentLoop::new(&provider, &mut host, default_registry(), system, Budget::for_window(128_000), config());
     agent.transcript_mut().push(Message::user("make a hero card"));

@@ -23,7 +23,7 @@ pub const AGENT_NAME: &str = "DESIGN-S";
 
 /// Renders layers to PNG for `screenshot`. The app supplies this (it owns the renderer); a
 /// headless host leaves it out and the tool says so instead of pretending.
-pub type Renderer = Box<dyn FnMut(&[NodeId], f64) -> Result<Vec<u8>, String>>;
+pub type Renderer = Box<dyn FnMut(&Session, &[NodeId], f64) -> Result<Vec<u8>, String>>;
 
 /// The system clipboard, supplied by the app. `write_text` needs the user's confirmation because a
 /// clipboard write is an action outside the document (R14).
@@ -759,7 +759,7 @@ impl SessionHost {
         let Some(renderer) = self.services.renderer.as_mut() else {
             return not_available("screenshot");
         };
-        match renderer(&ids, scale) {
+        match renderer(&self.session, &ids, scale) {
             Ok(bytes) => ToolEnvelope::ok(json!({
                 "image": crate::provider::Image { media_type: "image/png".to_string(), data: base64(&bytes) },
                 "bytes": bytes.len(),

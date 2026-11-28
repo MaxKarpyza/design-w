@@ -2557,6 +2557,7 @@ dependencies = [
  "figcraft-doc",
  "figcraft-engine",
  "figcraft-format",
+ "figcraft-render",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
