@@ -21,7 +21,9 @@ jobs:
     # Tracks @main so suite-wide CI fixes reach every app without a PR in each repository.
     uses: storytold/craft-common-actions/.github/workflows/gate.yml@main
     with:
-      os: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && '["artcraft-k8s-main"]' || '["ubuntu-24.04"]' }}
+      # GitHub-hosted for every branch: this repository has no self-hosted runner registered, so
+      # the upstream template's `artcraft-k8s-main` label left main's CI queued forever.
+      os: '["ubuntu-24.04"]'
       # Combined Latin presentation and core UI catalog. Required web builds enforce
       # Inter Regular/SemiBold and Noto Sans Georgian Regular after asset-policy filtering.
       craft-fonts-ref: 37827adc41fd165f9a9234ac40f94dbad353aa69
