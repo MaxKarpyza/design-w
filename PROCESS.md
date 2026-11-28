@@ -278,3 +278,18 @@ tool-call → реальное изменение документа через 
 - Для метрических тестов текста нужен checkout `craft-fonts` рядом с репозиторием
   (`../craft-fonts`, закреплённый ref `37827adc`); без него шрифты заменяются и часть
   layout-тестов падает. Локально склонирован.
+
+### 2026-11-28 — локальный релиз macOS и установка
+
+- macOS-упаковка переведена на имя продукта: бандл `DESIGN-S.app`, исполняемый файл и иконка
+  `DESIGN-S`, иконки из `assets/app-icon/design-s-*.png`, артефакты
+  `design-s-<version>-macos-<arch>.dmg` и `design-s-cli-...zip`, схема `design-s` в
+  `CFBundleURLSchemes`. `verify.sh` обновлён под новые имена.
+- Видимое имя в приложении: `--version` печатает `DESIGN-S 0.18.1`, заголовок окна и диалоги —
+  `DESIGN-S`; `AppInfo` для диалогов framework — `s.design.bazarow` / `DESIGN-S`.
+- Собрано `0.18.1` для arm64 с ad-hoc подписью (без нотаризации, для локального теста):
+  `dist/release/design-s-0.18.1-macos-aarch64.dmg` (57 МБ) и CLI zip (44 МБ).
+- Установлено в `/Applications/DESIGN-S.app`, `codesign --verify` проходит, приложение
+  запускается; папка настроек `~/Library/Application Support/DESIGN-S` создаётся.
+- `cargo xtask ci` зелёный при закрытом приложении. Два upstream-теста (`wheel_zoom_tests`,
+  `retained_edit_tests`) флакуют под нагрузкой запущенного приложения и проходят начисто.

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Check the macOS release artifacts exactly as users download them:
 #
-#   $DIST/figcraft-<version>-macos-<arch>.dmg       signed, notarized, ticket stapled
-#   $DIST/figcraft-cli-<version>-macos-<arch>.zip   (when apps/figcraft-cli exists) unpacked here; the binary inside must be
+#   $DIST/design-s-<version>-macos-<arch>.dmg       signed, notarized, ticket stapled
+#   $DIST/design-s-cli-<version>-macos-<arch>.zip   (when apps/figcraft-cli exists) unpacked here; the binary inside must be
 #                                                    Developer ID signed with the hardened runtime,
 #                                                    timestamped and notarized
 #
@@ -37,8 +37,8 @@ case "$ARCH" in
   *) echo "unknown --arch $ARCH" >&2; exit 2 ;;
 esac
 
-DMG="$DIST/figcraft-$VERSION-macos-$ARCH.dmg"
-CLI_ZIP="$DIST/figcraft-cli-$VERSION-macos-$ARCH.zip"
+DMG="$DIST/design-s-$VERSION-macos-$ARCH.dmg"
+CLI_ZIP="$DIST/design-s-cli-$VERSION-macos-$ARCH.zip"
 IDENTITY="${MACOS_SIGN_IDENTITY:--}"
 STRICT=0
 if [[ "$IDENTITY" != "-" ]] && [[ -n "${APPLE_ID:-}" ]] && [[ -n "${APPLE_PASSWORD:-}" ]] && [[ -n "${APPLE_TEAM_ID:-}" ]]; then
@@ -86,9 +86,9 @@ trap 'rm -rf "$WORK"' EXIT
 if [[ "$HAS_CLI" = 1 ]]; then
   echo "==> $(basename "$CLI_ZIP")"
   ditto -x -k "$CLI_ZIP" "$WORK/cli"
-  CLI="$WORK/cli/figcraft-cli-$VERSION-macos-$ARCH/figcraft-cli"
+  CLI="$WORK/cli/design-s-cli-$VERSION-macos-$ARCH/figcraft-cli"
   if [[ ! -x "$CLI" ]]; then
-    echo "error: $(basename "$CLI_ZIP") has no executable figcraft-cli-$VERSION-macos-$ARCH/figcraft-cli" >&2
+    echo "error: $(basename "$CLI_ZIP") has no executable design-s-cli-$VERSION-macos-$ARCH/figcraft-cli" >&2
     exit 1
   fi
 
