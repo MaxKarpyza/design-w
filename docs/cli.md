@@ -83,11 +83,9 @@ The directory contains completions for five shells:
 
 It also contains `design-w-cli.1` and one man page per subcommand, including nested commands such
 as `design-w-cli-connect-publish.1`. For example, `man target/cli-docs/design-w-cli-export.1` shows
-the export subcommand's options. Generating these files doesn't install them: the Linux packages (tar, deb, rpm) put the man pages
-in `/usr/share/man/man1` and the Bash, Zsh and Fish completions in the shells' system directories
-(the deb also links the Zsh one into Debian's `vendor-completions`), and the FreeBSD package
-puts them under `/usr/local` (`man/man1`, `share/bash-completion`, `share/zsh/site-functions`,
-`share/fish/vendor_completions.d`). Nightly builds rename the CLI and ship neither.
+the export subcommand's options. Generating these files doesn't install them: the MSI and the
+portable zip do not install man pages or shell completions. Nightly builds rename the CLI and
+ship neither.
 
 ## Fonts
 
@@ -98,19 +96,9 @@ Every subcommand takes `--no-system-fonts` (or set `DESIGN_W_NO_SYSTEM_FONTS=1`,
 app honours too) to use only the built-in fonts, for renders that come out the same on every
 machine, e.g. in CI.
 
-On Linux and other Unix systems except macOS, user fonts are read from
-`$XDG_DATA_HOME/fonts`, or `$HOME/.local/share/fonts` when `XDG_DATA_HOME` is unset,
-empty or relative. The legacy `$HOME/.fonts` directory is also scanned.
-
-On macOS the font folders (`/System/Library/Fonts`, `/Library/Fonts`, `~/Library/Fonts` and the
-system's downloadable fonts) are read, and so is every other font file Core Text lists as
-available: fonts a font manager such as RightFont, FontBase or Typeface activates from its own
-library, without copying them into a font folder. Fonts activated while the app runs are found by
-`text.rescanFonts`, like newly installed ones.
-
-On macOS, fonts activated through Adobe Fonts are read where Creative Cloud keeps them
-(`~/Library/Application Support/Adobe/CoreSync/plugins/livetype`), so they're available while
-they're active there. Files without an extension are read when they start like a font file.
+On Windows, system fonts are read from `C:\Windows\Fonts`, and per-user fonts (installed
+"only for me") from `%LOCALAPPDATA%\Microsoft\Windows\Fonts`. Fonts activated while the app
+runs are found by `text.rescanFonts`, like newly installed ones.
 
 ## Subcommands
 

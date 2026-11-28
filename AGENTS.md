@@ -1,8 +1,11 @@
 # Rules for agents working on DESIGN-W
 
-DESIGN-W is a desktop design app (macOS, Windows, Linux) with an AI designer agent built in.
-It is a fork of [FigCraft](https://github.com/storytold/figcraft): the editor engine is inherited,
-the product is ours, and the agent is the reason the product exists.
+**Origin:** DESIGN-W is a Windows-only fork of DESIGN-S (by Bazarow), which is itself a fork of
+[FigCraft](https://github.com/storytold/figcraft). The editor engine is inherited, the product is
+ours, and the agent is the reason the product exists. Attribution files stay untouched.
+
+DESIGN-W is a desktop design app for Windows (MSI + portable zip) with an AI designer agent built
+in. There is no macOS or Linux build.
 
 **The spec is [`LLM_IN_APP.md`](LLM_IN_APP.md).** It holds the 26 decisions (R1–R26) that define
 the agent, the product scope and the work order. Read it before changing anything agent-related;
@@ -24,8 +27,8 @@ when code and spec disagree, say so instead of guessing.
 
 ## Product rules
 
-5. **Desktop only.** No web build, no WASM target, no server. FreeBSD is not a target.
-   Linux ships as `.deb`, `.rpm`, `.flatpak` and `.tar.gz` — **never AppImage** (R26).
+5. **Windows only.** The product ships as an MSI installer plus a portable zip — no other
+   platform, no web build, no WASM target, no server (R26).
 6. **The agent reaches the document only through registered commands.** Menus, shortcuts, the
    Actions palette, CLI and the agent dispatch the same ids. No direct `Session`
    access from agent code (R19). This is what makes functional parity measurable.
@@ -99,9 +102,11 @@ nothing below L6 depends on egui/eframe/rfd/winit.
 - **Removed in R18:** the collaboration crates, the plugin subsystem (and its local control
   channel), `crates/mcp`, `plugins/`, the web and server apps, and `engine/src/sharing` (keep
   `AgentPresence`). Do not reintroduce them.
-- Package identity is `s.design.w` everywhere (R30). The MSI `UpgradeCode` (new value, generated
-  in the identity step; the inherited FigCraft value `DFDDE99B-0934-4DA0-89B9-A10C64F4E75B` must
-  never be reused) is what keeps DESIGN-W from installing over DESIGN-S and vice versa.
+- Package identity is `s.design.w` everywhere (R30). The MSI `UpgradeCode`
+  `1EBB5DD4-7B57-4E54-A43A-489A8880B8B7` must never change: it is what keeps DESIGN-W updated in
+  place. It deliberately differs from DESIGN-S's old `DFDDE99B-0934-4DA0-89B9-A10C64F4E75B`, so
+  the two products never install over or upgrade each other.
+- Packaging lives in `packaging/windows/` only. There is no macOS or Linux packaging.
 - Agent crate: `provider/`, `loop/`, `tools/`, `context/`, `skills/`, `files/`, `project/`,
   `attachments/`, `history/`, `presence/`, `journal` (spec §4.1). HTTP is `ureq`; no async runtime.
 - Tool names are `snake_case`; engine command ids are dotted. One object, one name (spec §4.3).
@@ -116,7 +121,11 @@ nothing below L6 depends on egui/eframe/rfd/winit.
 For the crates you changed: `cargo fmt`, `cargo clippy -p <crate> --all-targets`,
 `cargo test -p <crate>`. Repository-wide when they apply: `cargo xtask layers`,
 `cargo xtask assets`, `cargo xtask docs`, `cargo xtask parity`, `cargo xtask ci`, and
-`python3 tools/gen-skill-index.py` when skills change.
+`python3 tools/gen-skill-index.py` when skills change. There are no Linux/macOS packaging checks:
+packaging verification means building and smoke-testing the MSI and the portable zip on Windows.
+
+Per the no-permanent-tests decision (2026-11-28, see Code conventions): running existing tests to
+verify a change is fine; new committed tests are not required.
 
 State in the PR what ran and what did not. Never report a check that did not run as passed.
 
