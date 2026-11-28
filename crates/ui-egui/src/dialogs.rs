@@ -247,9 +247,14 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
         let mut open = true;
         window(tr("Preferences"), ctx).open(&mut open).show(ctx, |ui| {
             ui.set_width(360.0);
-            if ui.button("AI provider and agent…").clicked() {
-                agent::open(ctx);
-            }
+            ui.horizontal(|ui| {
+                if ui.button("Agent panel").clicked() {
+                    app.agent.open = true;
+                }
+                if ui.button("AI provider…").clicked() {
+                    agent::open(ctx);
+                }
+            });
             ui.separator();
             let prefs = app.session.prefs.clone();
             let mut toggles = vec![];

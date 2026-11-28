@@ -218,6 +218,11 @@ impl<'a> AgentLoop<'a> {
         self.stop.clone()
     }
 
+    /// Use the stop flag the UI holds, so its Stop button reaches this loop.
+    pub fn set_stop(&mut self, stop: StopToken) {
+        self.stop = stop;
+    }
+
     pub fn intervention_queue(&self) -> InterventionQueue {
         self.interventions.clone()
     }

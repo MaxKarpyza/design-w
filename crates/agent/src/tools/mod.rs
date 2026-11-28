@@ -6,7 +6,7 @@
 
 pub mod session_host;
 
-pub use session_host::{AGENT_NAME, SessionHost};
+pub use session_host::{AGENT_NAME, HostServices, SessionHost, design_state};
 
 use std::collections::BTreeSet;
 

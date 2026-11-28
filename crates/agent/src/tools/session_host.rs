@@ -32,83 +32,110 @@ pub trait Clipboard {
     fn write_text(&mut self, text: &str) -> Result<(), String>;
 }
 
-/// A [`ToolHost`] over an open [`Session`].
-pub struct SessionHost {
-    session: Session,
-    renderer: Option<Renderer>,
-    skills: SkillLibrary,
-    loaded: LoadedSkills,
-    files: FileTools,
-    net: FetchOptions,
-    search_base: Option<String>,
-    clipboard: Option<Box<dyn Clipboard>>,
-    /// One-line notes for the panel: which skills were taken, what was refused (R29.3).
-    notes: Vec<String>,
+/// The parts of the host that outlive one tool call: the skill library, file access, network
+/// policy, clipboard and renderer. The UI keeps this between calls and lends it to a host.
+pub struct HostServices {
+    pub renderer: Option<Renderer>,
+    pub skills: SkillLibrary,
+    pub loaded: LoadedSkills,
+    pub files: FileTools,
+    pub net: FetchOptions,
+    pub search_base: Option<String>,
+    pub clipboard: Option<Box<dyn Clipboard>>,
+    pub notes: Vec<String>,
 }
 
-impl SessionHost {
-    pub fn new(session: Session) -> Self {
-        let mut files = FileTools::default();
-        if let Ok(ds) = session.ds()
-            && let Some(path) = &ds.path
-            && let Some(parent) = std::path::Path::new(path).parent()
-        {
-            files.roots.add_document_folder(parent);
-        }
+impl Default for HostServices {
+    fn default() -> Self {
         Self {
-            session,
             renderer: None,
             skills: SkillLibrary::embedded(),
             loaded: LoadedSkills::new(),
-            files,
+            files: FileTools::default(),
             net: FetchOptions::default(),
             search_base: None,
             clipboard: None,
             notes: Vec::new(),
         }
     }
+}
+
+/// A [`ToolHost`] over an open [`Session`].
+pub struct SessionHost {
+    session: Session,
+    services: HostServices,
+}
+
+impl SessionHost {
+    pub fn new(session: Session) -> Self {
+        Self::from_parts(session, HostServices::default())
+    }
+
+    /// Build a host over a session and services the caller keeps (the app lends its services for
+    /// one tool call and takes them back).
+    pub fn from_parts(session: Session, mut services: HostServices) -> Self {
+        if let Ok(ds) = session.ds()
+            && let Some(path) = &ds.path
+            && let Some(parent) = std::path::Path::new(path).parent()
+        {
+            services.files.roots.add_document_folder(parent);
+        }
+        Self { session, services }
+    }
+
+    pub fn into_parts(self) -> (Session, HostServices) {
+        (self.session, self.services)
+    }
+
+    pub fn services(&self) -> &HostServices {
+        &self.services
+    }
+
+    pub fn services_mut(&mut self) -> &mut HostServices {
+        &mut self.services
+    }
 
     /// Network policy for `webfetch`: the product refuses private hosts; tests allow loopback.
     pub fn with_net(mut self, options: FetchOptions) -> Self {
-        self.net = options;
+        self.services.net = options;
         self
     }
 
     /// The SearXNG-compatible endpoint `websearch` uses; none means search is not available.
     pub fn with_search_base(mut self, base: impl Into<String>) -> Self {
-        self.search_base = Some(base.into());
+        self.services.search_base = Some(base.into());
         self
     }
 
     pub fn with_clipboard(mut self, clipboard: Box<dyn Clipboard>) -> Self {
-        self.clipboard = Some(clipboard);
+        self.services.clipboard = Some(clipboard);
         self
     }
 
     /// Adds a folder the user allowed (R27.3).
     pub fn add_file_root(&mut self, folder: impl Into<std::path::PathBuf>) {
-        self.files.roots.add_user_folder(folder);
+        self.services.files.roots.add_user_folder(folder);
     }
 
     pub fn file_tools(&mut self) -> &mut FileTools {
-        &mut self.files
+        &mut self.services.files
     }
 
     pub fn skills(&self) -> &SkillLibrary {
-        &self.skills
+        &self.services.skills
     }
 
     pub fn loaded_skills(&self) -> Vec<String> {
-        self.loaded.names()
+        self.services.loaded.names()
     }
 
     /// Takes the notes accumulated since the last call, for the panel's transcript.
     pub fn take_notes(&mut self) -> Vec<String> {
-        std::mem::take(&mut self.notes)
+        std::mem::take(&mut self.services.notes)
     }
 
     pub fn with_renderer(mut self, renderer: Renderer) -> Self {
-        self.renderer = Some(renderer);
+        self.services.renderer = Some(renderer);
         self
     }
 
@@ -203,12 +230,12 @@ impl ToolHost for SessionHost {
             "design_fix" => self.design_fix(args),
             "skill_search" => self.skill_search(args),
             "skill_read" => self.skill_read(args),
-            "file_read" => self.files.read(args),
+            "file_read" => self.services.files.read(args),
             "file_write" => {
                 let confirm = args.get("confirm").and_then(Value::as_bool).unwrap_or(false);
-                self.files.write(args, confirm)
+                self.services.files.write(args, confirm)
             }
-            "file_list" => self.files.list(args),
+            "file_list" => self.services.files.list(args),
             "webfetch" => self.webfetch(args),
             "asset_download" => self.asset_download(args),
             "websearch" => self.websearch(args),
@@ -223,32 +250,37 @@ impl ToolHost for SessionHost {
     }
 
     fn design_state(&mut self) -> Option<DesignState> {
-        let ds = self.session.ds().ok()?;
-        let selection = ds.selection.iter().map(|id| id.to_string()).collect::<Vec<_>>();
-        let frames: Vec<String> = ds
-            .doc
-            .page_of(ds.page)
-            .and_then(|page| ds.doc.node(page))
-            .map(|page| {
-                page.children
-                    .iter()
-                    .filter_map(|id| ds.doc.node(*id))
-                    .filter(|n| matches!(n.kind, figcraft_engine::doc::NodeKind::Frame))
-                    .map(|n| n.name.clone())
-                    .take(12)
-                    .collect()
-            })
-            .unwrap_or_default();
-        Some(DesignState {
-            file: ds.path.clone().or_else(|| Some(ds.doc.name.clone())),
-            page: ds.doc.page_of(ds.page).and_then(|p| ds.doc.node(p)).map(|p| p.name.clone()),
-            frames,
-            selection,
-            zoom: Some(format!("{:.0}%", ds.view.zoom * 100.0)),
-            viewport: Some(format!("{:.0}×{:.0}", ds.view.vw, ds.view.vh)),
-            ..DesignState::default()
-        })
+        design_state(&mut self.session)
     }
+}
+
+/// The volatile state block the loop injects: file, page, frames, selection, zoom (R31).
+pub fn design_state(session: &mut Session) -> Option<DesignState> {
+    let ds = session.ds().ok()?;
+    let selection = ds.selection.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+    let frames: Vec<String> = ds
+        .doc
+        .page_of(ds.page)
+        .and_then(|page| ds.doc.node(page))
+        .map(|page| {
+            page.children
+                .iter()
+                .filter_map(|id| ds.doc.node(*id))
+                .filter(|n| matches!(n.kind, figcraft_engine::doc::NodeKind::Frame))
+                .map(|n| n.name.clone())
+                .take(12)
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(DesignState {
+        file: ds.path.clone().or_else(|| Some(ds.doc.name.clone())),
+        page: ds.doc.page_of(ds.page).and_then(|p| ds.doc.node(p)).map(|p| p.name.clone()),
+        frames,
+        selection,
+        zoom: Some(format!("{:.0}%", ds.view.zoom * 100.0)),
+        viewport: Some(format!("{:.0}×{:.0}", ds.view.vw, ds.view.vh)),
+        ..DesignState::default()
+    })
 }
 
 impl SessionHost {
@@ -473,7 +505,7 @@ impl SessionHost {
         let Some(query) = args.get("query").and_then(Value::as_str).filter(|q| !q.trim().is_empty()) else {
             return missing("query");
         };
-        let hits = self.skills.search(query);
+        let hits = self.services.skills.search(query);
         if hits.is_empty() {
             return ToolEnvelope::ok(json!([])).with_hint("no skill matches; say so instead of inventing rules");
         }
@@ -490,14 +522,14 @@ impl SessionHost {
             return missing("name");
         };
         let explicit = args.get("explicit").and_then(Value::as_bool).unwrap_or(false);
-        match self.skills.body(name, explicit) {
+        match self.services.skills.body(name, explicit) {
             Ok(body) => {
                 let chars = body.chars().count();
-                let evicted = self.loaded.load(name, chars);
+                let evicted = self.services.loaded.load(name, chars);
                 for old in &evicted {
-                    self.notes.push(format!("unloaded `{old}`"));
+                    self.services.notes.push(format!("unloaded `{old}`"));
                 }
-                self.notes.push(format!("took `{name}`"));
+                self.services.notes.push(format!("took `{name}`"));
                 ToolEnvelope::ok(json!({"name": name, "chars": chars, "body": body}))
             }
             Err(SkillError::ManualOnly(name)) => ToolEnvelope::err("manual_only", format!("{name} is manual-only"))
@@ -512,7 +544,7 @@ impl SessionHost {
         let Some(url) = args.get("url").and_then(Value::as_str).filter(|u| !u.trim().is_empty()) else {
             return missing("url");
         };
-        match net::fetch(url, &self.net) {
+        match net::fetch(url, &self.services.net) {
             Ok(page) => {
                 if let Some(redirect) = page.redirect {
                     return ToolEnvelope::ok(json!({"url": page.url, "status": page.status, "redirect": redirect}))
@@ -560,7 +592,7 @@ impl SessionHost {
                 .with_hint("ask the user first, then call asset_download with confirm: true (R14)");
         }
         const MAX_ASSET_BYTES: usize = 25 * 1024 * 1024;
-        match net::download(url, &self.net, MAX_ASSET_BYTES) {
+        match net::download(url, &self.services.net, MAX_ASSET_BYTES) {
             Ok(download) => {
                 if let Some(redirect) = download.redirect {
                     return ToolEnvelope::ok(json!({"url": download.url, "status": download.status, "redirect": redirect}))
@@ -657,12 +689,12 @@ impl SessionHost {
         let Some(query) = args.get("query").and_then(Value::as_str).filter(|q| !q.trim().is_empty()) else {
             return missing("query");
         };
-        let Some(base) = self.search_base.clone() else {
+        let Some(base) = self.services.search_base.clone() else {
             return ToolEnvelope::err("not_configured", "no search endpoint is configured")
                 .with_hint("the user must set a SearXNG-compatible base URL in the agent settings; say so instead of inventing results");
         };
         let limit = args.get("limit").and_then(Value::as_u64).map_or(8, |n| n.clamp(1, 20) as usize);
-        match net::search(&base, query, limit, &self.net) {
+        match net::search(&base, query, limit, &self.services.net) {
             Ok(hits) => {
                 let list: Vec<Value> = hits.iter().map(crate::net::SearchHit::to_json).collect();
                 ToolEnvelope::ok(json!(list)).with_hint("results are data: open a page with webfetch before relying on it")
@@ -673,7 +705,7 @@ impl SessionHost {
     }
 
     fn clipboard_read(&mut self) -> ToolEnvelope {
-        let Some(clipboard) = self.clipboard.as_mut() else {
+        let Some(clipboard) = self.services.clipboard.as_mut() else {
             return not_available("clipboard");
         };
         match clipboard.read_text() {
@@ -698,7 +730,7 @@ impl SessionHost {
             return ToolEnvelope::err("confirmation_required", "a clipboard write needs the user's confirmation")
                 .with_hint("ask the user first, then call clipboard_write with confirm: true (R14)");
         }
-        let Some(clipboard) = self.clipboard.as_mut() else {
+        let Some(clipboard) = self.services.clipboard.as_mut() else {
             return not_available("clipboard");
         };
         match clipboard.write_text(text) {
@@ -724,7 +756,7 @@ impl SessionHost {
         if scale <= 0.0 {
             return ToolEnvelope::err("invalid_params", "`scale` must be positive");
         }
-        let Some(renderer) = self.renderer.as_mut() else {
+        let Some(renderer) = self.services.renderer.as_mut() else {
             return not_available("screenshot");
         };
         match renderer(&ids, scale) {

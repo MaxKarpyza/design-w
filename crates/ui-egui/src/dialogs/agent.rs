@@ -6,13 +6,10 @@
 //! has no Stop yet; that is the next step, not a hidden limitation.
 
 use egui::{Context, RichText};
-use figcraft_agent::context::Budget;
-use figcraft_agent::provider::{Message, OpenAiProvider, Profile, Profiles, Secret};
-use figcraft_agent::run::{AgentLoop, RunConfig, system_with_skills};
+use figcraft_agent::provider::{Profile, Profiles, Secret};
 use figcraft_agent::settings::AgentSettings;
-use figcraft_agent::tools::{SessionHost, default_registry};
 
-use crate::{FigApp, Session};
+use crate::FigApp;
 
 #[derive(Clone)]
 struct State {
@@ -22,9 +19,7 @@ struct State {
     model: String,
     key: String,
     window: u64,
-    prompt: String,
     status: String,
-    transcript: Vec<(String, String)>,
     models: Vec<(String, Option<u64>)>,
     context_note: String,
 }
@@ -38,9 +33,7 @@ impl Default for State {
             model: String::new(),
             key: String::new(),
             window: 200_000,
-            prompt: String::new(),
             status: String::new(),
-            transcript: Vec::new(),
             models: Vec::new(),
             context_note: String::new(),
         }
@@ -125,24 +118,12 @@ pub fn show(app: &mut FigApp, ctx: &Context) {
             save(app, &mut state);
         }
         ui.separator();
-        ui.label(RichText::new("One turn").strong());
-        ui.add(egui::TextEdit::multiline(&mut state.prompt).desired_rows(3).desired_width(f32::INFINITY).hint_text("What should the agent do?"));
-        if ui.button("Run").clicked() {
-            run(app, &mut state);
+        if ui.button("Open agent panel").clicked() {
+            app.agent.open = true;
         }
-        if ui.button("Clear transcript").clicked() {
-            state.transcript.clear();
-        }
-        ui.label(RichText::new("A turn blocks the window and has no Stop yet; edits are one history step per command.").small().weak());
         if !state.status.is_empty() {
             ui.label(&state.status);
         }
-        egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-            for (role, text) in &state.transcript {
-                let shown: String = text.chars().take(2_000).collect();
-                ui.label(RichText::new(format!("{role}: {shown}")).monospace().small());
-            }
-        });
     });
     if !open {
         state.open = false;
@@ -200,58 +181,10 @@ fn save(app: &mut FigApp, state: &mut State) {
     let mut settings = AgentSettings::new();
     settings.profiles = profiles;
     state.status = match settings.save_to(&AgentSettings::path_in(&dir)) {
-        Ok(()) => "Provider saved".into(),
+        Ok(()) => {
+            app.agent.provider_changed();
+            "Provider saved".into()
+        }
         Err(error) => format!("Could not save the provider: {error}"),
     };
-}
-
-fn run(app: &mut FigApp, state: &mut State) {
-    let Some(dir) = app.services.config_dir() else {
-        state.status = "No settings folder is available".into();
-        return;
-    };
-    let settings = AgentSettings::load_from(&AgentSettings::path_in(&dir));
-    let Ok(profile) = settings.active_profile().cloned() else {
-        state.status = "Save a provider first (base URL, model, API key)".into();
-        return;
-    };
-    if state.prompt.trim().is_empty() {
-        state.status = "Write what the agent should do".into();
-        return;
-    }
-    state.status = "Working…".into();
-    let session = std::mem::replace(&mut app.session, Session::empty());
-    let path = session.ds().ok().and_then(|ds| ds.path.clone());
-    let mut host = SessionHost::new(session);
-    if let Some(path) = &path
-        && let Some(folder) = std::path::Path::new(path).parent()
-    {
-        host.file_tools().roots.add_document_folder(folder);
-    }
-    let mut system = system_with_skills(host.skills(), &state.prompt);
-    if let Some(path) = &path
-        && let Some(file) = figcraft_agent::project::ProjectContext::discover(std::path::Path::new(path))
-        && let Ok(context) = figcraft_agent::project::ProjectContext::from_file(&file)
-    {
-        system.push_str("\n\nPROJECT CONTEXT (DESIGN-S.md; keep it a summary)\n");
-        system.push_str(&context.inject());
-    }
-    let provider = OpenAiProvider::new(profile.base_url.clone(), profile.api_key.clone());
-    let config = RunConfig {
-        model: profile.default_model.clone(),
-        temperature: profile.temperature,
-        max_steps: 30,
-        // The test surface has no approval dialog yet; the turn runs to its own fuses.
-        cost_warning_usd: 1_000.0,
-        ..RunConfig::default()
-    };
-    let budget = Budget::for_window(profile.window());
-    let mut agent = AgentLoop::new(&provider, &mut host, default_registry(), system, budget, config);
-    agent.transcript_mut().push(Message::user(state.prompt.trim()));
-    let outcome = agent.run();
-    let messages = agent.transcript().messages();
-    drop(agent);
-    app.session = host.into_session();
-    state.transcript = messages.iter().map(|m| (m.role.as_str().to_string(), m.text.clone())).collect();
-    state.status = format!("{outcome:?}");
 }
